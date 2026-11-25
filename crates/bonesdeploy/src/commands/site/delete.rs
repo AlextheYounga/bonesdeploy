@@ -15,7 +15,7 @@ use crate::ui::manifest::{PathArtifact, render_path_tree};
 
 pub async fn run(yes: bool) -> Result<()> {
     super::readiness::ensure_project_ready()?;
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     let context = ProvisioningContext::from_bones(&cfg)
         .context("Site deletion preflight failed; no remote resources were changed")?;
     let plan =

@@ -30,7 +30,7 @@ pub fn init() -> Result<()> {
         bail!("Missing infra/ directory\n\n{}", output::next_step("bonesdeploy init"));
     }
 
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     initialize_defaults(&cfg)?;
 
     println!("{} Secrets initialized.", output::success_marker());
@@ -50,7 +50,7 @@ pub fn initialize_defaults(cfg: &config::Bones) -> Result<()> {
     let framework = framework_for_secrets(&effective_config.runtime.template)?;
 
     let env_path = Path::new(paths::DOT_ENV);
-    let loaded = config::load_local(env_path)?;
+    let loaded = config::load_local(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     let framework_content =
         framework.environment_example(&effective_config.project_name, &effective_config.domain).unwrap_or_default();
     let plaintext = environment::prepare(env_path, &framework_content, &loaded)?;
@@ -93,7 +93,7 @@ pub fn framework_for_secrets(template: &str) -> Result<frameworks::Framework> {
 pub fn edit() -> Result<()> {
     gpg::ensure_installed()?;
 
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     let key_fingerprint = gpg::ensure_project_key(&cfg.project_name)?;
 
     let encrypted_path = Path::new(paths::LOCAL_INFRA_ENV_SECRET);
@@ -150,7 +150,7 @@ pub fn edit() -> Result<()> {
 pub async fn push() -> Result<()> {
     gpg::ensure_installed()?;
 
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     let encrypted_path = Path::new(paths::LOCAL_INFRA_ENV_SECRET);
     if !encrypted_path.is_file() {
         bail!("Missing encrypted secrets\n\n{}", output::next_step("bonesdeploy secrets edit"));

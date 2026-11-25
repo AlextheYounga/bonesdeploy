@@ -36,17 +36,19 @@ fn compose_runtime_configuration_defaults_and_validates() -> Result<()> {
 }
 
 #[test]
-fn dotenv_round_trips_compose_runtime_configuration() -> Result<()> {
+fn ron_round_trips_compose_runtime_configuration() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    let mut bones = Bones::default();
+    let path = dir.path().join("bonesdeploy.ron");
+    let env = dir.path().join(".env");
+    let mut bones = Bones::for_site("atlas");
     bones.runtime.compose_port = Some(8080);
     bones.runtime.compose_wait_timeout = 240;
 
-    config::write_local_environment(&bones, &path)?;
+    config::write_project_config(&bones, &path)?;
+    config::write_local_environment(&bones, &env)?;
     let output = fs::read_to_string(&path)?;
-    assert!(output.contains("BONES_COMPOSE_PORT=8080"));
-    assert!(output.contains("BONES_COMPOSE_WAIT_TIMEOUT=240"));
+    assert!(output.contains("compose_port: Some(8080)"));
+    assert!(output.contains("compose_wait_timeout: 240"));
     let loaded = config::load(&path)?;
     assert_eq!(loaded.runtime.compose_port, Some(8080));
     assert_eq!(loaded.runtime.compose_wait_timeout, 240);

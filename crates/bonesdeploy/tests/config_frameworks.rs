@@ -3,7 +3,7 @@ use bonesdeploy_core::names;
 use std::fs;
 
 use anyhow::{Result, bail};
-use bonesdeploy::config::{Bones, bootstrap_ssh_user, load, write_local_environment};
+use bonesdeploy::config::{Bones, bootstrap_ssh_user, load, write_local_environment, write_project_config};
 use bonesdeploy::frameworks::Framework;
 use bonesdeploy_core::config::{Runtime, RuntimeBackend};
 use serde_json::{Map, Value, json};
@@ -44,7 +44,8 @@ fn bootstrap_ssh_user_resolves_defaults_config_and_whitespace() {
 #[test]
 fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let path = temp.path().join("save.env");
+    let path = temp.path().join("bonesdeploy.ron");
+    let env_path = temp.path().join(".env");
     let mut config = sample_config("phoenix");
     config.domain = String::from("app.example.com");
     config.email = String::from("ops@example.com");
@@ -54,11 +55,12 @@ fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     config.runtime.compose_port = Some(8080);
     config.runtime.compose_wait_timeout = 240;
 
-    write_local_environment(&config, &path)?;
-    let content = fs::read_to_string(&path)?;
+    write_project_config(&config, &path)?;
+    write_local_environment(&config, &env_path)?;
+    let content = fs::read_to_string(&env_path)?;
     assert!(!content.contains("SSL_ENABLED"));
-    assert!(content.contains("DOMAIN=app.example.com"));
-    assert!(content.contains("EMAIL=ops@example.com"));
+    assert!(content.contains("BONES_DOMAIN=app.example.com"));
+    assert!(content.contains("BONES_EMAIL=ops@example.com"));
     let loaded = load(&path)?;
     assert_eq!(loaded.project_name, "phoenix");
     assert_eq!(loaded.ssh_user, "root");

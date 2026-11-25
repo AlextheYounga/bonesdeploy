@@ -71,6 +71,7 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
         }
     }
     bones_config::write_local_environment(&cfg, Path::new(paths::DOT_ENV))?;
+    bones_config::write_project_config(&cfg, Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     secrets::initialize_defaults(&cfg)?;
 
     if is_fresh {
@@ -89,14 +90,11 @@ fn print_follow_up_hint() {
     println!("Prepared host: {} for this project instead.", output::run_command("bonesdeploy site setup"));
 }
 
-/// Preserves the entire managed backup configuration from an existing `.env`
+/// Preserves the entire managed backup configuration from existing project configuration
 /// and generates the Borg passphrase when absent, so re-initializing a project
 /// can neither orphan its provisioned Borg repository nor reset a customized
 /// schedule or retention window.
 fn ensure_backup_configuration(cfg: &mut bones_config::Bones) -> Result<()> {
-    if let Ok(existing) = bones_config::load(Path::new(paths::DOT_ENV)) {
-        cfg.backup = existing.backup;
-    }
     if !cfg.backup.is_configured() {
         cfg.backup.passphrase = generated_passphrase()?;
     }

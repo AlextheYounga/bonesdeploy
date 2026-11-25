@@ -17,7 +17,7 @@ pub async fn run(yes: bool) -> Result<()> {
     }
 
     server::doctor(false).await.context("Server baseline is not ready.\n\nNext: bonesdeploy server setup --yes")?;
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     if cfg.runtime.backend == RuntimeBackend::Native {
         println!("Checking local builder...");
         native::ensure_builder_image().context("Failed to prepare local builder")?;
@@ -29,7 +29,7 @@ pub async fn run(yes: bool) -> Result<()> {
     super::doctor::run_with_pending(false, false).await.context("Site setup failed while checking site")?;
     println!();
     println!("{} Site setup complete.", output::success_marker());
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     print_next_step(&cfg).await;
     Ok(())
 }

@@ -44,9 +44,9 @@ fn build_reports_a_missing_configured_branch_without_contacting_the_configured_h
     let init = env.run(INIT_ARGS)?;
     assert!(init.status.success(), "init failed: {}", String::from_utf8_lossy(&init.stderr));
 
-    let env_file = env.repo().join(".env");
-    let content = fs::read_to_string(&env_file)?;
-    fs::write(&env_file, content.replace("BONES_BRANCH=master", "BONES_BRANCH=missing"))?;
+    let config_file = env.repo().join("bonesdeploy.ron");
+    let content = fs::read_to_string(&config_file)?;
+    fs::write(&config_file, content.replace("branch: \"master\"", "branch: \"missing\""))?;
 
     let output = env.run(&["build"])?;
 

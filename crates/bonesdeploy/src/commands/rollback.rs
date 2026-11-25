@@ -9,8 +9,8 @@ use crate::ui::output;
 use bonesdeploy_core::paths;
 
 pub async fn run() -> Result<()> {
-    let bones_toml = Path::new(paths::DOT_ENV);
-    let cfg = config::load(bones_toml).context(super::deploy::local_bones_load_error())?;
+    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let cfg = config::load(config_file).context(super::deploy::local_bones_load_error())?;
 
     println!(
         "{} {} {} {}",

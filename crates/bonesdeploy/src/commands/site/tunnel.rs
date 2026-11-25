@@ -15,7 +15,7 @@ pub async fn start(yes: bool) -> Result<()> {
     }
 
     println!("Starting Quick Tunnel...");
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     apply_tunnel_start(&cfg, Path::new(".")).await?;
     print_status(&cfg).await;
     Ok(())
@@ -29,7 +29,7 @@ pub async fn stop(yes: bool) -> Result<()> {
     }
 
     println!("Stopping Quick Tunnel...");
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     apply_tunnel_stop(&cfg, Path::new(".")).await?;
     println!("{} Quick Tunnel stopped and removed.", output::success_marker());
     Ok(())
@@ -37,7 +37,7 @@ pub async fn stop(yes: bool) -> Result<()> {
 
 pub async fn status() -> Result<()> {
     super::readiness::ensure_project_ready()?;
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     print_status(&cfg).await;
     Ok(())
 }

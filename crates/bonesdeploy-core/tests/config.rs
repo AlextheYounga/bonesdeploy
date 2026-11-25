@@ -1,16 +1,14 @@
-//! Public config parsing and defaults of the `bonesdeploy-core` library.
+//! Public configuration parsing, persistence, and defaults.
 
-use bonesdeploy_core::names;
-
-use anyhow::Result;
-use bonesdeploy_core::config;
-use bonesdeploy_core::config::BUILD_TIMEOUT_SECONDS_DEFAULT;
-use bonesdeploy_core::config::{
-    App, Bones, Build, ParsedDotEnv, Runtime, build_timeout_seconds, default_deploy_user, parse_port,
-    production_application_keys, validate_host, validate_runtime,
-};
 use std::collections::BTreeMap;
 use std::fs;
+
+use anyhow::Result;
+use bonesdeploy_core::config::BUILD_TIMEOUT_SECONDS_DEFAULT;
+use bonesdeploy_core::config::{
+    self, App, Bones, Build, Runtime, build_timeout_seconds, default_deploy_user, parse_port,
+    production_application_keys, validate_host, validate_runtime,
+};
 use tempfile::tempdir;
 use toml::de::Error;
 use toml::map::Map;
@@ -18,7 +16,6 @@ use toml::map::Map;
 #[test]
 fn omitted_nested_sections_keep_app_defaults() -> Result<(), Error> {
     let app: App = toml::from_str("")?;
-
     assert_eq!(app.ssh_user, "root");
     assert_eq!(app.port, "22");
     assert_eq!(app.branch, "main");
@@ -57,7 +54,6 @@ fn removed_runtime_shared_configuration_is_rejected() {
         extra: BTreeMap::from([(String::from("shared"), toml::Value::Table(Map::new()))]),
         ..Runtime::default()
     };
-
     assert!(validate_runtime(&runtime).is_err());
 }
 
@@ -82,182 +78,85 @@ fn build_timeout_parses_from_toml() -> Result<()> {
 }
 
 #[test]
-fn dotenv_rejects_invalid_and_duplicate_keys() -> Result<()> {
+fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    fs::write(&path, "PROJECT_NAME=atlas\nBAD-KEY=value\n")?;
-    assert!(config::load(&path).is_err());
-    fs::write(&path, "PROJECT_NAME=atlas\nPROJECT_NAME=other\n")?;
-    assert!(config::load(&path).is_err());
+    let config_path = dir.path().join("bonesdeploy.ron");
+    let env_path = dir.path().join(".env");
+    let mut expected = Bones::for_site("atlas");
+    expected.ssh_user = "deploy".into();
+    expected.port = "2222".into();
+    expected.branch = "stable".into();
+    expected.host = "192.0.2.10".into();
+    expected.domain = "atlas.example.com".into();
+    expected.email = "ops@example.com".into();
+    expected.runtime.template = "laravel".into();
+    expected.runtime.extra.insert("php_version".into(), toml::Value::String("8.5".into()));
+    expected.build.timeout_seconds = 120;
+    expected.backup.schedule = "30 3 * * 0".into();
+    expected.backup.retention_days = 14;
+    expected.backup.passphrase = "secret-passphrase".into();
+
+    config::write_project_config(&expected, &config_path)?;
+    config::write_local_environment(&expected, &env_path)?;
+
+    let ron = fs::read_to_string(&config_path)?;
+    assert!(ron.contains("project_name: \"atlas\""));
+    assert!(ron.contains("timeout_seconds: 120"));
+    assert!(!ron.contains("192.0.2.10"));
+    assert!(!ron.contains("ops@example.com"));
+    assert!(!ron.contains("secret-passphrase"));
+    let loaded = config::load(&config_path)?;
+    assert_eq!(loaded.project_name, expected.project_name);
+    assert_eq!(loaded.ssh_user, expected.ssh_user);
+    assert_eq!(loaded.host, expected.host);
+    assert_eq!(loaded.domain, expected.domain);
+    assert_eq!(loaded.email, expected.email);
+    assert_eq!(loaded.runtime.extra, expected.runtime.extra);
+    assert_eq!(loaded.build, expected.build);
+    assert_eq!(loaded.backup, expected.backup);
     Ok(())
 }
 
 #[test]
-fn dotenv_round_trips_framework_values() -> Result<()> {
+fn dotenv_preserves_application_text_and_config_like_names() -> Result<()> {
     let dir = tempdir()?;
     let path = dir.path().join(".env");
-    let mut config = Bones::default();
-    config.runtime.extra.insert(String::from(names::IS_STATIC), toml::Value::Boolean(true));
-
-    config::write_local_environment(&config, &path)?;
-    assert!(fs::read_to_string(&path)?.contains("BONES_IS_STATIC=true\n"));
-    let loaded = config::load(&path)?;
-
-    assert_eq!(loaded.runtime.extra.get(names::IS_STATIC), Some(&toml::Value::Boolean(true)));
-    Ok(())
-}
-
-#[test]
-fn dotenv_accepts_and_preserves_previous_python_version() -> Result<()> {
-    let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    fs::write(&path, "BONES_PYTHON_VERSION=3.14\n")?;
-
-    let loaded = config::load(&path)?;
-    assert_eq!(loaded.runtime.extra.get("python_version"), Some(&toml::Value::String("3.14".into())));
-
-    config::write_local_environment(&loaded, &path)?;
-    assert!(fs::read_to_string(&path)?.contains("BONES_PYTHON_VERSION=3.14\n"));
-    Ok(())
-}
-
-#[test]
-fn managed_block_delimiters_replaced_atomically_preserving_application_content() -> Result<()> {
-    let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    fs::write(
-        &path,
-        "# app\nAPP_TOKEN=\"quoted value\"\n\n# >>> BonesDeploy managed configuration >>>\nPROJECT_NAME=old\n# ignored\n# <<< BonesDeploy managed configuration <<<\n",
-    )?;
+    fs::write(&path, "# application\nHOST=app-host\nPORT=8080\nEMAIL=user@example.com\n")?;
     let mut bones = Bones::default();
-    bones.project_name = "new".into();
+    bones.host = "deploy.example.com".into();
+
     config::write_local_environment(&bones, &path)?;
+
     let output = fs::read_to_string(&path)?;
-    assert!(output.starts_with("# app\nAPP_TOKEN=\"quoted value\"\n\n"));
-    assert_eq!(output.matches("# >>> BonesDeploy managed configuration >>>").count(), 1);
-    assert_eq!(output.matches("BONES_PROJECT_NAME=new\n").count(), 1);
-    assert!(!output.contains("PROJECT_NAME=old"));
-    assert!(output.ends_with('\n'));
+    assert!(output.starts_with("# application\nHOST=app-host\nPORT=8080\nEMAIL=user@example.com\n"));
+    assert!(output.contains("BONES_HOST=deploy.example.com\n"));
+    let parsed = config::parse_dotenv(&output)?;
+    assert_eq!(parsed.applications.get("HOST").map(String::as_str), Some("app-host"));
+    assert_eq!(production_application_keys(&parsed)?, parsed.applications);
     Ok(())
 }
 
 #[test]
-fn flat_configuration_absorbed_into_managed_block_on_load() -> Result<()> {
+fn dotenv_rejects_public_bonesdeploy_configuration() {
+    let error = config::validate_dotenv("BONES_BRANCH=main\n").expect_err("public config must be rejected");
+    assert!(error.to_string().contains("bonesdeploy.ron"));
+}
+
+#[test]
+fn ron_rejects_unknown_fields() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    fs::write(
-        &path,
-        "PROJECT_NAME=atlas\nHOST=192.0.2.1\nSSL_ENABLED=true\nCOMPOSE_PORT=8080\nCOMPOSE_WAIT_TIMEOUT=240\nIS_STATIC=true\n",
-    )?;
-    let loaded = config::load_local(&path)?;
-    assert_eq!(loaded.environment.project_name, "atlas");
-    assert_eq!(loaded.environment.runtime.compose_port, Some(8080));
-    assert_eq!(loaded.environment.runtime.compose_wait_timeout, 240);
-    assert!(loaded.environment.runtime.extra.contains_key(names::IS_STATIC));
-    let parsed = config::parse_dotenv(&fs::read_to_string(&path)?)?;
-    assert!(parsed.needs_rewrite);
-    config::write_local_environment(&loaded.environment, &path)?;
-    let output = fs::read_to_string(&path)?;
-    assert!(output.contains("BONES_IS_STATIC=true\n"));
-    assert!(!output.lines().any(|line| line == "PROJECT_NAME=atlas"));
+    let config_path = dir.path().join("bonesdeploy.ron");
+    fs::write(&config_path, "(app: (project_name: \"atlas\", typo: true))\n")?;
+    fs::write(dir.path().join(".env"), "")?;
+    assert!(config::load(&config_path).is_err());
     Ok(())
 }
 
 #[test]
-fn dotenv_rejects_removed_built_in_service_configuration() {
-    let content = "# >>> BonesDeploy managed configuration >>>\nBONES_SERVICES=postgres\n# <<< BonesDeploy managed configuration <<<\n";
-    assert!(config::validate_dotenv(content).is_err());
-}
-
-#[test]
-fn dotenv_rejects_removed_deployment_remote_configuration() {
-    let content = "# >>> BonesDeploy managed configuration >>>\nBONES_REMOTE_NAME=production\n# <<< BonesDeploy managed configuration <<<\n";
-    assert!(config::validate_dotenv(content).is_err());
-    assert!(config::validate_dotenv("REMOTE_NAME=production\n").is_err());
-}
-
-#[test]
-fn reserved_bones_prefix_outside_block_is_rejected() {
-    let error = config::validate_dotenv("BONES_UNKNOWN=value\n").expect_err("reserved key");
-    assert!(error.to_string().contains("BONES_UNKNOWN"));
-    assert!(error.to_string().contains("managed"));
-}
-
-#[test]
-fn duplicates_across_flat_and_block_forms_are_rejected() {
-    let content = "PROJECT_NAME=one\n# >>> BonesDeploy managed configuration >>>\nBONES_PROJECT_NAME=two\n# <<< BonesDeploy managed configuration <<<\n";
-    assert!(config::validate_dotenv(content).is_err());
-}
-
-#[test]
-fn production_filter_excludes_every_managed_source_and_retains_applications() -> Result<()> {
-    let parsed = ParsedDotEnv {
-        managed: BTreeMap::from([(String::from("PROJECT_NAME"), String::from("atlas"))]),
-        applications: BTreeMap::from([
-            (String::from("PROJECT_NAME"), String::from("flat")),
-            (String::from("API_TOKEN"), String::from("secret")),
-            (String::from("APP_VALUE_2"), String::from("two")),
-        ]),
-        needs_rewrite: false,
-    };
-    let applications = production_application_keys(&parsed)?;
-    assert_eq!(
-        applications,
-        BTreeMap::from([
-            (String::from("API_TOKEN"), String::from("secret")),
-            (String::from("APP_VALUE_2"), String::from("two"))
-        ])
-    );
-    Ok(())
-}
-
-#[test]
-fn dotenv_round_trips_backup_configuration() -> Result<()> {
+fn load_requires_the_sibling_environment_file() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    let mut config = Bones::default();
-    config.project_name = "atlas".into();
-    config.backup.schedule = "30 3 * * 0".into();
-    config.backup.retention_days = 14;
-    config.backup.passphrase = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into();
-
-    config::write_local_environment(&config, &path)?;
-    let output = fs::read_to_string(&path)?;
-    assert!(output.contains("BONES_BORG_PASSPHRASE=0123456789abcdef"));
-    assert!(output.contains("BONES_BACKUP_SCHEDULE=30 3 * * 0"));
-    assert!(output.contains("BONES_BACKUP_RETENTION_DAYS=14"));
-    let loaded = config::load(&path)?;
-
-    assert_eq!(loaded.backup.schedule, "30 3 * * 0");
-    assert_eq!(loaded.backup.retention_days, 14);
-    assert_eq!(loaded.backup.passphrase, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
-    assert!(loaded.backup.is_configured());
-    Ok(())
-}
-
-#[test]
-fn environment_without_backup_keys_loads_with_backup_defaults() -> Result<()> {
-    let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    fs::write(&path, "PROJECT_NAME=atlas\n")?;
-
-    let loaded = config::load(&path)?;
-
-    assert_eq!((loaded.backup.schedule.as_str(), loaded.backup.retention_days), ("0 0 * * *", 30));
-    assert!(loaded.backup.passphrase.is_empty());
-    assert!(!loaded.backup.is_configured());
-    Ok(())
-}
-
-#[test]
-fn header_synthesis_when_file_absent_creates_normalized_environment() -> Result<()> {
-    let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    let bones = Bones::default();
-    config::write_local_environment(&bones, &path)?;
-    let output = fs::read_to_string(&path)?;
-    assert!(output.starts_with("# Local environment for the application.\n\n"));
-    assert!(output.contains("# >>> BonesDeploy managed configuration >>>\n"));
-    assert_eq!(config::load(&path)?.branch, bones.branch);
+    let config_path = dir.path().join("bonesdeploy.ron");
+    config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
+    assert!(config::load(&config_path).is_err());
     Ok(())
 }

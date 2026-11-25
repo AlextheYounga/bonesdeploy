@@ -41,6 +41,7 @@ pub const LOCAL_INFRA_SECRETS_DIR: &str = "infra/secrets";
 pub const LOCAL_INFRA_ENV_SECRET: &str = "infra/secrets/.env.gpg";
 pub const DOT_ENV: &str = ".env";
 pub const ENV_BUILD_FILE: &str = ".env.build";
+pub const BONESDEPLOY_CONFIG_FILE: &str = "bonesdeploy.ron";
 
 pub const BONES_DIR: &str = "bones";
 pub const NGINX_CONF: &str = "nginx.conf";

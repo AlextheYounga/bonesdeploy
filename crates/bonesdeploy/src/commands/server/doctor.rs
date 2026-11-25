@@ -9,7 +9,7 @@ use crate::infra::ssh;
 use crate::ui::output;
 
 pub async fn run(verbose: bool) -> Result<()> {
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     println!("{} Checking server baseline...", style("bonesdeploy server doctor").bold());
     let session = ssh::SshTransport::connect_privileged(&cfg).await?;
     let result = session.run_cmd("bonesremote doctor").await;

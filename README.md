@@ -112,11 +112,13 @@ You can use Docker Compose as an explicit runtime backend. Docker remains option
 ## Runtime Backends
 
 BonesDeploy can run applications directly on Linux or inside Docker. Native is
-the default. Select the backend during initialization or set
-`RUNTIME_BACKEND=docker` in the project `.env`:
+the default. Select the backend during initialization or set `runtime.backend`
+in `bonesdeploy.ron`:
 
-```dotenv
-RUNTIME_BACKEND=docker
+```ron
+runtime: (
+    backend: docker,
+),
 ```
 
 Docker mode executes one conventional project-owned Compose file from each
@@ -128,9 +130,9 @@ override in the artifact. Production loads the artifact and reconciles the
 stable `bonesdeploy-<site>` project with `docker compose up --no-build --pull
 never --wait`. Numbered BonesDeploy build and prepare scripts are native-only.
 
-Set `BONES_COMPOSE_PORT` when host nginx should proxy to a loopback-published
+Set `runtime.compose_port` when host nginx should proxy to a loopback-published
 Compose port. Without it, the stack owns ingress and may publish ports directly.
-`BONES_COMPOSE_WAIT_TIMEOUT` controls readiness waiting and defaults to 120
+`runtime.compose_wait_timeout` controls readiness waiting and defaults to 120
 seconds.
 
 Compose mode uses the conventional rootful Docker daemon and is a
@@ -235,7 +237,8 @@ This creates:
 
 ```text
 .
-├── .env                    # local project and provisioning inputs; do not commit
+├── bonesdeploy.ron         # committed, non-secret BonesDeploy configuration
+├── .env                    # application environment and local sensitive inputs; do not commit
 ├── .env.build              # committed, non-secret build inputs
 ├── deployment/             # committed build and prepare scripts
 └── infra/                  # committed project infrastructure
@@ -508,9 +511,9 @@ application and archive.
 
 Projects initialized by BonesDeploy get one encrypted Borg repository per site
 at `/var/lib/bonesdeploy/backups/<site>.borg`. A root-only cron entry runs
-nightly by default (configurable with `BONES_BACKUP_SCHEDULE`, a five-field
+nightly by default (configurable with `backup.schedule` in `bonesdeploy.ron`, a five-field
 crontab expression) and archives the site's `shared/` directory, then prunes
-archives older than the retention window (`BONES_BACKUP_RETENTION_DAYS`, 30
+archives older than the retention window (`backup.retention_days`, 30
 days by default).
 
 - The Borg passphrase is generated during `bonesdeploy init` and stored in the
@@ -527,41 +530,53 @@ days by default).
 - Backups live on the deployment server. Copying the repository off-site is
   your responsibility; automated replication is not included.
 
-Projects initialized before this feature have no passphrase configured and
-keep their previous behavior.
-
 ## Config
 
-`bonesdeploy init` creates a project-root `.env` holding the application's
-local environment plus one BonesDeploy-managed configuration block:
+`bonesdeploy init` creates committed, non-secret project configuration in
+`bonesdeploy.ron`:
 
-```dotenv
-# Local environment for the application.
-
-# >>> BonesDeploy managed configuration >>>
-BONES_PROJECT_NAME=myproject
-BONES_REMOTE_NAME=production
-BONES_HOST=deploy.example.com
-BONES_SSH_USER=root
-BONES_PORT=22
-BONES_BRANCH=main
-BONES_TEMPLATE=custom
-BONES_RUNTIME_BACKEND=native
-# <<< BonesDeploy managed configuration <<<
+```ron
+(
+    app: (
+        project_name: "myproject",
+        ssh_user: "root",
+        port: "22",
+        branch: "main",
+        releases_keep: 5,
+    ),
+    runtime: (
+        backend: native,
+        template: "custom",
+        web_root: "public",
+        node_version: "24.19.0",
+        compose_wait_timeout: 120,
+    ),
+    build: (timeout_seconds: 300),
+    backup: (schedule: "0 0 * * *", retention_days: 30),
+)
 ```
 
-`.env` is the local environment and is excluded from Git. Its application-owned
-content (everything outside the managed block, including comments and values)
-is never replaced by `init`; only the delimited `BONES_*` block is rewritten.
-`BONES_*` keys never leave the workstation — they are stripped from production
-environments. `.env.build` is the committed, non-secret build configuration.
+The gitignored `.env` remains the application's local environment and stores
+only sensitive or environment-specific BonesDeploy values:
+
+```dotenv
+BONES_HOST=deploy.example.com
+BONES_DOMAIN=app.example.com
+BONES_EMAIL=ops@example.com
+BONES_BORG_PASSPHRASE=<generated>
+```
+
+Application-owned content, including comments and config-like unprefixed names
+such as `HOST`, is preserved by `init`. Other `BONES_*` names are rejected;
+public settings belong in `bonesdeploy.ron`. `.env.build` remains the committed,
+non-secret build configuration.
 Runtime secrets are edited through `bonesdeploy secrets edit`, stored encrypted
 at `infra/secrets/.env.gpg`, and explicitly sent as the complete protected
 remote `shared/.env` with `bonesdeploy secrets push`. The push atomically
 replaces the remote file through the same site mutation lock used by shared
 imports; it does not read, merge, or upload the local root
-`.env`. `bonesdeploy deploy` does not push environment values. The local managed
-block supplies the values used to derive BonesRemote's narrow deployment
+`.env`. `bonesdeploy deploy` does not push environment values. The merged RON
+and local configuration supplies the values used to derive BonesRemote's narrow deployment
 descriptor at deploy time. Only release retention and the selected backend's
 remotely consumed settings are mirrored to `/srv/conf/<site>/bones.json` for
 remote-only commands; the encrypted file contains only values the application

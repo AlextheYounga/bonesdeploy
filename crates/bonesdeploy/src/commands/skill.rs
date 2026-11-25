@@ -70,13 +70,13 @@ pub async fn run_next(format: GuideFormat) -> Result<()> {
 
 pub async fn build_report() -> Result<Report> {
     let project = config::repo_directory_name()?;
-    let bones_toml = Path::new(paths::DOT_ENV);
+    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
 
-    if !bones_toml.exists() {
+    if !config_file.exists() {
         return Ok(uninitialized_report(&project));
     }
 
-    let cfg = config::load(bones_toml).with_context(|| format!("Failed to read {}", bones_toml.display()))?;
+    let cfg = config::load(config_file).with_context(|| format!("Failed to read {}", config_file.display()))?;
 
     if !server_ready(&cfg).await.context("Unable to determine server readiness")? {
         return Ok(server_missing_report(cfg));

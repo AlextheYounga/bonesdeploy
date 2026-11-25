@@ -41,9 +41,10 @@ Do not run host-wide server setup concurrently from multiple projects. Run
 
 ## What you actually own
 
-A root `.env` holds local connection and site inputs. `infra/` holds the
-committed project infrastructure, and `deployment/{build,prepare}/NN_*.sh`
-holds the ordered build and prepare scripts.
+Committed `bonesdeploy.ron` holds public project and runtime settings. Root
+`.env` holds the application environment plus local host, domain, email, and
+backup passphrase values. `infra/` holds committed project infrastructure, and
+`deployment/{build,prepare}/NN_*.sh` holds ordered build and prepare scripts.
 
 Native projects use numbered shell scripts in lexical order. Docker Compose
 projects own their Compose file, Dockerfiles, and supporting services.

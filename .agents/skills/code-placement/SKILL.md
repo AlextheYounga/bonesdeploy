@@ -169,7 +169,8 @@ Sibling domain modules may collaborate when the workflow genuinely spans them, b
   config/resource names in `bonesdeploy-core/src/names.rs`.
 - Framework support commonly touches BonesDeploy framework selection,
   BonesInfra declarative plans, and project-local template assets.
-- BonesDeploy parses the root `.env` and passes canonical `Bones` directly to
+- BonesDeploy merges committed `bonesdeploy.ron` with the four permitted local
+  `BONES_*` values in root `.env` and passes canonical `Bones` directly to
   BonesInfra; BonesRemote receives `RemoteDeploymentConfig`.
 - Provisioning belongs to BonesInfra. Release receipt, activation, rollback, and pruning belong to BonesRemote.
 

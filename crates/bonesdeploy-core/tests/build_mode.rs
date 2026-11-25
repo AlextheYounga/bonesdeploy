@@ -2,8 +2,6 @@ use anyhow::Result;
 use bonesdeploy_core::config;
 use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::config::RemoteDeploymentConfig;
-use std::fs;
-use tempfile::tempdir;
 
 #[test]
 fn build_timeout_is_local_configuration_without_a_mode() -> Result<()> {
@@ -15,13 +13,9 @@ fn build_timeout_is_local_configuration_without_a_mode() -> Result<()> {
 }
 
 #[test]
-fn dotenv_rejects_removed_build_mode() -> Result<()> {
-    let dir = tempdir()?;
-    let path = dir.path().join(".env");
-    fs::write(&path, "BONES_BUILD_MODE=local\n")?;
-    let error = config::load(&path).expect_err("removed build mode must fail");
-    assert!(error.to_string().contains("no longer supported"));
-    Ok(())
+fn dotenv_rejects_removed_build_mode() {
+    let error = config::validate_dotenv("BONES_BUILD_MODE=local\n").expect_err("public config must fail");
+    assert!(error.to_string().contains("bonesdeploy.ron"));
 }
 
 #[test]

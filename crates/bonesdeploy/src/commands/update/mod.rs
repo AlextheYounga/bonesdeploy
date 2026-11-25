@@ -51,8 +51,8 @@ pub async fn run(options: Options) -> Result<()> {
             return continue_with_installed_binary(options);
         }
 
-        let template = if Path::new(paths::DOT_ENV).exists() {
-            let cfg = config::load(Path::new(paths::DOT_ENV))?;
+        let template = if Path::new(paths::BONESDEPLOY_CONFIG_FILE).exists() {
+            let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
             bonesinfra::materialize_project_artifacts(Path::new("."), &cfg.runtime)?;
             apply_local(&cfg, Path::new("."), &release_versions.bonesdeploy)?;
             let template = cfg.runtime.template;

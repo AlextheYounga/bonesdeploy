@@ -10,8 +10,8 @@ use crate::ui::output;
 use crate::ui::prompts;
 
 pub async fn run(yes: bool, domain: Option<String>, email: Option<String>) -> Result<()> {
-    let env_file = Path::new(paths::DOT_ENV);
-    let loaded = config::load_local(env_file)?;
+    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let loaded = config::load_local(config_file)?;
     let mut cfg = loaded.environment;
     if let Some(value) = domain {
         cfg.domain = value.trim().to_string();
@@ -24,10 +24,10 @@ pub async fn run(yes: bool, domain: Option<String>, email: Option<String>) -> Re
         cfg.email = prompts::prompt_ssl_email(Some(&cfg))?;
     }
     if cfg.domain.is_empty() {
-        bail!("SSL domain is missing. Pass --domain or set DOMAIN in root .env");
+        bail!("SSL domain is missing. Pass --domain or set BONES_DOMAIN in root .env");
     }
     if cfg.email.is_empty() {
-        bail!("SSL email is missing. Pass --email or set EMAIL in root .env");
+        bail!("SSL email is missing. Pass --email or set BONES_EMAIL in root .env");
     }
     if !yes && !prompts::confirm_site_ssl()? {
         println!("Skipped HTTPS setup.");
@@ -37,7 +37,7 @@ pub async fn run(yes: bool, domain: Option<String>, email: Option<String>) -> Re
     }
     println!("{} {}", style("Configuring HTTPS for").cyan().bold(), style(&cfg.domain).bold());
     apply_ssl(&cfg, Path::new(".")).await?;
-    config::write_local_environment(&cfg, env_file)?;
+    config::write_local_environment(&cfg, Path::new(paths::DOT_ENV))?;
     println!("{} HTTPS configured.", output::success_marker());
     println!();
     println!("{}", output::next_step("bonesdeploy deploy"));

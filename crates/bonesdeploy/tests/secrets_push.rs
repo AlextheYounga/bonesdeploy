@@ -32,8 +32,11 @@ fn secrets_push_transmits_valid_decrypted_environment_without_modification() -> 
     ])?;
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
-    let dotenv = env.repo().join(".env");
-    fs::write(&dotenv, fs::read_to_string(&dotenv)?.replace("SSH_USER=root", &format!("SSH_USER={username}")))?;
+    let config = env.repo().join("bonesdeploy.ron");
+    fs::write(
+        &config,
+        fs::read_to_string(&config)?.replace("ssh_user: \"root\"", &format!("ssh_user: \"{username}\"")),
+    )?;
     ssh.install_command(
         "gpg",
         &format!(

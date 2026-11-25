@@ -31,7 +31,7 @@ pub async fn run(command: Option<&ReleasesCommand>) -> Result<()> {
 }
 
 pub async fn list() -> Result<()> {
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     let report = remote_report(&cfg).await?;
 
     if report.releases.is_empty() {
@@ -70,7 +70,7 @@ fn format_status(release: &Release) -> String {
 }
 
 pub async fn kill(release: &str) -> Result<()> {
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     let session = ssh::SshTransport::connect_privileged(&cfg).await?;
     let command = format!(
         "bonesremote release kill --site {} --release {}",

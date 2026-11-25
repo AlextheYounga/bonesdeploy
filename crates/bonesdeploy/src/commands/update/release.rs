@@ -14,12 +14,12 @@ pub(super) fn current_local_version() -> String {
 }
 
 pub(super) async fn current_remote_version() -> String {
-    let env_file = Path::new(paths::DOT_ENV);
-    if !env_file.exists() {
+    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    if !config_file.exists() {
         return String::from("unknown");
     }
 
-    let Ok(cfg) = config::load(env_file) else {
+    let Ok(cfg) = config::load(config_file) else {
         return String::from("unknown");
     };
 
@@ -51,12 +51,12 @@ pub(super) fn update_local_from_crates_io(version: &str) -> Result<()> {
 }
 
 pub(super) async fn update_remote_from_release(current_version: &str, target_version: &str) -> Result<()> {
-    let env_file = Path::new(paths::DOT_ENV);
-    if !env_file.exists() {
-        bail!("No {} found. Run from a bonesdeploy project directory.", paths::DOT_ENV);
+    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    if !config_file.exists() {
+        bail!("No {} found. Run from a bonesdeploy project directory.", paths::BONESDEPLOY_CONFIG_FILE);
     }
 
-    let cfg = config::load(env_file)?;
+    let cfg = config::load(config_file)?;
     let port = parse_port(&cfg.port)?;
     let transport = ssh::SshTransport::connect_as("root", &cfg.host, port).await?;
 

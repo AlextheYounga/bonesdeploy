@@ -15,7 +15,7 @@ pub async fn run(yes: bool) -> Result<()> {
     }
 
     println!("{}", style("Installing server helper tools").cyan().bold());
-    let cfg = config::load(Path::new(paths::DOT_ENV))?;
+    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     apply_helpers(&cfg, Path::new(".")).await?;
     println!("{} Helper tools installed.", output::success_marker());
     Ok(())

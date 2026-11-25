@@ -103,7 +103,7 @@ fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() ->
     ])?;
 
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(fs::read_to_string(env.repo().join(".env"))?.contains("BONES_RUNTIME_BACKEND=docker\n"));
+    assert!(fs::read_to_string(env.repo().join("bonesdeploy.ron"))?.contains("backend: docker"));
     assert_only_framework_templates(&env.repo().join("infra"), None);
 
     Ok(())
@@ -159,9 +159,10 @@ fn angular_init_scaffolds_the_static_browser_artifact_contract() -> Result<()> {
     assert!(repo.join("infra/deployment/build/02_run_build.sh").is_file());
     assert!(repo.join("infra/templates/frameworks/angular/nginx/static-site-nginx.conf.j2").is_file());
     assert_only_framework_templates(&repo.join("infra"), Some("angular"));
+    let config = fs::read_to_string(repo.join("bonesdeploy.ron"))?;
+    assert!(config.contains("template: \"angular\""));
+    assert!(config.contains("web_root: \"dist/browser\""));
     let environment = fs::read_to_string(repo.join(".env"))?;
-    assert!(environment.contains("BONES_TEMPLATE=angular\n"));
-    assert!(environment.contains("BONES_WEB_ROOT=dist/browser\n"));
     assert!(environment.contains("NODE_ENV=production\n"));
     Ok(())
 }
@@ -233,19 +234,28 @@ fn init_generates_a_borg_passphrase_when_none_exists() -> Result<()> {
 fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let env = TestEnv::new()?;
     let passphrase = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    init_success(&env)?;
+
+    let config_path = env.repo().join("bonesdeploy.ron");
+    let config = fs::read_to_string(&config_path)?
+        .replace("schedule: \"0 0 * * *\"", "schedule: \"30 3 * * 0\"")
+        .replace("retention_days: 30", "retention_days: 14");
+    fs::write(&config_path, config)?;
+    let env_path = env.repo().join(".env");
+    let dotenv = fs::read_to_string(&env_path)?;
+    let previous = managed_value(&env_path, "BONES_BORG_PASSPHRASE")?;
     fs::write(
-        env.repo().join(".env"),
-        format!(
-            "BONES_BACKUP_SCHEDULE=30 3 * * 0\nBONES_BACKUP_RETENTION_DAYS=14\nBONES_BORG_PASSPHRASE={passphrase}\n"
-        ),
+        &env_path,
+        dotenv.replace(&format!("BONES_BORG_PASSPHRASE={previous}"), &format!("BONES_BORG_PASSPHRASE={passphrase}")),
     )?;
 
     init_success(&env)?;
 
-    let dotenv = fs::read_to_string(env.repo().join(".env"))?;
+    let dotenv = fs::read_to_string(&env_path)?;
     assert!(dotenv.contains(&format!("BONES_BORG_PASSPHRASE={passphrase}\n")), "{dotenv}");
-    assert!(dotenv.contains("BONES_BACKUP_RETENTION_DAYS=14\n"), "{dotenv}");
-    assert!(dotenv.contains("BONES_BACKUP_SCHEDULE=30 3 * * 0\n"), "{dotenv}");
+    let config = fs::read_to_string(&config_path)?;
+    assert!(config.contains("retention_days: 14"), "{config}");
+    assert!(config.contains("schedule: \"30 3 * * 0\""), "{config}");
     Ok(())
 }
 

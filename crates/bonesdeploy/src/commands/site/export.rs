@@ -17,7 +17,8 @@ use crate::infra::ssh;
 use crate::ui::output;
 
 pub async fn run(output_path: Option<&Path>) -> Result<()> {
-    let config = config::load(Path::new(paths::DOT_ENV)).context("Failed to load the project configuration")?;
+    let config =
+        config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE)).context("Failed to load the project configuration")?;
     let destination = resolve_output_path(output_path, &config.project_name, OffsetDateTime::now_utc())?;
     let export = ExportFile::create(destination)?;
     let transport = ssh::SshTransport::connect_privileged(&config).await?;

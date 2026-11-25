@@ -1,5 +1,7 @@
 use anyhow::{Result, anyhow};
 use bonesdeploy_core::config::{RuntimeBackend, parse_port, validate_host, validate_project_name};
+use bonesdeploy_core::paths;
+use std::path::Path;
 
 use crate::config;
 use crate::infra::git;
@@ -7,12 +9,21 @@ use crate::ui::{output, prompts};
 
 pub fn collect_fresh_config(args: &super::Args) -> Result<config::Bones> {
     let project_name = config::repo_directory_name()?;
+    let existing = existing_config()?;
 
     if args.non_interactive {
-        return collect_non_interactive(&project_name, None, args);
+        return collect_non_interactive(&project_name, existing.as_ref(), args);
     }
 
-    collect_from_existing(&project_name, None, args)
+    collect_from_existing(&project_name, existing.as_ref(), args)
+}
+
+fn existing_config() -> Result<Option<config::Bones>> {
+    let config_path = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    if config_path.is_file() {
+        return config::load(config_path).map(Some);
+    }
+    Ok(None)
 }
 
 fn collect_from_existing(
@@ -193,7 +204,16 @@ pub fn existing_path_override(
 }
 
 fn apply_existing_fields(config: &mut config::Bones, existing_config: Option<&config::Bones>) {
-    config.releases_keep = existing_config.map_or(5, |cfg| cfg.releases_keep.max(1));
-    config.domain = existing_config.map_or_else(String::new, |cfg| cfg.domain.clone());
-    config.email = existing_config.map_or_else(String::new, |cfg| cfg.email.clone());
+    let Some(existing) = existing_config else {
+        return;
+    };
+    let backend = config.runtime.backend;
+    config.ssh_user.clone_from(&existing.ssh_user);
+    config.releases_keep = existing.releases_keep.max(1);
+    config.domain.clone_from(&existing.domain);
+    config.email.clone_from(&existing.email);
+    config.runtime.clone_from(&existing.runtime);
+    config.runtime.backend = backend;
+    config.build.clone_from(&existing.build);
+    config.backup.clone_from(&existing.backup);
 }
