@@ -4,6 +4,25 @@ The exhaustive module inventory lives in
 [`docs/architecture/reference.md`](architecture/reference.md). This document
 answers the more important question: where does behavior belong?
 
+## Architecture diagrams
+
+Open [`architecture.html`](architecture.html) in a browser for self-contained,
+offline diagrams of system boundaries, crate dependencies, provisioning, the
+release lifecycle, and per-site isolation.
+
+The diagram sources live in `docs/architecture/*.d2`; the page layout lives in
+`docs/architecture/page.html`. Install [D2](https://d2lang.com/tour/install/)
+(tested with 0.8.1), then regenerate the committed HTML from the repository root:
+
+```bash
+bash scripts/generate-architecture.sh
+```
+
+The script resolves paths relative to its own location. No browser, JavaScript
+runtime, or network access is
+required to generate or view the page once D2 is installed. Keep the D2 sources
+and generated HTML in sync when architecture changes.
+
 ## System shape
 
 ```text

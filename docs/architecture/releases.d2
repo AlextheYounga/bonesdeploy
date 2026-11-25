@@ -1,0 +1,106 @@
+# Deploy: local artifact production on the workstation, then a locked release
+# lifecycle on the target host. Rollback activates a retained release.
+# Sources: commands/deploy/coordinator.rs, release/lifecycle/{request,activate}.rs
+direction: down
+
+classes: {
+  local: {
+    style: {
+      fill: "#e8f0fb"
+      stroke: "#4a76a8"
+    }
+  }
+  remote: {
+    style: {
+      fill: "#eef6ee"
+      stroke: "#4e8a54"
+    }
+  }
+  data: {
+    style: {
+      fill: "#fdf2e4"
+      stroke: "#b98a4e"
+    }
+  }
+  discarded: {
+    style: {
+      stroke-dash: 4
+    }
+  }
+}
+
+workstation: Workstation — bonesdeploy deploy {
+  direction: down
+  class: local
+  revision: infra/git.rs\nresolve one immutable\ncommitted revision
+  build: local build {
+    native: Native\nconstrained Docker build container\ncomplete release artifact\nproduction servers never build source
+    compose: Docker Compose\nbuild/pull images for linux/amd64\nrelease-specific image tags\ngenerated compose override
+  }
+  package: package artifact + manifest\nbonesdeploy-core::artifact
+  secrets: push decrypted production\nsecrets into remote shared/\nif missing
+  descriptor: sync runtime descriptor\nconfig/transport.rs over SSH
+  upload: stream manifest + artifact\nto bonesremote artifact deploy\nover SSH stdin
+}
+
+host: Target host {
+  direction: down
+  lifecycle: bonesremote release lifecycle {
+    direction: down
+    class: remote
+    lock: acquire site mutation lock\nensure idle BEFORE reading manifest\nvalidate site identity + backend
+    stage: stage release + create candidate\npersist Created DeploymentRecord
+    verify: receive and verify payload\nReceived phase\nvalidate + load Compose images if needed\nMaterialized phase
+    prepare: promote candidate to releases/\nPromoted phase\nwire shared paths + environment\nrun native prepare scripts / migrations\nPrepared phase
+    seal: finalize and seal release tree\nSealed phase
+    preflight: validate readiness + nginx config\nresolve previous release\nsave restoration target before switch
+    activate: atomically switch current\npersist Activated phase\nrestart + verify runtime\npersist Verified phase (commit point)
+    prune: post-commit maintenance\nclear staging pointer · prune old releases\nremove temporary context\npersist Completed + clear active record
+  }
+  aborted: pre-cutover failure\ncurrent symlink unchanged\nattempt candidate + image cleanup\nshared-data side effects not reversed {
+    class: discarded
+  }
+  restore: post-switch failure\nrestore previous symlink\nrestart + verify previous runtime
+  recovered: recovery succeeds\nabort and attempt candidate cleanup {
+    class: discarded
+  }
+  recovery-required: recovery fails\nretain candidate + Failed record\noperator recovery required
+  cleanup-pending: maintenance failure after commit\nNEW release stays active\nrecord cleanup_pending warning\nfuture deployments may proceed
+  rollback: bonesdeploy rollback {
+    direction: down
+    class: remote
+    select: separate rollback command\nacquire site mutation lock + ensure idle\nselect retained previous release
+    activate-previous: switch current + restart / verify\nuses ReleaseActivation compensation\nmigrations · volume data · external\nside effects are NOT reversed
+  }
+  site-data: Site data {
+    direction: right
+    class: data
+    releases: releases/<id>\nimmutable release directories
+    current: current symlink\natomically swapped by activate
+    shared: shared/\nuploads · env · runtime data\nsurvives every release change
+    records: persisted release state
+  }
+}
+
+workstation.revision -> workstation.build
+workstation.build -> workstation.package
+workstation.package -> workstation.secrets
+workstation.secrets -> workstation.descriptor
+workstation.descriptor -> workstation.upload
+workstation.upload -> host.lifecycle.lock: open remote stream\nlock before payload receive
+host.lifecycle.lock -> host.lifecycle.stage
+host.lifecycle.stage -> host.lifecycle.verify
+host.lifecycle.verify -> host.aborted: payload / image error
+host.lifecycle.verify -> host.lifecycle.prepare: ok
+host.lifecycle.prepare -> host.lifecycle.seal
+host.lifecycle.seal -> host.lifecycle.preflight
+host.lifecycle.preflight -> host.aborted: readiness error
+host.lifecycle.preflight -> host.lifecycle.activate: ready
+host.lifecycle.activate -> host.restore: post-switch error
+host.restore -> host.recovered: previous runtime verified
+host.restore -> host.recovery-required: restoration / restart error
+host.lifecycle.activate -> host.lifecycle.prune: committed
+host.lifecycle.prune -> host.cleanup-pending: maintenance error
+host.lifecycle -> host.site-data: stage releases · activate current\nattach shared · persist records
+host.rollback.select -> host.rollback.activate-previous
+host.rollback.activate-previous -> host.site-data

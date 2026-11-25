@@ -50,6 +50,10 @@ RustInfra plans over SSH. Each initialized project receives inspectable managed
 templates under `infra/templates/`, refreshed by `bonesdeploy update` and
 rendered from those project-local copies.
 
+See the [architecture guide](docs/ARCHITECTURE.md) and
+[architecture diagrams](docs/architecture.html). Regenerate the diagrams with
+`bash scripts/generate-architecture.sh` (requires [D2](https://d2lang.com/)).
+
 Custom provisioning is temporarily unsupported. New projects do not receive
 `infra/custom/`; updates stop with an explanation if an existing project still
 has that directory, so its contents are never silently deleted or ignored.

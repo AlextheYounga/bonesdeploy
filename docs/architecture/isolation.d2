@@ -1,0 +1,87 @@
+# Sources: templates/shared/{nginx,systemd}, provisioning/runtime/{native,compose}.rs
+# Native sandboxes and the trusted Compose backend are distinct security models.
+direction: down
+
+classes: {
+  identity: {
+    style: {
+      fill: "#f0ecfa"
+      stroke: "#6b5ca5"
+    }
+  }
+  runtime: {
+    style: {
+      fill: "#eef6ee"
+      stroke: "#4e8a54"
+    }
+  }
+  ingress: {
+    style: {
+      fill: "#e8f0fb"
+      stroke: "#4a76a8"
+    }
+  }
+  data: {
+    style: {
+      fill: "#fdf2e4"
+      stroke: "#b98a4e"
+    }
+  }
+}
+
+users: Linux identities {
+  direction: right
+  class: identity
+  root: root\nprovisioning + authorized BonesRemote\nrelease / shared-data mutations
+  deploy: deploy user\nSSH entry point\nauthorized sudo BonesRemote commands
+  app: <site> runtime user + group\nnative runtime + per-site nginx
+}
+
+native: Native runtime {
+  direction: down
+  class: runtime
+  nginx: Per-site nginx service\nsite user/group + AppArmor\nUnix socket ingress\nProtectSystem=strict
+  static: Static framework\nnginx serves release files\nno application process
+  server: Server framework\nsite user/group + AppArmor\nNoNewPrivileges + PrivateTmp\nProtectSystem=strict\nSystemCallArchitectures=native\nno explicit CPU / memory quotas
+  laravel: Laravel\nsite-user PHP-FPM pool\nqueue-worker systemd service
+  nginx -> static: static assets
+  nginx -> server: application proxy
+  nginx -> laravel: FastCGI
+}
+
+compose: Docker Compose — reduced guarantees {
+  direction: down
+  class: runtime
+  unit: Root-run systemd orchestration unit\nBonesRemote starts / stops Compose\nnot the native application sandbox
+  stack: Rootful Docker daemon\nproject-owned Compose defines\nusers · mounts · capabilities\nnetworks · public ports\nowns ingress without compose_port
+  unit -> stack: runtime start / stop
+}
+
+ingress: Ingress routing {
+  class: ingress
+  router: System nginx\nHTTP 80 + optional TLS 443\nCertbot webroot + staged TLS updates\nproxy to per-site nginx Unix socket
+  compose-nginx: Compose managed ingress\nonly with runtime.compose_port\nper-site nginx proxies to loopback port
+}
+
+tunnel: Optional Quick Tunnel\ncloudflared to system nginx loopback route\nthen per-site nginx Unix socket {
+  class: ingress
+}
+
+data: site-owned data {
+  direction: right
+  class: data
+  releases: releases/<id>\nimmutable · current symlink
+  shared: shared/ persistent runtime data\nuploads · environment · data
+  writable: Additional native writable paths\nruntime sockets · site logs · private tmp\nframework-specific writable paths\ne.g. Laravel current/bootstrap/cache
+  secrets: production secrets installed\ninto shared/ as environment
+  backup: Optional Borg repository + cron\narchives shared/ · encrypted\nrepository + passphrase retained on deletion\ncron entry removed on deletion
+}
+
+users.app -> native: runs native processes
+users.deploy -> users.root: authorized sudo entry points
+users.root -> data.releases: release mutation + sealing
+ingress.router -> native.nginx: native site
+ingress.router -> ingress.compose-nginx: Compose with managed ingress
+ingress.compose-nginx -> compose.stack: loopback-published port
+tunnel -> ingress: alternative public entry
+native -> data: read release files\nwrite only permitted paths\n(systemd + AppArmor + permissions)

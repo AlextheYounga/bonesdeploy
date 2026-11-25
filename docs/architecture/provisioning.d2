@@ -1,0 +1,114 @@
+# The provisioning pipeline: validated configuration becomes a typed RustInfra
+# plan, executed over SSH against the target host.
+direction: down
+
+classes: {
+  stage: {
+    style: {
+      fill: "#e8f0fb"
+      stroke: "#4a76a8"
+    }
+  }
+  plan: {
+    style: {
+      fill: "#eef6ee"
+      stroke: "#4e8a54"
+    }
+  }
+  data: {
+    style: {
+      fill: "#fdf2e4"
+      stroke: "#b98a4e"
+    }
+  }
+}
+
+command: bonesdeploy command\nsetup · server setup · site setup {
+  class: stage
+}
+
+validate: bonesdeploy-core\nload and validate Bones\nproject .env · runtime backend\ntrust-boundary values: names, hosts,\nports, domains, emails, versions {
+  class: stage
+}
+
+paths: canonical DeploymentPaths\nevery server-side path derived\nfrom shared constants {
+  class: stage
+}
+
+context: bonesinfra\nProvisioningContext + ServerContext\nderived directly from Bones {
+  class: stage
+}
+
+templates: TemplateResolver\nresolves within infra/templates/\nchecks containment + existence\nnot Git commit status {
+  class: data
+}
+
+embedded: crates/bonesinfra/templates\nembedded snapshot {
+  class: data
+}
+
+init-update: init / update\natomic refresh + framework pruning {
+  class: data
+}
+
+embedded -> init-update: materialize
+init-update -> templates: refresh
+
+selection: runtime selection {
+  native: Native framework plan\nangular · laravel · django\nnext · nuxt · rails\nsveltekit · vue · none
+  compose: Docker runtime provisioning\nEngine + Compose plugin\nsystemd orchestration unit\noptional managed ingress
+}
+
+plans: focused provisioning modules build typed PreparedDeploy {
+  class: plan
+  server: provisioning/server.rs\nDebian 12+ / Ubuntu 24.04+ x86_64 check\nbaseline packages · etckeeper · AppArmor\nfirewall · fail2ban · unattended upgrades\ndeploy identity · SSH hardening\nbonesremote install · sudoers
+  site: provisioning/site.rs\nruntime identity · canonical directories\nplaceholder release
+  backup: provisioning/backup.rs\nadded by base-site setup\nwhen backup is configured\nencrypted Borg repository\nin-memory passphrase operation + cron
+  runtime: provisioning/runtime/\nlanguage runtimes · systemd targets\nnginx ingress · AppArmor profiles\nnative framework or Compose stack
+  ssl: provisioning/ssl.rs\nCertbot webroot issuance\nstaged TLS router update
+  tunnel: provisioning/tunnel.rs\nexplicit cloudflared lifecycle
+  deletion: provisioning/deletion.rs\nCLI confirms secret-free plan\nrevalidate before execution\nstop services before removing artifacts
+}
+
+operations: provisioning/operations.rs\nnamed RustInfra operation registration\nshared shell registration + quoting {
+  class: plan
+}
+
+runtime: ProvisioningRuntime\nexecution.rs builds the RustInfra\ninventory and executes over SSH {
+  class: stage
+}
+
+host: Target host {
+  class: plan
+  packages: packages + identities
+  files: directories + permissions
+  services: systemd units + nginx
+  policy: AppArmor + systemd sandboxing
+}
+
+etckeeper: etckeeper record where registered\nserver · site · helpers · SSL · tunnel\nnative runtime + Compose with ingress\nnot deletion or Compose without ingress {
+  class: plan
+}
+
+accounting: stable operation accounting\nCLI presents the result {
+  class: stage
+}
+
+command -> validate
+validate -> paths
+paths -> context
+context -> selection
+selection.native -> plans
+selection.compose -> plans
+templates -> plans
+plans.server -> operations
+plans.site -> operations
+plans.backup -> operations
+plans.runtime -> operations
+plans.ssl -> operations
+plans.tunnel -> operations
+plans.deletion -> operations
+operations -> runtime
+runtime -> host: over SSH as root
+host -> etckeeper
+runtime -> accounting

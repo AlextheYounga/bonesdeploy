@@ -1,0 +1,62 @@
+# Boundary map: what is compiled where, what talks over SSH, and the shared
+# leaf. Detailed flows live in the provisioning, releases, and isolation views.
+direction: right
+
+classes: {
+  crate: {
+    style: {
+      fill: "#e8f0fb"
+      stroke: "#4a76a8"
+    }
+  }
+  data: {
+    style: {
+      fill: "#fdf2e4"
+      stroke: "#b98a4e"
+    }
+  }
+  external: {
+    style: {
+      stroke-dash: 4
+    }
+  }
+}
+
+workstation: Workstation {
+  direction: down
+  cli: "bonesdeploy — local CLI and orchestration\ncommands/ — setup · server · site · build · deploy\nrollback · secrets · update · skill\ninfra/ssh.rs + infra/git.rs — SSH transport and source provenance\nbuild/ — local artifact production" {
+    class: crate
+  }
+  infra: "bonesinfra — native provisioning library\ncontext + frameworks + provisioning modules\nexecution.rs — RustInfra inventory + SSH execution\ntemplates.rs — project-local template resolution" {
+    class: crate
+  }
+  core: "bonesdeploy-core — shared leaf\nconfig/model.rs — Bones · Runtime · Backup · validation\npaths/ — DeploymentPaths\nartifact.rs — manifest encoding\nconfig/transport.rs — BonesRemote descriptor\nnames.rs — cross-process names" {
+    class: crate
+  }
+  project: "Initialized project\ninfra/templates/ — project-local template snapshot\ninfra/secrets/ — GPG-encrypted project secrets\nbonesdeploy.ron + project .env" {
+    class: data
+  }
+}
+
+rustinfra: RustInfra 0.2\ncrates.io · generic facts\nand operations {
+  class: external
+}
+
+host: Target Linux host {
+  direction: down
+  remote: "bonesremote binary — compiled against bonesdeploy-core\ncontrol_plane.rs — reads synced descriptor\nrelease/ — locked release lifecycle\nruntime/ — systemd + Compose control\nshared/ — environment + transactional shared-data import/export\ncommands/doctor — root-owned checks" {
+    class: crate
+  }
+  os: "Managed OS surface\nsystemd sandboxing · AppArmor · nginx\netckeeper · fail2ban · firewall · unattended upgrades\nBorg repository + cron (when configured)\nCertbot webroot certificates · cloudflared (optional)\nDocker Engine + Compose (backend only)"
+  data: "Site data\nreleases/<id> — immutable releases\ncurrent symlink\nshared/ — uploads · env · runtime data\npersisted release state records" {
+    class: data
+  }
+}
+
+workstation.cli -> workstation.infra: direct Rust calls\nprepare_* then apply_*
+workstation.cli -> workstation.core: load and validate Bones\npackage artifact + manifest
+workstation.infra -> workstation.core: shared vocabulary
+workstation.infra -> rustinfra: build inventory
+workstation.infra -> workstation.project: resolve templates within\nproject-local snapshot\n(no Git-commit check)
+workstation.infra -> host.os: execute operations over SSH\n(root provisioning)
+workstation.cli -> host.remote: exact SSH commands\ndeploy · rollback · doctor\n+ synced runtime descriptor
