@@ -29,10 +29,10 @@ fn site_status_renders_active_starting_and_inactive_previews() -> Result<()> {
     ])?;
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
-    let config = env.repo().join("bonesdeploy.ron");
+    let config = env.repo().join("bonesdeploy.toml");
     fs::write(
         &config,
-        fs::read_to_string(&config)?.replace("ssh_user: \"root\"", &format!("ssh_user: \"{username}\"")),
+        fs::read_to_string(&config)?.replace("ssh_user = \"root\"", &format!("ssh_user = \"{username}\"")),
     )?;
 
     for (preview, expected, absent) in [

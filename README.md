@@ -117,12 +117,11 @@ You can use Docker Compose as an explicit runtime backend. Docker remains option
 
 BonesDeploy can run applications directly on Linux or inside Docker. Native is
 the default. Select the backend during initialization or set `runtime.backend`
-in `bonesdeploy.ron`:
+in `bonesdeploy.toml`:
 
-```ron
-runtime: (
-    backend: docker,
-),
+```toml
+[runtime]
+backend = "docker"
 ```
 
 Docker mode executes one conventional project-owned Compose file from each
@@ -241,7 +240,7 @@ This creates:
 
 ```text
 .
-├── bonesdeploy.ron         # committed, non-secret BonesDeploy configuration
+├── bonesdeploy.toml        # committed, non-secret BonesDeploy configuration
 ├── .env                    # application environment and local sensitive inputs; do not commit
 ├── .env.build              # committed, non-secret build inputs
 ├── deployment/             # committed build and prepare scripts
@@ -515,7 +514,7 @@ application and archive.
 
 Projects initialized by BonesDeploy get one encrypted Borg repository per site
 at `/var/lib/bonesdeploy/backups/<site>.borg`. A root-only cron entry runs
-nightly by default (configurable with `backup.schedule` in `bonesdeploy.ron`, a five-field
+nightly by default (configurable with `backup.schedule` in `bonesdeploy.toml`, a five-field
 crontab expression) and archives the site's `shared/` directory, then prunes
 archives older than the retention window (`backup.retention_days`, 30
 days by default).
@@ -537,28 +536,34 @@ days by default).
 ## Config
 
 `bonesdeploy init` creates committed, non-secret project configuration in
-`bonesdeploy.ron`:
+`bonesdeploy.toml`:
 
-```ron
-(
-    app: (
-        project_name: "myproject",
-        ssh_user: "root",
-        port: "22",
-        branch: "main",
-        releases_keep: 5,
-    ),
-    runtime: (
-        backend: native,
-        template: "custom",
-        web_root: "public",
-        node_version: "24.19.0",
-        compose_wait_timeout: 120,
-    ),
-    build: (timeout_seconds: 300),
-    backup: (schedule: "0 0 * * *", retention_days: 30),
-)
+```toml
+[app]
+project_name = "myproject"
+ssh_user = "root"
+port = "22"
+branch = "main"
+releases_keep = 5
+
+[runtime]
+backend = "native"
+template = "custom"
+web_root = "public"
+node_version = "24.19.0"
+compose_wait_timeout = 120
+
+[build]
+timeout_seconds = 300
+
+[backup]
+schedule = "0 0 * * *"
+retention_days = 30
 ```
+
+Projects using the former `bonesdeploy.ron` must convert their configuration to
+TOML and save it as `bonesdeploy.toml`; renaming the file alone is not enough.
+RON is no longer read. Keep the existing `.env` unchanged.
 
 The gitignored `.env` remains the application's local environment and stores
 only sensitive or environment-specific BonesDeploy values:
@@ -572,14 +577,14 @@ BONES_BORG_PASSPHRASE=<generated>
 
 Application-owned content, including comments and config-like unprefixed names
 such as `HOST`, is preserved by `init`. Other `BONES_*` names are rejected;
-public settings belong in `bonesdeploy.ron`. `.env.build` remains the committed,
+public settings belong in `bonesdeploy.toml`. `.env.build` remains the committed,
 non-secret build configuration.
 Runtime secrets are edited through `bonesdeploy secrets edit`, stored encrypted
 at `infra/secrets/.env.gpg`, and explicitly sent as the complete protected
 remote `shared/.env` with `bonesdeploy secrets push`. The push atomically
 replaces the remote file through the same site mutation lock used by shared
 imports; it does not read, merge, or upload the local root
-`.env`. `bonesdeploy deploy` does not push environment values. The merged RON
+`.env`. `bonesdeploy deploy` does not push environment values. The merged TOML
 and local configuration supplies the values used to derive BonesRemote's narrow deployment
 descriptor at deploy time. Only release retention and the selected backend's
 remotely consumed settings are mirrored to `/srv/conf/<site>/bones.json` for

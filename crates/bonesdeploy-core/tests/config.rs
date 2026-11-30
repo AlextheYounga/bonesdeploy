@@ -78,9 +78,9 @@ fn build_timeout_parses_from_toml() -> Result<()> {
 }
 
 #[test]
-fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
+fn toml_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("bonesdeploy.ron");
+    let config_path = dir.path().join("bonesdeploy.toml");
     let env_path = dir.path().join(".env");
     let mut expected = Bones::for_site("atlas");
     expected.ssh_user = "deploy".into();
@@ -99,12 +99,12 @@ fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     config::write_project_config(&expected, &config_path)?;
     config::write_local_environment(&expected, &env_path)?;
 
-    let ron = fs::read_to_string(&config_path)?;
-    assert!(ron.contains("project_name: \"atlas\""));
-    assert!(ron.contains("timeout_seconds: 120"));
-    assert!(!ron.contains("192.0.2.10"));
-    assert!(!ron.contains("ops@example.com"));
-    assert!(!ron.contains("secret-passphrase"));
+    let toml = fs::read_to_string(&config_path)?;
+    assert!(toml.contains("project_name = \"atlas\""));
+    assert!(toml.contains("timeout_seconds = 120"));
+    assert!(!toml.contains("192.0.2.10"));
+    assert!(!toml.contains("ops@example.com"));
+    assert!(!toml.contains("secret-passphrase"));
     let loaded = config::load(&config_path)?;
     assert_eq!(loaded.project_name, expected.project_name);
     assert_eq!(loaded.ssh_user, expected.ssh_user);
@@ -139,23 +139,24 @@ fn dotenv_preserves_application_text_and_config_like_names() -> Result<()> {
 #[test]
 fn dotenv_rejects_public_bonesdeploy_configuration() {
     let error = config::validate_dotenv("BONES_BRANCH=main\n").expect_err("public config must be rejected");
-    assert!(error.to_string().contains("bonesdeploy.ron"));
+    assert!(error.to_string().contains("bonesdeploy.toml"));
 }
 
 #[test]
-fn ron_rejects_unknown_fields() -> Result<()> {
+fn toml_rejects_unknown_fields() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("bonesdeploy.ron");
-    fs::write(&config_path, "(app: (project_name: \"atlas\", typo: true))\n")?;
+    let config_path = dir.path().join("bonesdeploy.toml");
+    fs::write(&config_path, "[app]\nproject_name = \"atlas\"\ntypo = true\n")?;
     fs::write(dir.path().join(".env"), "")?;
-    assert!(config::load(&config_path).is_err());
+    let error = config::load(&config_path).expect_err("unknown app fields must be rejected");
+    assert!(format!("{error:#}").contains("unknown field `typo`"));
     Ok(())
 }
 
 #[test]
 fn load_requires_the_sibling_environment_file() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("bonesdeploy.ron");
+    let config_path = dir.path().join("bonesdeploy.toml");
     config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
     assert!(config::load(&config_path).is_err());
     Ok(())

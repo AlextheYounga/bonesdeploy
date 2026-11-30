@@ -150,7 +150,7 @@ fn check_local_layout() -> Option<String> {
 
     let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
     if !config_file.is_file() {
-        return Some(String::from("Missing bonesdeploy.ron; run `bonesdeploy init`"));
+        return Some(String::from("Missing bonesdeploy.toml; run `bonesdeploy init`"));
     }
 
     if let Err(error) = config::load(config_file) {

@@ -9,7 +9,7 @@ use crate::config;
 use crate::ui::output;
 
 pub fn run() -> Result<()> {
-    let config = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE)).context("Failed to load bonesdeploy.ron")?;
+    let config = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE)).context("Failed to load bonesdeploy.toml")?;
 
     println!("Building the committed {} branch locally...", config.branch);
     let artifact = build::package(&config)?;

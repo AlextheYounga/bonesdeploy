@@ -41,7 +41,7 @@ Do not run host-wide server setup concurrently from multiple projects. Run
 
 ## What you actually own
 
-Committed `bonesdeploy.ron` holds public project and runtime settings. Root
+Committed `bonesdeploy.toml` holds public project and runtime settings. Root
 `.env` holds the application environment plus local host, domain, email, and
 backup passphrase values. `infra/` holds committed project infrastructure, and
 `deployment/{build,prepare}/NN_*.sh` holds ordered build and prepare scripts.

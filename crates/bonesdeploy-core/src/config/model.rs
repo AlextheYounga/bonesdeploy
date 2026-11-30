@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::paths;
 
 pub const PROJECT_SETUP_ERROR: &str =
-    "bonesdeploy.ron, root .env, and infra/ are required. Run `bonesdeploy init` first.";
+    "bonesdeploy.toml, root .env, and infra/ are required. Run `bonesdeploy init` first.";
 pub const RUNTIME_PYTHON_VERSION: &str = "python_version";
 pub const RUNTIME_RUBY_VERSION: &str = "ruby_version";
 pub const BACKUP_SCHEDULE_DEFAULT: &str = "0 0 * * *";

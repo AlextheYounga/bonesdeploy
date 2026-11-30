@@ -44,7 +44,7 @@ fn bootstrap_ssh_user_resolves_defaults_config_and_whitespace() {
 #[test]
 fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let path = temp.path().join("bonesdeploy.ron");
+    let path = temp.path().join("bonesdeploy.toml");
     let env_path = temp.path().join(".env");
     let mut config = sample_config("phoenix");
     config.domain = String::from("app.example.com");
