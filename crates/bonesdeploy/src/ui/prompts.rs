@@ -40,7 +40,7 @@ pub fn prompt_framework_questions(
                     .as_str()
                     .and_then(|d| choices.iter().position(|c| c == d))
                     .unwrap_or_else(|| choices.iter().position(|c| c == default).unwrap_or(0));
-                let choice = Select::new(question.label, choices.clone())
+                let choice = Select::new(question.label, choices)
                     .with_starting_cursor(default_idx)
                     .prompt()
                     .map_err(|err| anyhow!(err))?;

@@ -37,8 +37,8 @@ There is no provisioning request JSON or child process.
   directly from `Bones`, plus structured template data.
 - `frameworks/<name>.rs`: validated declarative runtime plans for built-in
   frameworks.
-- `execution.rs`: RustInfra inventory construction, SSH execution, and stable
-  provisioning reports.
+- `execution.rs`: RustInfra inventory construction, SSH execution, live
+  terminal/plain-text reporting, and stable provisioning reports.
 - `templates.rs`: traversal-safe resolution against project-local
   `infra/templates/` only.
 - `lib.rs`: embedded template snapshot materialization, framework pruning, and

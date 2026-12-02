@@ -1,10 +1,13 @@
 use bonesdeploy_core::names;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use rustinfra::api::{Config, Data, HostResults, HostSpec, Inventory, InventorySpec, State};
-use rustinfra::operations::{DeployError, DeployHost, DeployRuntime, ExecutionStrategy, PreparedDeploy};
+use rustinfra::operations::{
+    ComposeReporter, DeployError, DeployHost, DeployRuntime, ExecutionStrategy, PreparedDeploy,
+};
 use serde_json::json;
 
 use crate::ServerContext;
@@ -54,7 +57,8 @@ impl ProvisioningRuntime {
     /// disconnect fails.
     pub async fn execute(&self, deploy: &PreparedDeploy) -> Result<ProvisioningReport> {
         let runtime =
-            DeployRuntime::from_inventory(&self.inventory, Duration::from_secs(self.config.connect_timeout_seconds))?;
+            DeployRuntime::from_inventory(&self.inventory, Duration::from_secs(self.config.connect_timeout_seconds))?
+                .with_reporter(Arc::new(ComposeReporter::auto()));
         let mut state = State::new(self.inventory.clone(), self.config.clone());
         runtime
             .execute(&mut state, deploy, ExecutionStrategy::Lockstep)

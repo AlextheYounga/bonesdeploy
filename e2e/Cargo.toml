@@ -6,9 +6,11 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.103"
-dtor = "1.0.5"
 mdpack = "0.1.2"
 serde_json = "1.0.150"
+
+[dev-dependencies]
+dtor = "1.0.5"
 
 [lints.clippy]
 # Test harness: keep the hard-failure lints, skip the API-documentation ones.
