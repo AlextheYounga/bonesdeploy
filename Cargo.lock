@@ -2402,9 +2402,9 @@ dependencies = [
 
 [[package]]
 name = "rustinfra"
-version = "0.2.8"
+version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14bea14c269fbd976d02ef668e9d339be3de7b5e1a1e55a7d1e1e86882b2dfe2"
+checksum = "087b54e1a00fefca452938b11e384c394102c2624bc0f98ec7c4bc300c5ad4a8"
 dependencies = [
  "chrono",
  "console",
