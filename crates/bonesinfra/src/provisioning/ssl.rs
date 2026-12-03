@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use bonesdeploy_core::config::{Bones, validate_domain, validate_email};
 use bonesdeploy_core::paths;
+use rustinfra::api::FileMode;
 use rustinfra::operations::files::{DirectoryInput, LinkInput, TemplateInput};
 use rustinfra::operations::server::{Script, ScriptInput, ScriptTemplate, ScriptTemplateInput};
 use rustinfra::operations::systemd::ServiceInput;
@@ -53,7 +54,7 @@ pub fn prepare_ssl(
     let template_data = context.template_data()?;
     runtime.prepare(|host| {
         let mut acme = DirectoryInput::new(&context.paths.acme_webroot);
-        acme.mode = Some(0o755);
+        acme.mode = FileMode::from_bits(0o755);
         directory(host, "Ensure ACME webroot exists", acme)?;
         add_default_deny(host, context, &assets, &template_data)?;
         add_router(

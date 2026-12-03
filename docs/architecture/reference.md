@@ -79,7 +79,11 @@ framework provisioning and uses the Compose plan.
 Every mutating plan uses RustInfra operations and finishes with etckeeper where
 the previous provisioning behavior did. The backup passphrase uses a
 domain-specific stateful operation that uploads in-memory content without
-  placing the secret in a workstation file or shell argument.
+placing the secret in a workstation file or shell argument.
+
+RustInfra file-operation modes use `FileMode` values constructed from Unix
+permission bits, such as `FileMode::from_bits(0o700)`. Raw integers are not
+accepted.
 
 Public provisioning APIs use `prepare_*` for offline plan construction and
 `apply_*` for execution. Shared path composition belongs to

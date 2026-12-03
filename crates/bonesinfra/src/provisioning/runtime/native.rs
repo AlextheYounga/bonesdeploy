@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use bonesdeploy_core::paths;
+use rustinfra::api::FileMode;
 use rustinfra::operations::files::{DirectoryInput, TemplateInput};
 use rustinfra::operations::systemd::ServiceInput;
 use rustinfra::operations::{DeployError, DeployHost, OperationId};
@@ -115,7 +116,13 @@ fn add_static(
 ) -> Result<(), DeployError> {
     runtime_directory(host, context)?;
     let placeholder_root = paths::joined(&context.paths.placeholder_release, root);
-    directory(host, "Ensure static placeholder directory exists", &placeholder_root, context, 0o750)?;
+    directory(
+        host,
+        "Ensure static placeholder directory exists",
+        &placeholder_root,
+        context,
+        FileMode::from_bits(0o750),
+    )?;
     framework_template(
         host,
         "Seed static placeholder index page",
@@ -123,7 +130,7 @@ fn add_static(
         &format!("{placeholder_root}/index.html"),
         data.clone(),
         context,
-        0o640,
+        FileMode::from_bits(0o640),
     )?;
     let mut nginx_data = data.clone();
     nginx_data.insert("static_root".to_owned(), json!(root));
@@ -134,7 +141,7 @@ fn add_static(
         &context.paths.site_nginx_config,
         nginx_data,
         context,
-        0o640,
+        FileMode::from_bits(0o640),
     )?;
     ensure_nginx_dirs(host, context)?;
     run_as_runtime(
@@ -178,16 +185,28 @@ fn start_application(
 }
 
 fn runtime_directory(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
-    directory(host, "Ensure runtime socket directory exists", &context.paths.runtime_socket_dir, context, 0o711)
+    directory(
+        host,
+        "Ensure runtime socket directory exists",
+        &context.paths.runtime_socket_dir,
+        context,
+        FileMode::from_bits(0o711),
+    )
 }
 
 fn log_directories(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
     let mut root = DirectoryInput::new(paths::BONESDEPLOY_LOG_ROOT);
     root.user = Some("root".to_owned());
     root.group = Some("root".to_owned());
-    root.mode = Some(0o755);
+    root.mode = FileMode::from_bits(0o755);
     add_directory(host, "Ensure BonesDeploy log root exists", root)?;
-    directory(host, "Ensure per-project log directory exists", &context.paths.site_log_dir, context, 0o750)
+    directory(
+        host,
+        "Ensure per-project log directory exists",
+        &context.paths.site_log_dir,
+        context,
+        FileMode::from_bits(0o750),
+    )
 }
 
 fn shared_directories(
@@ -201,7 +220,7 @@ fn shared_directories(
             &format!("Ensure shared directory {path}"),
             &paths::joined(&context.paths.shared, path),
             context,
-            0o770,
+            FileMode::from_bits(0o770),
         )?;
     }
     Ok(())
@@ -213,14 +232,14 @@ fn ensure_nginx_dirs(host: &mut DeployHost<'_>, context: &ProvisioningContext) -
         "Ensure runtime socket directory exists before nginx validation",
         &context.paths.runtime_socket_dir,
         context,
-        0o711,
+        FileMode::from_bits(0o711),
     )?;
     directory(
         host,
         "Ensure nginx runtime directory exists before nginx validation",
         &context.paths.runtime_nginx_dir,
         context,
-        0o711,
+        FileMode::from_bits(0o711),
     )
 }
 
@@ -229,12 +248,12 @@ fn directory(
     name: &str,
     path: &str,
     context: &ProvisioningContext,
-    mode: u16,
+    mode: Option<FileMode>,
 ) -> Result<(), DeployError> {
     let mut input = DirectoryInput::new(path);
     input.user = Some(context.runtime_user.clone());
     input.group = Some(context.runtime_group.clone());
-    input.mode = Some(mode);
+    input.mode = mode;
     add_directory(host, name, input)
 }
 
@@ -245,13 +264,13 @@ fn framework_template(
     destination: &str,
     data: Map<String, Value>,
     context: &ProvisioningContext,
-    mode: u16,
+    mode: Option<FileMode>,
 ) -> Result<(), DeployError> {
     let mut input = TemplateInput::new(source, destination);
     input.data = data;
     input.user = Some("root".to_owned());
     input.group = Some(context.runtime_group.clone());
-    input.mode = Some(mode);
+    input.mode = mode;
     add_template(host, name, input)
 }
 

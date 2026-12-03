@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use bonesdeploy_core::paths;
+use rustinfra::api::FileMode;
 use rustinfra::connectors::Connector;
 use rustinfra::facts::files::{Link as LinkFact, PathInfo, PathInput};
 use rustinfra::facts::{FactExecutor, FactOptions};
@@ -111,7 +112,7 @@ pub(super) fn setup(
         &assets.nginx_profile,
         &context.paths.nginx_apparmor_profile,
         data.clone(),
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     shell(
         host,
@@ -130,7 +131,7 @@ pub(super) fn setup(
         &assets.site_target,
         &context.paths.systemd_site_target,
         data.clone(),
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     shell(
         host,
@@ -140,9 +141,21 @@ pub(super) fn setup(
             escaped(&context.paths.systemd_site_target_requires)?
         ),
     )?;
-    directory(host, "Ensure socket directory exists", &context.paths.runtime_socket_dir, context, 0o711)?;
-    directory(host, "Ensure nginx runtime directory exists", &context.paths.runtime_nginx_dir, context, 0o711)?;
-    directory(host, "Ensure conf directory exists", &context.paths.conf_root, context, 0o750)?;
+    directory(
+        host,
+        "Ensure socket directory exists",
+        &context.paths.runtime_socket_dir,
+        context,
+        FileMode::from_bits(0o711),
+    )?;
+    directory(
+        host,
+        "Ensure nginx runtime directory exists",
+        &context.paths.runtime_nginx_dir,
+        context,
+        FileMode::from_bits(0o711),
+    )?;
+    directory(host, "Ensure conf directory exists", &context.paths.conf_root, context, FileMode::from_bits(0o750))?;
     data.insert(
         "nginx_address_families".to_owned(),
         json!(if uses_tcp { names::AF_UNIX_INET } else { names::AF_UNIX }),
@@ -154,7 +167,7 @@ pub(super) fn setup(
         &assets.nginx_service,
         &context.paths.systemd_site_nginx_service,
         data.clone(),
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     require_service(host, context, "nginx")?;
     host.add_with_options(
@@ -178,7 +191,7 @@ pub(super) fn setup(
         &assets.default_site,
         &context.paths.nginx_default_deny_site_available,
         template_data.clone(),
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     link(
         host,
@@ -202,7 +215,7 @@ pub(super) fn setup(
         template.data = router;
         template.user = Some("root".to_owned());
         template.group = Some("root".to_owned());
-        template.mode = Some(0o644);
+        template.mode = FileMode::from_bits(0o644);
         host.add_stateful(
             CertificateAwareRouter,
             CertificateAwareRouterInput { template, certificate, key },
@@ -282,7 +295,7 @@ pub(super) fn template(
     source: &Path,
     destination: &str,
     data: Map<String, Value>,
-    mode: Option<u16>,
+    mode: Option<FileMode>,
 ) -> Result<(), DeployError> {
     let mut input = TemplateInput::new(source, destination);
     input.data = data;
@@ -297,12 +310,12 @@ fn directory(
     name: &str,
     path: &str,
     context: &ProvisioningContext,
-    mode: u16,
+    mode: Option<FileMode>,
 ) -> Result<(), DeployError> {
     let mut input = DirectoryInput::new(path);
     input.user = Some(context.runtime_user.clone());
     input.group = Some(context.runtime_group.clone());
-    input.mode = Some(mode);
+    input.mode = mode;
     add_directory(host, name, input)
 }
 

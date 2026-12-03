@@ -4,6 +4,7 @@ use std::io::Error;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use rustinfra::api::FileMode;
 use rustinfra::connectors::Connector;
 use rustinfra::facts::server::LinuxDistribution;
 use rustinfra::facts::{FactExecutor, FactOptions};
@@ -79,7 +80,7 @@ impl StatefulOperation for DockerRepository {
             );
             key.user = Some("root".to_owned());
             key.group = Some("root".to_owned());
-            key.mode = Some(0o644);
+            key.mode = FileMode::from_bits(0o644);
             let mut commands = Download.commands(&key, connector, fact_options).await?;
 
             let mut source = TemplateInput::new(&input.source, "/etc/apt/sources.list.d/docker.sources");
@@ -89,7 +90,7 @@ impl StatefulOperation for DockerRepository {
             ]);
             source.user = Some("root".to_owned());
             source.group = Some("root".to_owned());
-            source.mode = Some(0o644);
+            source.mode = FileMode::from_bits(0o644);
             commands.extend(Template.commands(&source, connector, fact_options).await?);
             Ok(commands)
         })
@@ -113,7 +114,7 @@ pub(super) fn add(
             &assets.common.site_target,
             &context.paths.systemd_site_target,
             data.clone(),
-            Some(0o644),
+            FileMode::from_bits(0o644),
         )?;
     }
     common::template(
@@ -122,7 +123,7 @@ pub(super) fn add(
         &assets.service,
         &context.paths.systemd_service("compose"),
         data.clone(),
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     require_service(host, context, "compose")?;
     if let Some(port) = context.compose_port {
@@ -132,7 +133,7 @@ pub(super) fn add(
         nginx.data = nginx_data;
         nginx.user = Some("root".to_owned());
         nginx.group = Some(context.runtime_group.clone());
-        nginx.mode = Some(0o640);
+        nginx.mode = FileMode::from_bits(0o640);
         template(host, "Deploy per-site app nginx config", nginx)?;
     }
     let mut compose_service = ServiceInput::new(names::service_unit(&context.project_name, "compose"));
@@ -151,7 +152,7 @@ fn install_docker(host: &mut DeployHost<'_>, docker_source: &Path) -> Result<(),
     let mut keyring = DirectoryInput::new(names::APT_KEYRINGS);
     keyring.user = Some("root".to_owned());
     keyring.group = Some("root".to_owned());
-    keyring.mode = Some(0o755);
+    keyring.mode = FileMode::from_bits(0o755);
     directory(host, "Ensure APT keyring directory exists", keyring)?;
     host.add_stateful(
         DockerRepository,

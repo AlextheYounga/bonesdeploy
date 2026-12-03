@@ -3,6 +3,7 @@ use bonesdeploy_core::paths;
 
 use std::path::Path;
 
+use rustinfra::api::FileMode;
 use rustinfra::operations::apt::{Packages, PackagesInput};
 use rustinfra::operations::files::{Download, DownloadInput};
 use rustinfra::operations::server::{ScriptTemplate, ScriptTemplateInput};
@@ -30,7 +31,7 @@ pub(super) fn add(
             &format!("Ensure shared directory {path}"),
             &paths::joined(&context.paths.shared, path),
             context,
-            0o770,
+            FileMode::from_bits(0o770),
         )?;
     }
     let version = context.extra.get(names::PHP_VERSION).and_then(Value::as_str).unwrap_or("8.5");
@@ -91,7 +92,7 @@ pub(super) fn add(
         ("php_fpm_pool_name".to_owned(), json!(context.project_name)),
         ("php_fpm_socket_path".to_owned(), json!(socket)),
     ]);
-    template(host, "Deploy PHP-FPM pool config", php_pool, &pool, pool_data, Some(0o644))?;
+    template(host, "Deploy PHP-FPM pool config", php_pool, &pool, pool_data, FileMode::from_bits(0o644))?;
     shell(host, "Validate PHP-FPM configuration", &format!("php-fpm{version} --test"))?;
     let mut fpm = ServiceInput::new(format!("php{version}-fpm"));
     fpm.enabled = Some(true);
@@ -106,7 +107,7 @@ pub(super) fn add(
         &context.paths.site_nginx_config,
         nginx_data,
         context,
-        0o640,
+        FileMode::from_bits(0o640),
     )?;
     ensure_nginx_dirs(host, context)?;
     run_as_runtime(
@@ -123,7 +124,7 @@ pub(super) fn add(
         queue,
         &context.paths.systemd_service("worker"),
         queue_data,
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     require_service(host, context, "worker")?;
     start_application(host, context, "worker", "")

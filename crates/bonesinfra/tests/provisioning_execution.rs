@@ -4,14 +4,14 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use bonesdeploy_core::{config::Bones, names, paths};
-use bonesinfra::provisioning::{prepare_runtime, prepare_site_setup};
-use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
+use bonesinfra::provisioning::{prepare_runtime, prepare_server_setup, prepare_site_setup};
+use bonesinfra::{ProvisioningContext, ProvisioningRuntime, ServerContext, TemplateResolver};
 use rustinfra::api::{Config, RsyncCommand, State, StringCommand};
 use rustinfra::connectors::{
     CommandOutput, CommandResult, Connector, ConnectorError, ConnectorFuture, ConnectorTransferFuture,
     FileTransferOptions, LocalConnector, RunOptions,
 };
-use rustinfra::operations::{DeployRuntime, ExecutionStrategy};
+use rustinfra::operations::{DeployRuntime, ExecutionStrategy, NullReporter};
 use sha2::{Digest, Sha256};
 
 #[derive(Default)]
@@ -33,18 +33,24 @@ impl Connector for RecordingConnector {
         let raw = command.raw_value();
         self.commands.lock().unwrap_or_else(|e| e.into_inner()).push(raw.clone());
         let is_link = raw.starts_with("! (test -e ") && self.links.iter().any(|path| raw.contains(path));
-        let response = self.existing_secret.as_ref().and_then(|(path, hash)| {
-            if !raw.contains(path) {
-                return None;
+        let response = match raw.as_str() {
+            "uname -m" => Some("x86_64".to_owned()),
+            command if command.starts_with("cd /etc/ && for file in") => {
+                Some("/etc/os-release\nID=debian\nVERSION_ID=12\n---".to_owned())
             }
-            if raw.contains("sha256sum < ") {
-                Some(hash.clone())
-            } else if raw.starts_with("! (test -e ") {
-                Some("user=root group=root mode=-rw------- atime=0 mtime=0 ctime=0 size=6 secret".to_owned())
-            } else {
-                None
-            }
-        });
+            _ => self.existing_secret.as_ref().and_then(|(path, hash)| {
+                if !raw.contains(path) {
+                    return None;
+                }
+                if raw.contains("sha256sum < ") {
+                    Some(hash.clone())
+                } else if raw.starts_with("! (test -e ") {
+                    Some("user=root group=root mode=-rw------- atime=0 mtime=0 ctime=0 size=6 secret".to_owned())
+                } else {
+                    None
+                }
+            }),
+        };
         Box::pin(async move {
             if is_link || response.is_some() {
                 let line = response.unwrap_or_else(|| {
@@ -82,6 +88,47 @@ impl Connector for RecordingConnector {
     fn rsync<'a>(&'a self, _command: &'a RsyncCommand, _options: &'a RunOptions) -> ConnectorTransferFuture<'a> {
         Box::pin(async { Ok(()) })
     }
+}
+
+#[tokio::test]
+async fn server_setup_file_modes_render_as_chmod_permission_digits() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    for path in [
+        "shared/modprobe/disable-algif.conf.j2",
+        "shared/fail2ban/jail.local.j2",
+        "shared/unattended-upgrades/20auto-upgrades.j2",
+        "shared/unattended-upgrades/50unattended-upgrades.j2",
+        "shared/scripts/copy-ssh-authorized-keys.sh.j2",
+        "shared/scripts/install-bonesremote.sh.j2",
+        "shared/sshd/99-bonesdeploy-root-login.conf.j2",
+        "shared/sudoers/bonesdeploy.j2",
+        names::ETCKEEPER_TEMPLATE,
+    ] {
+        let target = project.path().join("infra/templates").join(path);
+        fs::create_dir_all(target.parent().ok_or_else(|| anyhow::anyhow!("template has no parent"))?)?;
+        fs::write(target, "template")?;
+    }
+    let mut config = Bones::for_site("example");
+    config.host = "server.example.com".into();
+    let server = ServerContext::from_bones(&config)?;
+    let provisioning = ProvisioningRuntime::new(&server)?;
+    let deploy = prepare_server_setup(&server, &provisioning, &TemplateResolver::new(project.path()), "1.2.3")?;
+    let connector = Arc::new(RecordingConnector::default());
+    let selected: Arc<dyn Connector> = connector.clone();
+    let runtime = DeployRuntime::new([(server.host.clone(), selected)].into_iter().collect())
+        .with_reporter(Arc::new(NullReporter));
+    let mut state = State::new(provisioning.inventory().clone(), Config::default());
+
+    runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+
+    let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
+    for mode in [440, 700] {
+        assert!(
+            commands.iter().any(|command| command.starts_with(&format!("chmod {mode} "))),
+            "server setup did not apply chmod mode {mode}"
+        );
+    }
+    Ok(())
 }
 
 #[tokio::test]
@@ -153,6 +200,12 @@ async fn site_setup_uploads_the_backup_passphrase_without_putting_it_in_shell_co
             && content == config.backup.passphrase.as_bytes()));
         let commands = connector.commands.lock().unwrap_or_else(|e| e.into_inner());
         assert!(commands.iter().all(|command| !command.contains(&config.backup.passphrase)));
+        for mode in [600, 640, 644, 700, 711, 750, 751, 2750] {
+            assert!(
+                commands.iter().any(|command| command.starts_with(&format!("chmod {mode} "))),
+                "site provisioning did not apply chmod mode {mode}"
+            );
+        }
     }
 
     let connector = Arc::new(RecordingConnector {

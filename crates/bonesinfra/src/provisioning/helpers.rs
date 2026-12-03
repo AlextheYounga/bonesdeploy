@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
+use rustinfra::api::FileMode;
 use rustinfra::operations::apt::{Packages, PackagesInput};
 use rustinfra::operations::files::{DirectoryInput, Put, PutInput};
 use rustinfra::operations::server::{Script, ScriptInput, ScriptTemplate, ScriptTemplateInput};
@@ -118,11 +119,15 @@ fn add_starship(host: &mut DeployHost<'_>, assets: &HelperAssets) -> Result<(), 
         "Install starship prompt",
         "test -x /usr/local/bin/starship || curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b /usr/local/bin",
     )?;
-    add_put(host, "Install starship config", root_put(&assets.starship_config, "/etc/starship.toml", 0o644))?;
+    add_put(
+        host,
+        "Install starship config",
+        root_put(&assets.starship_config, "/etc/starship.toml", FileMode::from_bits(0o644)),
+    )?;
     add_put(
         host,
         "Install shell profile for starship",
-        root_put(&assets.shell_profile, "/etc/profile.d/bonesinfra-shell.sh", 0o644),
+        root_put(&assets.shell_profile, "/etc/profile.d/bonesinfra-shell.sh", FileMode::from_bits(0o644)),
     )
 }
 
@@ -130,14 +135,14 @@ fn add_neovim(host: &mut DeployHost<'_>, assets: &HelperAssets) -> Result<(), De
     add_put(
         host,
         "Install Neovim helper script",
-        root_put(&assets.neovim_installer, "/usr/local/lib/bonesinfra/install-neovim.sh", 0o755),
+        root_put(&assets.neovim_installer, "/usr/local/lib/bonesinfra/install-neovim.sh", FileMode::from_bits(0o755)),
     )?;
     shell(host, "Install Neovim > 0.11 from official release", "/usr/local/lib/bonesinfra/install-neovim.sh")?;
     add_script(host, "Install shared Neovim config repo", &assets.neovim_config_installer)?;
     let mut permissions = DirectoryInput::new("/etc/xdg/nvim");
     permissions.user = Some("root".to_owned());
     permissions.group = Some("root".to_owned());
-    permissions.mode = Some(0o755);
+    permissions.mode = FileMode::from_bits(0o755);
     directory(host, "Ensure shared Neovim config permissions", permissions)?;
     Ok(())
 }
@@ -147,11 +152,11 @@ fn add_put(host: &mut DeployHost<'_>, name: &str, input: PutInput) -> Result<(),
     Ok(())
 }
 
-fn root_put(source: &Path, destination: &str, mode: u16) -> PutInput {
+fn root_put(source: &Path, destination: &str, mode: Option<FileMode>) -> PutInput {
     let mut input = PutInput::new(source, destination);
     input.user = Some("root".to_owned());
     input.group = Some("root".to_owned());
-    input.mode = Some(mode);
+    input.mode = mode;
     input
 }
 

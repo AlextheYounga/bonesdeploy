@@ -6,7 +6,7 @@ use rustinfra::operations::files::{DirectoryInput, TemplateInput};
 use rustinfra::operations::{DeployError, DeployHost};
 use serde_json::{Map, json};
 
-use rustinfra::api::{Command, CommandBit, ContentUploadCommand, StringCommand};
+use rustinfra::api::{Command, CommandBit, ContentUploadCommand, FileMode, StringCommand};
 use rustinfra::connectors::Connector;
 use rustinfra::facts::files::{File, PathInfo, PathInput, Sha256File};
 use rustinfra::facts::{FactExecutor, FactOptions};
@@ -60,11 +60,15 @@ pub(super) fn add(
     cron_template: &Path,
 ) -> Result<(), DeployError> {
     for (name, path, mode) in [
-        ("Ensure backup repository root exists", paths::BACKUPS_ROOT, 0o700),
-        ("Ensure BonesRemote site state directory exists", context.paths.site_root.as_str(), 0o700),
+        ("Ensure backup repository root exists", paths::BACKUPS_ROOT, FileMode::from_bits(0o700)),
+        (
+            "Ensure BonesRemote site state directory exists",
+            context.paths.site_root.as_str(),
+            FileMode::from_bits(0o700),
+        ),
     ] {
         let mut input = DirectoryInput::new(path);
-        input.mode = Some(mode);
+        input.mode = mode;
         directory(host, name, input)?;
     }
     host.add_stateful(
@@ -94,7 +98,7 @@ pub(super) fn add(
     cron.data = data;
     cron.user = Some("root".to_owned());
     cron.group = Some("root".to_owned());
-    cron.mode = Some(0o644);
+    cron.mode = FileMode::from_bits(0o644);
     template(host, "Install scheduled backup cron entry", cron)?;
     Ok(())
 }
@@ -109,11 +113,10 @@ fn commands(input: &BackupPassphraseInput, remote_hash: Option<&str>, remote_fil
         }));
     }
 
-    // RustInfra 0.2 reports parsed permission digits as decimal (600), while
-    // an octal value is also accepted if that representation is corrected.
     let metadata_matches = matches!(
         remote_file,
-        PathInfo::Present(info) if info.user == "root" && info.group == "root" && matches!(info.mode, 600 | 0o600)
+        PathInfo::Present(info)
+            if info.user == "root" && info.group == "root" && info.mode == FileMode::OWNER_READ_WRITE
     );
     if !metadata_matches {
         commands.push(shell(["chown".into(), "root:root".into(), CommandBit::quoted(input.destination.as_str())]));

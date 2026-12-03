@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
+use rustinfra::api::FileMode;
 use rustinfra::operations::files::{DirectoryInput, TemplateInput};
 use rustinfra::operations::server::{Group, GroupInput, User, UserInput};
 use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
@@ -87,37 +88,49 @@ fn add_directories(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> 
             &context.paths.site_root,
             Some("root"),
             Some("root"),
-            0o700,
+            FileMode::from_bits(0o700),
         ),
-        ("Ensure project root parent directory is traversable", &context.paths.project_root_parent, None, None, 0o711),
-        ("Ensure project root boundary exists", &context.paths.project_root, Some("root"), Some("root"), 0o751),
+        (
+            "Ensure project root parent directory is traversable",
+            &context.paths.project_root_parent,
+            None,
+            None,
+            FileMode::from_bits(0o711),
+        ),
+        (
+            "Ensure project root boundary exists",
+            &context.paths.project_root,
+            Some("root"),
+            Some("root"),
+            FileMode::from_bits(0o751),
+        ),
         (
             "Ensure releases directory with setgid",
             &context.paths.releases,
             Some("root"),
             Some(context.runtime_group.as_str()),
-            0o2750,
+            FileMode::from_bits(0o2750),
         ),
         (
             "Ensure shared directory (owned by runtime user)",
             &context.paths.shared,
             Some(context.runtime_user.as_str()),
             Some(context.runtime_group.as_str()),
-            0o750,
+            FileMode::from_bits(0o750),
         ),
         (
             "Ensure placeholder release directory exists",
             &context.paths.placeholder_web_root,
             Some("root"),
             Some(context.runtime_group.as_str()),
-            0o750,
+            FileMode::from_bits(0o750),
         ),
     ];
     for (name, path, user, group, mode) in definitions {
         let mut input = DirectoryInput::new(path);
         input.user = user.map(str::to_owned);
         input.group = group.map(str::to_owned);
-        input.mode = Some(mode);
+        input.mode = mode;
         directory(host, name, input)?;
     }
     Ok(())
@@ -133,7 +146,7 @@ fn add_placeholder(
     input.data = template_data.clone();
     input.user = Some("root".to_owned());
     input.group = Some(context.runtime_group.clone());
-    input.mode = Some(0o640);
+    input.mode = FileMode::from_bits(0o640);
     register_template(host, "Seed placeholder index page", input)?;
 
     let current = escaped(&context.paths.current)?;

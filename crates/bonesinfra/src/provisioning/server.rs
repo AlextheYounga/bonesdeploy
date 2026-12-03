@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::paths;
+use rustinfra::api::FileMode;
 use rustinfra::connectors::Connector;
 use rustinfra::facts::server::{Arch, LinuxDistribution, LinuxDistributionInfo};
 use rustinfra::facts::{FactExecutor, FactOptions};
@@ -259,7 +260,7 @@ fn add_bonesremote(host: &mut DeployHost<'_>, template: &Path, version: &str) ->
         let mut directory = DirectoryInput::new(path);
         directory.user = Some("root".to_owned());
         directory.group = Some("root".to_owned());
-        directory.mode = Some(0o700);
+        directory.mode = FileMode::from_bits(0o700);
         add_directory(host, name, directory)?;
     }
     let mut data = Map::new();
@@ -283,7 +284,7 @@ fn add_sudoers(host: &mut DeployHost<'_>, template: &Path) -> Result<(), DeployE
     register_template(
         host,
         "Install BonesDeploy sudoers drop-in",
-        template_input(template, paths::SUDOERS_PATH, data, Some(0o440)),
+        template_input(template, paths::SUDOERS_PATH, data, FileMode::from_bits(0o440)),
     )?;
     shell(
         host,
@@ -303,7 +304,7 @@ fn add_etckeeper_record(host: &mut DeployHost<'_>, template: &Path) -> Result<()
     Ok(())
 }
 
-fn template_input(source: &Path, destination: &str, data: Map<String, Value>, mode: Option<u16>) -> TemplateInput {
+fn template_input(source: &Path, destination: &str, data: Map<String, Value>, mode: Option<FileMode>) -> TemplateInput {
     let mut input = TemplateInput::new(source, destination);
     input.data = data;
     input.mode = mode;

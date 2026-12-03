@@ -6,6 +6,7 @@ use anyhow::{Result, bail};
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
 use bonesdeploy_core::paths;
 use crc32fast::Hasher;
+use rustinfra::api::FileMode;
 use rustinfra::operations::apt::{Packages, PackagesInput};
 use rustinfra::operations::files::{DirectoryInput, Download, DownloadInput, TemplateInput};
 use rustinfra::operations::server::{Script, ScriptInput, ScriptTemplate, ScriptTemplateInput};
@@ -78,7 +79,7 @@ pub fn prepare_tunnel_start(
         service.data = service_data;
         service.user = Some("root".to_owned());
         service.group = Some("root".to_owned());
-        service.mode = Some(0o644);
+        service.mode = FileMode::from_bits(0o644);
         register_template(host, "Deploy project quick tunnel service", service)?;
 
         let requirement = paths::joined(
@@ -192,20 +193,20 @@ fn add_install(host: &mut DeployHost<'_>, assets: &TunnelAssets) -> Result<(), D
     let mut keyring = DirectoryInput::new(names::APT_KEYRINGS);
     keyring.user = Some("root".to_owned());
     keyring.group = Some("root".to_owned());
-    keyring.mode = Some(0o755);
+    keyring.mode = FileMode::from_bits(0o755);
     directory(host, "Ensure APT keyring directory exists", keyring)?;
 
     let mut key =
         DownloadInput::new("https://pkg.cloudflare.com/cloudflare-main.gpg", "/etc/apt/keyrings/cloudflare-main.gpg");
     key.user = Some("root".to_owned());
     key.group = Some("root".to_owned());
-    key.mode = Some(0o644);
+    key.mode = FileMode::from_bits(0o644);
     host.add_stateful(Download, key, named("Install Cloudflare package signing key"))?;
 
     let mut source = TemplateInput::new(&assets.package_source, "/etc/apt/sources.list.d/cloudflared.list");
     source.user = Some("root".to_owned());
     source.group = Some("root".to_owned());
-    source.mode = Some(0o644);
+    source.mode = FileMode::from_bits(0o644);
     register_template(host, "Install Cloudflare package source", source)?;
 
     let mut package = PackagesInput::new(["cloudflared"]);

@@ -2,6 +2,7 @@ use bonesdeploy_core::names;
 
 use std::path::Path;
 
+use rustinfra::api::FileMode;
 use rustinfra::operations::apt::{Packages, PackagesInput};
 use rustinfra::operations::files::{File, FileInput};
 use rustinfra::operations::server::{Script, ScriptInput};
@@ -54,7 +55,7 @@ pub(super) fn add(
         assets.apparmor,
         &profile_path,
         profile_data,
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     shell(
         host,
@@ -87,7 +88,7 @@ pub(super) fn add(
         assets.service,
         &context.paths.systemd_service(plan.name),
         service_data,
-        Some(0o644),
+        FileMode::from_bits(0o644),
     )?;
     require_service(host, context, plan.name)?;
 
@@ -104,7 +105,7 @@ pub(super) fn add(
         &context.paths.site_nginx_config,
         nginx_data,
         context,
-        0o640,
+        FileMode::from_bits(0o640),
     )?;
     ensure_nginx_dirs(host, context)?;
     run_as_runtime(
@@ -193,7 +194,13 @@ fn seed_placeholder(
                 &format!("cd {} && /usr/bin/python3 -m venv .venv && .venv/bin/pip install gunicorn", escaped(root)?),
             )?;
             let parent = Path::new(module_path).parent().and_then(Path::to_str).unwrap_or_default();
-            directory(host, "Ensure placeholder config directory exists", &format!("{root}/{parent}"), context, 0o750)?;
+            directory(
+                host,
+                "Ensure placeholder config directory exists",
+                &format!("{root}/{parent}"),
+                context,
+                FileMode::from_bits(0o750),
+            )?;
             framework_template(
                 host,
                 "Seed placeholder WSGI application",
@@ -201,7 +208,7 @@ fn seed_placeholder(
                 &format!("{root}/{module_path}"),
                 data.clone(),
                 context,
-                0o640,
+                FileMode::from_bits(0o640),
             )?;
         }
         Placeholder::Next => seed_file(
@@ -224,7 +231,7 @@ fn seed_placeholder(
                 &format!("{root}/Gemfile"),
                 data.clone(),
                 context,
-                0o640,
+                FileMode::from_bits(0o640),
             )?;
             shell(
                 host,
@@ -242,7 +249,7 @@ fn seed_placeholder(
                 &format!("{root}/config.ru"),
                 data.clone(),
                 context,
-                0o640,
+                FileMode::from_bits(0o640),
             )?;
         }
         Placeholder::SvelteKit => {
@@ -250,7 +257,7 @@ fn seed_placeholder(
             let mut file = FileInput::new(format!("{root}/.env"));
             file.user = Some("root".to_owned());
             file.group = Some(context.runtime_group.clone());
-            file.mode = Some(0o640);
+            file.mode = FileMode::from_bits(0o640);
             host.add_stateful(File, file, named("Seed blank .env for SvelteKit placeholder"))?;
         }
     }
@@ -278,7 +285,13 @@ fn seed_file(
     label: &str,
 ) -> Result<(), DeployError> {
     let root = format!("{}/{directory_path}", context.paths.placeholder_release);
-    directory(host, &format!("Ensure placeholder {directory_path} directory exists"), &root, context, 0o750)?;
+    directory(
+        host,
+        &format!("Ensure placeholder {directory_path} directory exists"),
+        &root,
+        context,
+        FileMode::from_bits(0o750),
+    )?;
     framework_template(
         host,
         &format!("Seed placeholder {label}"),
@@ -286,6 +299,6 @@ fn seed_file(
         &format!("{root}/{file}"),
         data.clone(),
         context,
-        0o750,
+        FileMode::from_bits(0o750),
     )
 }
