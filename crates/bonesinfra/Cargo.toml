@@ -13,7 +13,7 @@ rust-embed = { version = "8.11.0", features = ["include-exclude"] }
 bonesdeploy-core = { version = "2.0.3", path = "../bonesdeploy-core" }
 tempfile = "3.27.0"
 sha2 = "0.10.9"
-rustinfra = "0.2.7"
+rustinfra = "0.2.8"
 crc32fast = "1.5.0"
 regex = "1.13.1"
 serde = { version = "1.0.228", features = ["derive"] }

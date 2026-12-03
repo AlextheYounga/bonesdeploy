@@ -170,6 +170,35 @@ async fn runtime_router_enables_tls_only_with_both_certificate_links() -> Result
 }
 
 #[tokio::test]
+async fn runtime_user_validation_includes_system_administration_binaries_in_path() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let mut config = Bones::for_site("atlas");
+    config.host = "server.example.com".into();
+    config.runtime.template = "vue".into();
+    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+    let context = ProvisioningContext::from_bones(&config)?;
+    let provisioning = ProvisioningRuntime::new(&context.server)?;
+    let deploy = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
+    let connector = Arc::new(RecordingConnector::default());
+    let selected: Arc<dyn Connector> = connector.clone();
+    let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect());
+    let mut state = State::new(provisioning.inventory().clone(), Config::default());
+
+    runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+
+    let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
+    let validation = commands
+        .iter()
+        .find(|command| command.contains("nginx -t -c"))
+        .ok_or_else(|| anyhow::anyhow!("nginx validation command was not executed"))?;
+    assert!(
+        validation.contains("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
+        "runtime-user validation omitted the system administration PATH: {validation}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn site_setup_uploads_the_backup_passphrase_without_putting_it_in_shell_commands() -> Result<()> {
     let project = tempfile::tempdir()?;
     for (path, content) in [

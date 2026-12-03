@@ -24,6 +24,8 @@ use super::super::operations::{
 use crate::frameworks::{Language, Placeholder, RuntimePlan};
 use crate::{ProvisioningContext, TemplateResolver};
 
+const RUNTIME_COMMAND_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
 pub(super) enum Assets {
     Custom,
     Static {
@@ -287,8 +289,8 @@ fn run_as_runtime(
             "runuser -u {} -- sh -lc {}",
             escaped(&context.runtime_user)?,
             escaped(&format!(
-                "cd {} && HOME=$(getent passwd {} | cut -d: -f6) XDG_CONFIG_HOME=$HOME/.config {command}",
-                context.paths.current, context.runtime_user
+                "cd {} && HOME=$(getent passwd {} | cut -d: -f6) XDG_CONFIG_HOME=$HOME/.config PATH={RUNTIME_COMMAND_PATH} {command}",
+                context.paths.current, context.runtime_user,
             ))?
         ),
     )
