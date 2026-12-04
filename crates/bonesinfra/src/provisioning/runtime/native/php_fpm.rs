@@ -1,0 +1,123 @@
+use std::path::Path;
+
+use bonesdeploy_core::names;
+use rustinfra::api::FileMode;
+use rustinfra::operations::apt::{Packages, PackagesInput};
+use rustinfra::operations::files::{Download, DownloadInput};
+use rustinfra::operations::server::{ScriptTemplate, ScriptTemplateInput};
+use rustinfra::operations::systemd::ServiceInput;
+use rustinfra::operations::{DeployError, DeployHost};
+use serde_json::{Map, Value, json};
+
+use super::{ensure_nginx_dirs, framework_template, log_directories, shared_directories};
+use crate::ProvisioningContext;
+use crate::frameworks::PhpFpmPlan;
+use crate::provisioning::operations::{escaped, named, service, shell};
+use crate::provisioning::runtime::common::{require_service, template};
+
+pub(super) fn add(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    data: &Map<String, Value>,
+    plan: &PhpFpmPlan,
+    nginx: &Path,
+    service_template: &Path,
+    php_pool: &Path,
+    cleanup: &Path,
+) -> Result<(), DeployError> {
+    shared_directories(host, context, &plan.shared_directories)?;
+    install_php(host, plan)?;
+    log_directories(host, context)?;
+
+    let pool = names::php_pool(&context.project_name, &plan.version);
+    let socket = names::php_socket(&context.project_name, &plan.version);
+    let cleanup_data =
+        Map::from_iter([("project".to_owned(), json!(context.project_name)), ("current_pool".to_owned(), json!(pool))]);
+    host.add_stateful(
+        ScriptTemplate,
+        ScriptTemplateInput { source: cleanup.to_path_buf(), arguments: Vec::new(), data: cleanup_data },
+        named("Remove orphaned PHP-FPM pools from other PHP versions"),
+    )?;
+    let mut pool_data = data.clone();
+    pool_data.extend([
+        ("php_fpm_pool_name".to_owned(), json!(context.project_name)),
+        ("php_fpm_socket_path".to_owned(), json!(socket)),
+    ]);
+    template(host, "Deploy PHP-FPM pool config", php_pool, &pool, pool_data, FileMode::from_bits(0o644))?;
+    shell(host, "Validate PHP-FPM configuration", &format!("php-fpm{} --test", plan.version))?;
+    let mut fpm = ServiceInput::new(format!("php{}-fpm", plan.version));
+    fpm.enabled = Some(true);
+    fpm.restarted = true;
+    service(host, "Enable and restart PHP-FPM service", fpm)?;
+
+    let mut nginx_data = data.clone();
+    nginx_data.insert("php_fpm_socket_path".to_owned(), json!(socket));
+    framework_template(
+        host,
+        "Deploy PHP framework per-site nginx config",
+        nginx,
+        &context.paths.site_nginx_config,
+        nginx_data,
+        context,
+        FileMode::from_bits(0o640),
+    )?;
+    ensure_nginx_dirs(host, context)?;
+    shell(
+        host,
+        "Validate nginx configuration with PHP config",
+        &format!(
+            "runuser -u {} -- nginx -t -c {}",
+            escaped(&context.runtime_user)?,
+            escaped(&context.paths.site_nginx_config)?
+        ),
+    )?;
+
+    for process in &plan.services {
+        let mut service_data = data.clone();
+        service_data.extend([
+            ("runtime_name".to_owned(), json!(process.name)),
+            ("runtime_label".to_owned(), json!(process.label)),
+            ("runtime_exec".to_owned(), json!(process.command)),
+            ("runtime_write_paths".to_owned(), json!(process.writable_paths.join(" "))),
+            ("runtime_condition_path".to_owned(), json!(process.start_when)),
+        ]);
+        template(
+            host,
+            &format!("Deploy {} systemd service", process.name),
+            service_template,
+            &context.paths.systemd_service(&process.name),
+            service_data,
+            FileMode::from_bits(0o644),
+        )?;
+        require_service(host, context, &process.name)?;
+    }
+    Ok(())
+}
+
+fn install_php(host: &mut DeployHost<'_>, plan: &PhpFpmPlan) -> Result<(), DeployError> {
+    let mut prerequisites = PackagesInput::new(["apt-transport-https", "ca-certificates", "curl", "lsb-release"]);
+    prerequisites.update = true;
+    host.add_stateful(Packages, prerequisites, named("Install PHP repo prerequisites"))?;
+    let keyring_package = "/tmp/debsuryorg-archive-keyring.deb";
+    host.add_stateful(
+        Download,
+        DownloadInput::new("https://packages.sury.org/debsuryorg-archive-keyring.deb", keyring_package),
+        named("Download PHP repo keyring package"),
+    )?;
+    shell(host, "Install PHP repo keyring package", &format!("dpkg -i {}", escaped(keyring_package)?))?;
+    shell(
+        host,
+        "Add PHP apt repository",
+        ". /etc/os-release; printf 'deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php %s main\\n' \"$VERSION_CODENAME\" > /etc/apt/sources.list.d/php.list",
+    )?;
+    let prefix = format!("php{}", plan.version);
+    let mut packages = vec![prefix.clone(), format!("{prefix}-cli"), format!("{prefix}-fpm")];
+    packages.extend(plan.extensions.iter().map(|extension| format!("{prefix}-{extension}")));
+    if plan.composer {
+        packages.push("composer".to_owned());
+    }
+    let mut install = PackagesInput::new(packages);
+    install.update = true;
+    host.add_stateful(Packages, install, named(&format!("Install PHP {} runtime packages", plan.version)))?;
+    Ok(())
+}

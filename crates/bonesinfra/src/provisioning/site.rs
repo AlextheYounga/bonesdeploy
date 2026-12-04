@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
 use rustinfra::api::FileMode;
-use rustinfra::operations::files::{DirectoryInput, TemplateInput};
+use rustinfra::operations::files::{DirectoryInput, File, FileInput, TemplateInput};
 use rustinfra::operations::server::{Group, GroupInput, User, UserInput};
 use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
 use serde_json::{Map, Value, json};
@@ -148,6 +148,12 @@ fn add_placeholder(
     input.group = Some(context.runtime_group.clone());
     input.mode = FileMode::from_bits(0o640);
     register_template(host, "Seed placeholder index page", input)?;
+
+    let mut marker = FileInput::new(&context.paths.placeholder_marker);
+    marker.user = Some("root".to_owned());
+    marker.group = Some(context.runtime_group.clone());
+    marker.mode = FileMode::from_bits(0o640);
+    host.add_stateful(File, marker, named("Mark generic placeholder release"))?;
 
     let current = escaped(&context.paths.current)?;
     let placeholder = escaped(&context.paths.placeholder_release)?;

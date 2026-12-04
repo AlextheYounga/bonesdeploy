@@ -47,9 +47,9 @@ fn persistence_and_restart_failures_leave_the_previous_release_verified() -> Res
         let expected = if failure == "sealed-write" {
             vec![]
         } else if failure == "activated-write" {
-            vec![previous.clone()]
+            vec![previous]
         } else {
-            vec![candidate.clone(), previous.clone()]
+            vec![candidate.clone(), previous]
         };
         assert_eq!(*restarted.borrow(), expected, "{failure}");
         assert!(candidate.is_dir(), "the cutover boundary must not delete recovery evidence");

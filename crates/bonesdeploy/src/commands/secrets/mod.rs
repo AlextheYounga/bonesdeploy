@@ -10,7 +10,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, bail};
 
 use crate::config;
-use crate::frameworks;
 use crate::infra::{self, ssh};
 use crate::ui::output;
 use bonesdeploy_core::config as shared_config;
@@ -47,12 +46,9 @@ pub fn initialize_defaults(cfg: &config::Bones) -> Result<()> {
 
     let mut effective_config = cfg.clone();
     shared_config::apply_derived_defaults(&mut effective_config);
-    let framework = framework_for_secrets(&effective_config.runtime.template)?;
-
     let env_path = Path::new(paths::DOT_ENV);
     let loaded = config::load_local(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
-    let framework_content =
-        framework.environment_example(&effective_config.project_name, &effective_config.domain).unwrap_or_default();
+    let framework_content = installed_framework_environment(&effective_config)?;
     let plaintext = environment::prepare(env_path, &framework_content, &loaded)?;
 
     gpg::ensure_installed()?;
@@ -82,12 +78,14 @@ pub fn initialize_defaults(cfg: &config::Bones) -> Result<()> {
     Ok(())
 }
 
-pub fn framework_for_secrets(template: &str) -> Result<frameworks::Framework> {
-    if template.trim().is_empty() {
-        return Ok(frameworks::Framework::Custom);
+fn installed_framework_environment(config: &config::Bones) -> Result<String> {
+    let path = Path::new(paths::LOCAL_INFRA_DIR).join("framework/.env.example");
+    if !path.is_file() {
+        return Ok(String::new());
     }
-
-    frameworks::Framework::parse(template).with_context(|| format!("Invalid TEMPLATE value: {template}"))
+    let site_url = if config.domain.is_empty() { String::new() } else { format!("https://{}", config.domain) };
+    let content = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path.display()))?;
+    Ok(content.replace("{project_name}", &config.project_name).replace("{site_url}", &site_url))
 }
 
 pub fn edit() -> Result<()> {

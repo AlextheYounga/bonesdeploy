@@ -9,7 +9,7 @@ use bonesdeploy_core::paths;
 
 use super::ArtifactKind;
 use crate::ProvisioningContext;
-use crate::frameworks::{self, Placeholder, RuntimePlan};
+use crate::frameworks::{self, RuntimePlan};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Artifact {
@@ -30,7 +30,10 @@ pub struct ManagedService {
 ///
 /// # Errors
 /// Returns an error for unknown frameworks or invalid typed framework values.
-pub fn declarations(context: &ProvisioningContext) -> Result<(Vec<Artifact>, Vec<ManagedService>, String)> {
+pub fn declarations(
+    context: &ProvisioningContext,
+    project_root: &Path,
+) -> Result<(Vec<Artifact>, Vec<ManagedService>, String)> {
     let mut artifacts = common_artifacts(context);
     let mut services = Vec::new();
     if context.backend == RuntimeBackend::Docker {
@@ -53,7 +56,7 @@ pub fn declarations(context: &ProvisioningContext) -> Result<(Vec<Artifact>, Vec
 
     add_nginx(context, &mut artifacts, &mut services);
     add_backup(context, &mut artifacts);
-    let mode = add_framework(context, &mut artifacts, &mut services)?;
+    let mode = add_framework(context, project_root, &mut artifacts, &mut services)?;
     add_ssl(context, &mut artifacts);
     deduplicate(&mut artifacts, &mut services);
     Ok((artifacts, services, mode))
@@ -69,6 +72,7 @@ fn common_artifacts(context: &ProvisioningContext) -> Vec<Artifact> {
         artifact("placeholder release", &p.placeholder_release, ArtifactKind::Directory, "setup"),
         artifact("placeholder web root", &p.placeholder_web_root, ArtifactKind::Directory, "setup"),
         artifact("placeholder index", &p.placeholder_index, ArtifactKind::File, "setup"),
+        artifact("placeholder marker", &p.placeholder_marker, ArtifactKind::File, "setup"),
         artifact("project configuration directory", &p.conf_root, ArtifactKind::Directory, "runtime"),
         artifact("site systemd target", &p.systemd_site_target, ArtifactKind::File, "runtime"),
         artifact("site systemd requirements", &p.systemd_site_target_requires, ArtifactKind::Directory, "runtime"),
@@ -122,17 +126,18 @@ fn add_ssl(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>) {
 
 fn add_framework(
     context: &ProvisioningContext,
+    project_root: &Path,
     artifacts: &mut Vec<Artifact>,
     services: &mut Vec<ManagedService>,
 ) -> Result<String> {
-    match frameworks::plan(context)? {
+    match frameworks::plan(context, project_root)? {
         RuntimePlan::Custom => Ok("custom".to_owned()),
         RuntimePlan::Static { root, .. } => {
-            add_static(context, artifacts, root);
+            add_static(context, artifacts, &root);
             Ok("static".to_owned())
         }
-        RuntimePlan::Laravel => {
-            add_laravel(context, artifacts, services);
+        RuntimePlan::PhpFpm(plan) => {
+            add_php_fpm(context, artifacts, services, &plan);
             Ok("php".to_owned())
         }
         RuntimePlan::Server(server) => {
@@ -168,7 +173,7 @@ fn add_server(
     server: &frameworks::ServerPlan,
 ) {
     let p = &context.paths;
-    let runtime = server.name;
+    let runtime = &server.name;
     artifacts.extend([
         artifact("application AppArmor profile", p.apparmor_profile(runtime), ArtifactKind::File, "framework"),
         artifact("application systemd service", p.systemd_service(runtime), ArtifactKind::File, "framework"),
@@ -189,14 +194,32 @@ fn add_server(
             "framework",
         ));
     }
-    artifacts.extend(placeholder_artifacts(&server.placeholder).into_iter().map(|(name, relative, kind)| {
-        artifact(name, format!("{}/{relative}", p.placeholder_release), kind, "framework")
-    }));
     services.push(service("application service", format!("{}-{runtime}.service", context.project_name), "framework"));
+    for process in &server.project_services {
+        artifacts.extend([
+            artifact("project service", p.systemd_service(&process.name), ArtifactKind::File, "framework"),
+            artifact(
+                "project service requirement",
+                p.systemd_service_requirement(&process.name),
+                ArtifactKind::Link,
+                "framework",
+            ),
+        ]);
+        services.push(service(
+            &process.label,
+            format!("{}-{}.service", context.project_name, process.name),
+            "framework",
+        ));
+    }
 }
 
-fn add_laravel(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>, services: &mut Vec<ManagedService>) {
-    let version = context.extra.get(names::PHP_VERSION).and_then(serde_json::Value::as_str).unwrap_or("8.5");
+fn add_php_fpm(
+    context: &ProvisioningContext,
+    artifacts: &mut Vec<Artifact>,
+    services: &mut Vec<ManagedService>,
+    plan: &frameworks::PhpFpmPlan,
+) {
+    let version = &plan.version;
     artifacts.extend([
         artifact(
             "PHP-FPM pool configuration",
@@ -212,48 +235,22 @@ fn add_laravel(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>, ser
         ),
         artifact("PHP log directory", &context.paths.site_log_dir, ArtifactKind::Directory, "framework"),
         artifact("current PHP web root", &context.paths.current_web_root, ArtifactKind::Directory, "framework"),
-        artifact(
-            "Laravel queue worker service",
-            context.paths.systemd_service("worker"),
-            ArtifactKind::File,
-            "framework",
-        ),
     ]);
-    services.push(service("Laravel queue worker", format!("{}-worker.service", context.project_name), "framework"));
-}
-
-fn placeholder_artifacts(placeholder: &Placeholder) -> Vec<(&'static str, String, ArtifactKind)> {
-    match placeholder {
-        Placeholder::Django { module_path } => vec![
-            ("Django placeholder virtual environment", ".venv".to_owned(), ArtifactKind::Directory),
-            (
-                "Django placeholder configuration",
-                Path::new(module_path).parent().and_then(Path::to_str).unwrap_or_default().to_owned(),
-                ArtifactKind::Directory,
+    for process in &plan.services {
+        artifacts.extend([
+            artifact("project service", context.paths.systemd_service(&process.name), ArtifactKind::File, "framework"),
+            artifact(
+                "project service requirement",
+                context.paths.systemd_service_requirement(&process.name),
+                ArtifactKind::Link,
+                "framework",
             ),
-            ("Django placeholder WSGI application", module_path.clone(), ArtifactKind::File),
-        ],
-        Placeholder::Next => vec![
-            (
-                "Next.js placeholder standalone directory",
-                names::NEXT_STANDALONE_DIR.to_owned(),
-                ArtifactKind::Directory,
-            ),
-            ("Next.js placeholder standalone server", ".next/standalone/server.js".to_owned(), ArtifactKind::File),
-        ],
-        Placeholder::Nuxt => vec![
-            ("Nuxt placeholder server directory", names::NUXT_SERVER_DIR.to_owned(), ArtifactKind::Directory),
-            ("Nuxt placeholder server", ".output/server/index.mjs".to_owned(), ArtifactKind::File),
-        ],
-        Placeholder::Rails => vec![
-            ("Rails placeholder Gemfile", "Gemfile".to_owned(), ArtifactKind::File),
-            ("Rails placeholder Rack configuration", "config.ru".to_owned(), ArtifactKind::File),
-        ],
-        Placeholder::SvelteKit => vec![
-            ("SvelteKit placeholder build directory", "build".to_owned(), ArtifactKind::Directory),
-            ("SvelteKit placeholder entrypoint", "build/index.js".to_owned(), ArtifactKind::File),
-            ("SvelteKit placeholder environment", paths::DOT_ENV.to_owned(), ArtifactKind::File),
-        ],
+        ]);
+        services.push(service(
+            &process.label,
+            format!("{}-{}.service", context.project_name, process.name),
+            "framework",
+        ));
     }
 }
 

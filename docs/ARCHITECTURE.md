@@ -75,7 +75,9 @@ behavior such as installing a backup passphrase or resolving a site manifest.
 | CLI prompts and command composition | `crates/bonesdeploy/src/commands` |
 | SSH/Git/GPG integrations | `crates/bonesdeploy/src/infra` and `commands/secrets` |
 | Provisioning inventory and execution | `crates/bonesinfra/src/execution.rs` |
-| Built-in framework runtime selection | `crates/bonesinfra/src/frameworks/` |
+| Framework package contract | `bonesdeploy-core::framework` |
+| Framework package selection and installation | `crates/bonesdeploy/src/assets/frameworks.rs` |
+| Installed framework interpretation | `crates/bonesinfra/src/frameworks/mod.rs` |
 | Server/site/runtime/SSL/tunnel plans | `crates/bonesinfra/src/provisioning/` |
 | Shared operation registration and quoting | `crates/bonesinfra/src/provisioning/operations.rs` |
 | Cross-process config/resource names | `crates/bonesdeploy-core/src/names.rs` |
@@ -91,13 +93,17 @@ Initialized projects contain:
 
 ```text
 infra/
-├── templates/   # managed, committed, inspectable rendering inputs
+├── deployment/  # framework build and prepare scripts
+├── framework/   # authoritative framework.ron and optional package templates
+├── templates/   # managed shared privileged rendering inputs
 └── secrets/     # encrypted project secrets
 ```
 
-BonesDeploy embeds the source templates from `crates/bonesinfra/templates/`,
-atomically refreshes `infra/templates/`, and prunes unselected framework
-directories. Provisioning always resolves templates from the project snapshot.
+BonesDeploy embeds shared privileged templates from `crates/bonesinfra/templates/`
+and atomically refreshes `infra/templates/`. Framework packages install their
+definition and optional templates under `infra/framework/`; provisioning reads
+that committed package definition and resolves package templates only within
+that directory.
 
 `infra/custom/` is temporarily unsupported. New projects do not create it. Any
 command that could provision or refresh infrastructure rejects an existing
@@ -106,16 +112,22 @@ untouched for deliberate archival or removal.
 
 ## Frameworks
 
-Each built-in framework module under `crates/bonesinfra/src/frameworks/` owns
-its validated runtime plan: mode, runtime service, language, placeholder,
-network shape, writable paths, and project-local template names. Shared Linux
-behavior stays in provisioning modules rather than being copied into each
-framework.
+Built-in packages live under `crates/bonesdeploy-core/frameworks/`, which is
+embedded by the shared core crate and included in published Cargo packages.
+Local packages selected with `bonesdeploy init --template <directory>` have the
+same layout and contract. `infra/framework/framework.ron` declares variants,
+installers, web shape, services, permissions, and shared directories. The
+shared interpreter in `bonesinfra/src/frameworks/mod.rs` resolves those facts
+into runtime plans without matching framework identifiers.
 
-Framework modules describe runtime plans; `provisioning/runtime/` interprets
-those plans. Repeated operation registration belongs in the provisioning
-operations module, while path joining remains in `bonesdeploy-core::paths` and
-shared configuration/resource names live in `bonesdeploy-core::names`.
+`provisioning/runtime/` interprets runtime plans using Rust-owned privileged
+capabilities. Packages cannot add arbitrary privileged hooks or choose system
+paths. Path joining remains in `bonesdeploy-core::paths`, and shared
+configuration/resource names live in `bonesdeploy-core::names`.
+
+Site setup always creates one generic static placeholder. Dynamic application
+services remain stopped while `current` points at that placeholder and start
+after a real release is activated.
 
 Native frameworks use host systemd, nginx, and AppArmor. Docker-backed sites
 install Docker Engine and the Compose plugin, run the project stack through a
@@ -126,7 +138,9 @@ configured. BonesRemote remains responsible for release-time Compose commands.
 
 1. A command loads and validates `Bones`.
 2. BonesInfra derives `ProvisioningContext` and canonical `DeploymentPaths`.
-3. `TemplateResolver` resolves only committed `infra/templates/` files.
+3. `TemplateResolver` resolves shared templates from committed
+   `infra/templates/` and optional package templates from
+   `infra/framework/templates/`, without permitting traversal.
 4. A focused provisioning module builds a typed `PreparedDeploy`.
 5. `ProvisioningRuntime` executes the plan through RustInfra and returns stable
    operation accounting.
@@ -153,8 +167,9 @@ are removed before their parents.
 
 - Add a global setting or validation rule in `bonesdeploy-core`.
 - Add a product-owned path to `DeploymentPaths`.
-- Add a framework runtime in `bonesinfra/src/frameworks/` and its templates in
-  `bonesinfra/templates/frameworks/<name>/`.
+- Add a built-in framework package under `crates/bonesdeploy-core/frameworks/<name>/`, or initialize a
+  project from a local package directory. Extend the shared contract and
+  interpreter only when a genuinely new privileged capability is required.
 - Add shared host behavior to the focused BonesInfra provisioning module.
 - Add a generic reusable fact or operation to RustInfra rather than wrapping a
   private command abstraction.

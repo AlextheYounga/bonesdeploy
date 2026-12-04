@@ -59,8 +59,8 @@ impl DeletionPlan {
     /// # Errors
     /// Returns an error for an unknown framework, invalid framework setting,
     /// unsafe artifact path, or unsafe service unit.
-    pub fn resolve(context: &ProvisioningContext) -> Result<Self> {
-        let (artifacts, services, _) = declarations(context)?;
+    pub fn resolve(context: &ProvisioningContext, project_root: &Path) -> Result<Self> {
+        let (artifacts, services, _) = declarations(context, project_root)?;
         let retained = [
             context.paths.backup_repository.as_str(),
             context.paths.backup_passphrase_file.as_str(),

@@ -42,7 +42,8 @@ Own workstation behavior and public UX:
 - local artifact construction: `src/build/`
 - SSH and Git integrations: `src/infra/`
 - embedded static content: `src/assets/`
-- framework questions, defaults, and generated environments: `src/frameworks.rs` and `src/frameworks/`
+- framework package loading, questions, defaults, and generated environments:
+  `src/assets/frameworks.rs` and `src/frameworks.rs`
 - prompts and terminal output: `src/ui/`
 
 Command modules may coordinate these areas but must not become alternate SSH, Git, build, framework, or asset implementations.
@@ -55,7 +56,7 @@ is no Python package, subprocess request, or project-scoped environment.
 
 - typed provisioning input derived from canonical `Bones`: `src/context.rs`
 - RustInfra inventory and SSH execution: `src/execution.rs`
-- declarative framework runtime plans: `src/frameworks/<name>.rs`
+- installed framework definition interpretation: `src/frameworks/mod.rs`
 - server/site/SSL/tunnel/deletion workflows: `src/provisioning/`
 - shared operation registration and shell quoting: `src/provisioning/operations.rs`
 - native and Compose runtime plan interpretation: `src/provisioning/runtime/`
@@ -64,7 +65,8 @@ is no Python package, subprocess request, or project-scoped environment.
 - version-gated migrations: `src/patches.rs`
 - embedded templates: `templates/`; project snapshots: `infra/templates/`
 
-Keep framework-specific facts declarative in `frameworks/`; put behavior
+Keep framework-specific facts declarative in `crates/bonesdeploy-core/frameworks/`
+packages; put behavior
 shared by provisioning workflows in `provisioning/operations.rs` or the focused
 runtime module that owns it. Keep entry points as `prepare_*` plan builders and
 `apply_*` executors.
@@ -155,7 +157,9 @@ Sibling domain modules may collaborate when the workflow genuinely spans them, b
 | Shared config, validation, path, or wire contract | `bonesdeploy-core/src/` |
 | Server or site provisioning workflow | `bonesinfra/provisioning/` |
 | Shared operation registration and shell quoting | `bonesinfra/src/provisioning/operations.rs` |
-| Framework runtime plan | `bonesinfra/src/frameworks/<name>.rs` |
+| Framework package contract | `bonesdeploy-core/src/framework.rs` and `src/framework/` |
+| Built-in framework definition and assets | `bonesdeploy-core/frameworks/<name>/` |
+| Installed framework runtime plan interpretation | `bonesinfra/src/frameworks/mod.rs` |
 | Runtime plan interpretation | `bonesinfra/src/provisioning/runtime/` |
 | Release transition or cleanup rule | `bonesremote/src/release/` |
 | Service or Compose runtime control | `bonesremote/src/runtime/` |

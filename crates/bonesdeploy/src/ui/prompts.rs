@@ -26,21 +26,25 @@ pub fn prompt_framework_questions(
     let mut answers = defaults.clone();
 
     for question in questions {
-        let current = answers.get(question.key).cloned().unwrap_or_else(|| question.default_value());
-        let answer: Value = match question.kind {
+        let default_value = match &question.kind {
+            QuestionKind::Text { default } | QuestionKind::Choice { default, .. } => Value::String(default.clone()),
+            QuestionKind::Bool { default } => Value::Bool(*default),
+        };
+        let current = answers.get(&question.key).cloned().unwrap_or(default_value);
+        let answer: Value = match &question.kind {
             QuestionKind::Bool { default } => {
-                let default_bool = current.as_bool().unwrap_or(default);
+                let default_bool = current.as_bool().unwrap_or(*default);
                 let choice =
-                    Confirm::new(question.label).with_default(default_bool).prompt().map_err(|err| anyhow!(err))?;
+                    Confirm::new(&question.label).with_default(default_bool).prompt().map_err(|err| anyhow!(err))?;
                 Value::Bool(choice)
             }
-            QuestionKind::Choice { choices, default } => {
-                let choices: Vec<String> = choices.iter().map(|c| (*c).to_string()).collect();
+            QuestionKind::Choice { values, default } => {
+                let choices = values.clone();
                 let default_idx = current
                     .as_str()
                     .and_then(|d| choices.iter().position(|c| c == d))
-                    .unwrap_or_else(|| choices.iter().position(|c| c == default).unwrap_or(0));
-                let choice = Select::new(question.label, choices)
+                    .unwrap_or_else(|| choices.iter().position(|choice| choice == default).unwrap_or(0));
+                let choice = Select::new(&question.label, choices)
                     .with_starting_cursor(default_idx)
                     .prompt()
                     .map_err(|err| anyhow!(err))?;
@@ -48,11 +52,12 @@ pub fn prompt_framework_questions(
             }
             QuestionKind::Text { default } => {
                 let default_str = current.as_str().unwrap_or(default);
-                let input = Text::new(question.label).with_default(default_str).prompt().map_err(|err| anyhow!(err))?;
+                let input =
+                    Text::new(&question.label).with_default(default_str).prompt().map_err(|err| anyhow!(err))?;
                 Value::String(input)
             }
         };
-        answers.insert(question.key.to_string(), answer);
+        answers.insert(question.key.clone(), answer);
     }
 
     Ok(answers)
@@ -74,7 +79,7 @@ pub fn choose_template(available_templates: &[String]) -> Result<Option<String>>
 
     let display_names: Vec<String> = available_templates
         .iter()
-        .map(|template| Framework::parse(template).map(|framework| framework.display_name()))
+        .map(|template| Framework::parse(template).map(|framework| framework.display_name().to_owned()))
         .collect::<Result<_>>()?;
     let chosen_display = Select::new("Template:", display_names).prompt()?;
     let idx = available_templates

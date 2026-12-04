@@ -1,274 +1,176 @@
-use bonesdeploy_core::names;
-
 use std::fmt;
-use std::str::FromStr;
 
-use anyhow::{Result, bail};
-use bonesdeploy_core::config::{Bones, Runtime, default_node_version};
-use serde::Serialize;
-use serde_json::Value;
+use anyhow::{Context, Result, bail};
+use bonesdeploy_core::config::{Bones, Runtime};
+use bonesdeploy_core::framework::{Condition, FrameworkValue, Permission, Variant};
+use serde_json::{Map, Value, json};
 
-/// Shared question keys used by more than one template.
-pub(crate) const IS_STATIC_KEY: &str = names::IS_STATIC;
-const NEXT_NUXT_NODE_VERSION: &str = "25.9.0";
-mod angular;
-mod django;
-mod laravel;
-mod next;
-mod nuxt;
-mod rails;
-mod sveltekit;
-mod vue;
+use crate::assets::frameworks::FrameworkPackage;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Framework {
-    Angular,
-    Django,
-    Laravel,
-    Next,
-    Nuxt,
-    Rails,
-    SvelteKit,
-    Vue,
-    Custom,
+pub use bonesdeploy_core::framework::{Question, QuestionKind};
+
+#[derive(Clone, Debug)]
+pub struct Framework {
+    package: FrameworkPackage,
 }
 
 impl Framework {
-    pub const ALL: &'static [Self] = &[
-        Self::Angular,
-        Self::Django,
-        Self::Laravel,
-        Self::Next,
-        Self::Nuxt,
-        Self::Rails,
-        Self::SvelteKit,
-        Self::Vue,
-        Self::Custom,
-    ];
-
-    pub fn parse(template: &str) -> Result<Self> {
-        template.parse()
+    pub fn parse(selector: &str) -> Result<Self> {
+        Ok(Self { package: FrameworkPackage::load(selector)? })
     }
 
-    pub fn display_name(self) -> String {
-        match self {
-            Self::Next => String::from("Next.js"),
-            Self::SvelteKit => String::from("SvelteKit"),
-            other => {
-                let wire = other.to_string();
-                let mut chars = wire.chars();
-                match chars.next() {
-                    None => String::new(),
-                    Some(first) => first.to_uppercase().chain(chars).collect(),
-                }
-            }
-        }
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.package.definition.id
     }
 
-    pub fn questions(self) -> &'static [Question] {
-        match self {
-            Self::Angular => angular::questions(),
-            Self::Django => django::questions(),
-            Self::Laravel => laravel::questions(),
-            Self::Next => next::questions(),
-            Self::Nuxt => nuxt::questions(),
-            Self::Rails => rails::questions(),
-            Self::SvelteKit => sveltekit::questions(),
-            Self::Vue => vue::questions(),
-            Self::Custom => &[],
-        }
+    #[must_use]
+    pub fn display_name(&self) -> &str {
+        &self.package.definition.name
     }
 
-    pub fn validate_answers(self, answers: &serde_json::Map<String, Value>) -> Result<()> {
-        let schema = self.questions();
+    #[must_use]
+    pub fn questions(&self) -> &[Question] {
+        &self.package.definition.questions
+    }
+
+    #[must_use]
+    pub fn package(&self) -> &FrameworkPackage {
+        &self.package
+    }
+
+    pub fn validate_answers(&self, answers: &Map<String, Value>) -> Result<()> {
         for (key, value) in answers {
-            let Some(question) = schema.iter().find(|q| q.key == key.as_str()) else {
-                bail!("unknown framework var for {self}: {key}");
-            };
-            match (question.kind, value) {
-                (QuestionKind::Text { .. }, Value::String(_)) | (QuestionKind::Bool { .. }, Value::Bool(_)) => {}
-                (QuestionKind::Choice { choices, .. }, Value::String(s)) => {
-                    if !choices.contains(&s.as_str()) {
-                        bail!("framework var {key}={s} is not one of {choices:?} for {self}");
-                    }
-                }
-                _ => bail!("framework var {key} has wrong type for {self}: {value}"),
-            }
+            let question =
+                self.package.definition.question(key).with_context(|| format!("Unknown framework variable: {key}"))?;
+            question.validate_value(&json_to_framework_value(value)?)?;
         }
         Ok(())
     }
 
-    fn defaults(self) -> Option<FrameworkDefaults> {
-        match self {
-            Self::Angular => Some(angular::defaults()),
-            Self::Django => Some(django::defaults()),
-            Self::Laravel => Some(laravel::defaults()),
-            Self::Next => Some(next::defaults()),
-            Self::Nuxt => Some(nuxt::defaults()),
-            Self::Rails => Some(rails::defaults()),
-            Self::SvelteKit => Some(sveltekit::defaults()),
-            Self::Vue => Some(vue::defaults()),
-            Self::Custom => None,
+    pub fn runtime_defaults(&self) -> Result<Map<String, Value>> {
+        let mut values = serde_json::to_value(Runtime::default())?
+            .as_object()
+            .cloned()
+            .context("Failed to serialize base runtime defaults")?;
+        values.insert("template".to_owned(), Value::String(self.id().to_owned()));
+        if let Some(node_version) = &self.package.definition.defaults.node_version {
+            values.insert("node_version".to_owned(), Value::String(node_version.clone()));
         }
+        for (key, value) in &self.package.definition.defaults.values {
+            values.insert(key.clone(), framework_value_to_json(value));
+        }
+        for question in self.questions() {
+            values.insert(question.key.clone(), framework_value_to_json(&question.default_value()));
+        }
+        values.insert("permissions".to_owned(), permissions_json(&self.package.definition.permissions));
+        let variant = select_variant(&self.package.definition.variants, &values)?;
+        values.insert("web_root".to_owned(), Value::String(variant.web_root.clone()));
+        Ok(values)
     }
 
-    pub fn runtime_defaults(self) -> Result<Option<serde_json::Map<String, Value>>> {
-        let Some(defaults) = self.defaults() else {
+    pub fn configure(&self, config: &mut Bones) -> Result<()> {
+        let values = runtime_values(&config.runtime);
+        let variant = select_variant(&self.package.definition.variants, &values)?;
+        config.runtime.web_root = variant.web_root.clone();
+        Ok(())
+    }
+
+    pub fn environment_example(&self, project_name: &str, domain: &str) -> Result<Option<String>> {
+        let Some(source) = self.package.asset_text(".env.example")? else {
             return Ok(None);
         };
-        let mut values = serde_json::Map::new();
-        values.insert("template".into(), Value::String(defaults.template.into()));
-        values.insert(names::WEB_ROOT.into(), Value::String(defaults.web_root.into()));
-        values.insert(names::NODE_VERSION.into(), Value::String(self.default_node_version()));
-        if let Some((name, version)) = defaults.language {
-            values.insert(name.into(), Value::String(version.into()));
-        }
-        values.insert("permissions".into(), serde_json::to_value(defaults.permissions)?);
-        Ok(Some(values))
+        Ok(Some(render(source, &[("project_name", project_name.to_owned()), ("site_url", site_url(domain))])))
     }
 
-    pub fn configure(self, cfg: &mut Bones) {
-        match self {
-            Self::Next => next::configure(cfg),
-            Self::Nuxt => nuxt::configure(cfg),
-            _ => {}
-        }
-    }
-
-    fn default_node_version(self) -> String {
-        match self {
-            Self::Next | Self::Nuxt => NEXT_NUXT_NODE_VERSION.to_string(),
-            _ => default_node_version(),
-        }
-    }
-
-    pub fn environment_example(self, project_name: &str, domain: &str) -> Option<String> {
-        let site_url = environment_url(domain);
-        Some(match self {
-            Self::Angular => angular::environment_example(project_name, &site_url),
-            Self::Django => django::environment_example(project_name, &site_url),
-            Self::Laravel => laravel::environment_example(project_name, &site_url),
-            Self::Next => next::environment_example(project_name, &site_url),
-            Self::Nuxt => nuxt::environment_example(project_name, &site_url),
-            Self::Rails => rails::environment_example(project_name, &site_url),
-            Self::SvelteKit => sveltekit::environment_example(project_name, &site_url),
-            Self::Vue => vue::environment_example(project_name, &site_url),
-            Self::Custom => return None,
-        })
-    }
-
-    pub fn build_environment_example(self, runtime: &Runtime) -> Option<String> {
-        Some(match self {
-            Self::Angular => angular::build_environment_example(),
-            Self::Django => django::build_environment_example(),
-            Self::Laravel => laravel::build_environment_example(runtime),
-            Self::Next => next::build_environment_example(runtime),
-            Self::Nuxt => nuxt::build_environment_example(runtime),
-            Self::Rails => rails::build_environment_example(runtime),
-            Self::SvelteKit => sveltekit::build_environment_example(),
-            Self::Vue => vue::build_environment_example(),
-            Self::Custom => return None,
-        })
+    pub fn build_environment_example(&self, runtime: &Runtime) -> Result<Option<String>> {
+        let Some(source) = self.package.asset_text(".env.build.example")? else {
+            return Ok(None);
+        };
+        let mut replacements = vec![("node_version", runtime.node_version.clone())];
+        replacements.extend(
+            runtime
+                .extra
+                .iter()
+                .filter_map(|(key, value)| value.as_str().map(|value| (key.as_str(), value.to_owned()))),
+        );
+        Ok(Some(render(source, &replacements)))
     }
 }
 
 impl fmt::Display for Framework {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Angular => "angular",
-            Self::Django => "django",
-            Self::Laravel => "laravel",
-            Self::Next => "next",
-            Self::Nuxt => "nuxt",
-            Self::Rails => "rails",
-            Self::SvelteKit => "sveltekit",
-            Self::Vue => "vue",
-            Self::Custom => "custom",
+        formatter.write_str(self.id())
+    }
+}
+
+fn select_variant<'a>(variants: &'a [Variant], values: &Map<String, Value>) -> Result<&'a Variant> {
+    let matches = variants
+        .iter()
+        .filter(|variant| match &variant.when {
+            None => true,
+            Some(Condition::Bool { key, equals }) => values.get(key).and_then(Value::as_bool) == Some(*equals),
         })
+        .collect::<Vec<_>>();
+    match matches.as_slice() {
+        [selected] => Ok(selected),
+        [] => bail!("framework configuration does not select a runtime variant"),
+        _ => bail!("framework configuration selects more than one runtime variant"),
     }
 }
 
-impl FromStr for Framework {
-    type Err = anyhow::Error;
+fn runtime_values(runtime: &Runtime) -> Map<String, Value> {
+    let mut values = Map::new();
+    values.insert("node_version".to_owned(), Value::String(runtime.node_version.clone()));
+    values.extend(runtime.extra.iter().map(|(key, value)| {
+        let value = serde_json::to_value(value).unwrap_or(Value::Null);
+        (key.clone(), value)
+    }));
+    values
+}
 
-    fn from_str(template: &str) -> Result<Self, Self::Err> {
-        match template {
-            "angular" => Ok(Self::Angular),
-            "django" => Ok(Self::Django),
-            "laravel" => Ok(Self::Laravel),
-            "next" => Ok(Self::Next),
-            "nuxt" => Ok(Self::Nuxt),
-            "rails" => Ok(Self::Rails),
-            "sveltekit" => Ok(Self::SvelteKit),
-            "vue" => Ok(Self::Vue),
-            "custom" => Ok(Self::Custom),
-            other => bail!("unknown framework template: {other}"),
+fn permissions_json(permissions: &[Permission]) -> Value {
+    Value::Array(
+        permissions
+            .iter()
+            .map(|permission| match permission {
+                Permission::Directory { path, mode, recursive } => {
+                    json!({"path": path, "type": "dir", "mode": mode, "recursive": recursive})
+                }
+                Permission::File { path, mode, recursive } => {
+                    json!({"path": path, "type": "file", "mode": mode, "recursive": recursive})
+                }
+            })
+            .collect(),
+    )
+}
+
+fn json_to_framework_value(value: &Value) -> Result<FrameworkValue> {
+    match value {
+        Value::String(value) => Ok(FrameworkValue::String(value.clone())),
+        Value::Bool(value) => Ok(FrameworkValue::Bool(*value)),
+        Value::Number(value) => {
+            value.as_i64().map(FrameworkValue::Integer).context("framework integer is outside the supported range")
         }
+        _ => bail!("framework values must be strings, booleans, or integers"),
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct FrameworkDefaults {
-    pub template: &'static str,
-    pub web_root: &'static str,
-    pub language: Option<(&'static str, &'static str)>,
-    pub permissions: &'static [PermissionDefault],
-}
-
-#[derive(Serialize)]
-pub(crate) struct PermissionDefault {
-    pub path: &'static str,
-    #[serde(rename = "type")]
-    pub permission_type: &'static str,
-    pub mode: u16,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub recursive: Option<bool>,
-}
-
-pub(crate) const fn directory(path: &'static str, mode: u16, recursive: bool) -> PermissionDefault {
-    PermissionDefault { path, permission_type: "dir", mode, recursive: Some(recursive) }
-}
-
-pub(crate) const fn file(path: &'static str, mode: u16) -> PermissionDefault {
-    PermissionDefault { path, permission_type: "file", mode, recursive: None }
-}
-
-pub(crate) const fn non_recursive_file(path: &'static str, mode: u16) -> PermissionDefault {
-    PermissionDefault { path, permission_type: "file", mode, recursive: Some(false) }
-}
-
-/// A promptable framework question, lifted verbatim from bonesinfra's old
-/// `framework questions <fw>` output so agents and humans see the same shape
-/// without a Python round-trip.
-#[derive(Clone, Copy, Debug)]
-pub struct Question {
-    pub key: &'static str,
-    pub label: &'static str,
-    pub kind: QuestionKind,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum QuestionKind {
-    Text { default: &'static str },
-    Bool { default: bool },
-    Choice { choices: &'static [&'static str], default: &'static str },
-}
-
-impl Question {
-    pub fn default_value(&self) -> Value {
-        match self.kind {
-            QuestionKind::Text { default } | QuestionKind::Choice { default, .. } => Value::String(default.to_string()),
-            QuestionKind::Bool { default } => Value::Bool(default),
-        }
+fn framework_value_to_json(value: &FrameworkValue) -> Value {
+    match value {
+        FrameworkValue::String(value) => Value::String(value.clone()),
+        FrameworkValue::Bool(value) => Value::Bool(*value),
+        FrameworkValue::Integer(value) => Value::Number((*value).into()),
     }
 }
 
-/// Every promptable question for a framework template. Empty for templates
-/// that take no configuration (angular, sveltekit, vue).
-pub(crate) fn environment_url(domain: &str) -> String {
+fn render(mut source: String, replacements: &[(&str, String)]) -> String {
+    for (name, value) in replacements {
+        source = source.replace(&format!("{{{name}}}"), value);
+    }
+    source
+}
+
+fn site_url(domain: &str) -> String {
     if domain.is_empty() { String::new() } else { format!("https://{domain}") }
-}
-
-pub(crate) fn render_env_template(template: &str, replacements: &[(&str, &str)]) -> String {
-    replacements.iter().fold(template.to_string(), |content, (key, value)| content.replace(key, value))
 }

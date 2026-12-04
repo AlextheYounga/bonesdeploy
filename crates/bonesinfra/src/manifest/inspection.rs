@@ -91,7 +91,7 @@ pub struct ManifestReport {
 pub async fn inspect(config: &Bones, project_root: &Path) -> Result<ManifestReport> {
     reject_custom_provisioning(project_root)?;
     let context = ProvisioningContext::from_bones(config)?;
-    let (artifacts, services, mode) = declarations(&context)?;
+    let (artifacts, services, mode) = declarations(&context, project_root)?;
     let output = Arc::new(Mutex::new(None));
     let runtime = ProvisioningRuntime::new(&context.server)?;
     let input = InspectionInput { context: context.clone(), artifacts, services, mode };

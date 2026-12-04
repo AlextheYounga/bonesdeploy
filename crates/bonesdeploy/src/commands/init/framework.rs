@@ -1,8 +1,9 @@
 use anyhow::{Context, Result, anyhow};
+use bonesdeploy_core::config::Runtime;
 use serde_json::Value;
 
 use super::{Args, FrameworkSelection};
-use crate::assets::frameworks as framework_assets;
+use crate::assets::frameworks::framework_names;
 use crate::frameworks;
 use crate::ui::prompts;
 
@@ -10,19 +11,23 @@ pub fn collect_framework_config(args: &Args) -> Result<FrameworkSelection> {
     let template = resolve_template(args)?;
 
     let Some(template_name) = template else {
-        let vars = framework_assets::base_framework_defaults()?;
-        return Ok(FrameworkSelection { template: None, config: vars });
+        let vars = serde_json::to_value(Runtime::default())?
+            .as_object()
+            .cloned()
+            .context("Failed to serialize base framework defaults")?;
+        return Ok(FrameworkSelection { framework: None, config: vars });
     };
 
     let framework = frameworks::Framework::parse(&template_name)?;
-    let defaults = framework_assets::framework_defaults(&template_name)
-        .with_context(|| format!("Failed to load embedded defaults for template {template_name}"))?;
+    let defaults = framework
+        .runtime_defaults()
+        .with_context(|| format!("Failed to load defaults for template {template_name}"))?;
     let map = if args.non_interactive {
-        collect_non_interactive_answers(framework, args, &defaults)?
+        collect_non_interactive_answers(&framework, args, &defaults)?
     } else {
-        collect_interactive_answers(framework, &defaults)?
+        collect_interactive_answers(&framework, &defaults)?
     };
-    Ok(FrameworkSelection { template: Some(template_name), config: map })
+    Ok(FrameworkSelection { framework: Some(framework), config: map })
 }
 
 fn resolve_template(args: &Args) -> Result<Option<String>> {
@@ -33,12 +38,12 @@ fn resolve_template(args: &Args) -> Result<Option<String>> {
     if args.non_interactive {
         return Ok(None);
     }
-    let available = framework_assets::framework_names();
+    let available = framework_names();
     prompts::choose_template(&available)
 }
 
 fn collect_non_interactive_answers(
-    framework: frameworks::Framework,
+    framework: &frameworks::Framework,
     args: &Args,
     defaults: &serde_json::Map<String, Value>,
 ) -> Result<serde_json::Map<String, Value>> {
@@ -58,10 +63,17 @@ fn collect_non_interactive_answers(
 }
 
 fn collect_interactive_answers(
-    framework: frameworks::Framework,
+    framework: &frameworks::Framework,
     defaults: &serde_json::Map<String, Value>,
 ) -> Result<serde_json::Map<String, Value>> {
-    prompts::prompt_framework_questions(framework.questions(), defaults)
+    let answers = prompts::prompt_framework_questions(framework.questions(), defaults)?;
+    let question_answers = framework
+        .questions()
+        .iter()
+        .filter_map(|question| answers.get(&question.key).cloned().map(|value| (question.key.clone(), value)))
+        .collect();
+    framework.validate_answers(&question_answers)?;
+    Ok(answers)
 }
 
 pub fn parse_framework_var(raw: &str) -> Result<(String, Value)> {

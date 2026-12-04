@@ -1,0 +1,46 @@
+Framework(
+    schema: 1,
+    id: "laravel",
+    name: "Laravel",
+    questions: [(
+        key: "php_version",
+        label: "PHP version",
+        kind: Choice(values: ["8.2", "8.3", "8.4", "8.5"], default: "8.5"),
+        validation: Some(NumericVersion(components: 2)),
+    )],
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+        Directory(path: "storage", mode: 770, recursive: true),
+        Directory(path: "bootstrap/cache", mode: 770, recursive: true),
+        Directory(path: "database", mode: 770, recursive: false),
+        File(path: "database/database.sqlite", mode: 660, recursive: false),
+    ],
+    shared: [
+        (path: "storage"),
+        (path: "storage/framework/sessions"),
+        (path: "storage/framework/views"),
+        (path: "cache"),
+        (path: "uploads"),
+    ],
+    variants: [(
+        web_root: "public",
+        install: [Php(
+            version: "php_version",
+            extensions: ["bcmath", "curl", "gd", "intl", "mbstring", "mysql", "sqlite3", "xml", "zip"],
+            composer: true,
+        )],
+        web: FastCgi(version: "php_version", template: None),
+        services: [(
+            name: "worker",
+            label: "Laravel queue worker",
+            command: (
+                executable: "/usr/bin/php{php_version}",
+                arguments: ["artisan", "queue:work", "--sleep=3", "--tries=3", "--max-time=3600"],
+            ),
+            listener: None,
+            writable_paths: ["{shared}/storage", "{current}/bootstrap/cache", "{site_logs}"],
+            start_when: Some("artisan"),
+        )],
+    )],
+)

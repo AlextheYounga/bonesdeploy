@@ -97,10 +97,10 @@ fn early_successful_exit_ignores_broken_pipe() -> Result<()> {
 
 #[test]
 fn framework_prepare_templates_do_not_source_control_plane_files() -> Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bonesdeploy/assets/frameworks");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bonesdeploy-core/frameworks");
     for framework in ["laravel", "rails", "django"] {
         let template = fs::read_to_string(
-            root.join(framework).join("deployment/prepare").join(format!("01_prepare_{framework}.sh")),
+            root.join(framework).join("infra/deployment/prepare").join(format!("01_prepare_{framework}.sh")),
         )?;
         assert!(!template.contains("DEPLOYMENT_DIR"), "{framework} prepare template still references DEPLOYMENT_DIR");
         assert!(!template.contains("functions.sh"), "{framework} prepare template still sources functions.sh");
@@ -112,7 +112,7 @@ fn framework_prepare_templates_do_not_source_control_plane_files() -> Result<()>
 fn django_prepare_template_uses_packaged_dependencies_before_django_commands() -> Result<()> {
     let template = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../bonesdeploy/assets/frameworks/django/deployment/prepare/01_prepare_django.sh"),
+            .join("../bonesdeploy-core/frameworks/django/infra/deployment/prepare/01_prepare_django.sh"),
     )?;
 
     let require_artifact = template.find("build the Django artifact first").context("missing artifact validation")?;
@@ -132,7 +132,7 @@ fn django_prepare_template_uses_packaged_dependencies_before_django_commands() -
 fn rails_prepare_template_uses_the_packaged_bundle_before_migrations() -> Result<()> {
     let template = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../bonesdeploy/assets/frameworks/rails/deployment/prepare/01_prepare_rails.sh"),
+            .join("../bonesdeploy-core/frameworks/rails/infra/deployment/prepare/01_prepare_rails.sh"),
     )?;
 
     let check = template.find("/usr/bin/bundle check").context("missing packaged bundle check")?;

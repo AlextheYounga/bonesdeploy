@@ -22,7 +22,7 @@ fn refresh_local_infrastructure_rejects_existing_custom_provisioning_without_tou
     write(&source_dir.join("crates/bonesdeploy/assets/kit/deployment/build/01_build.sh"), "generic deploy")?;
     write(&source_dir.join("crates/bonesdeploy/assets/kit/deployment/functions.sh"), "shared functions")?;
     write(
-        &source_dir.join("crates/bonesdeploy/assets/frameworks/laravel/deployment/build/01_build.sh"),
+        &source_dir.join("crates/bonesdeploy-core/frameworks/laravel/infra/deployment/build/01_build.sh"),
         "laravel deploy",
     )?;
     write(&project_root.join(".env"), "TEMPLATE=laravel\n")?;
@@ -52,6 +52,26 @@ fn refresh_local_infrastructure_does_not_touch_project_owned_files() -> Result<(
     write(&deployment_file, "locally preserved")?;
     refresh_local_infrastructure(&source_dir, &project_root, Some("custom"))?;
     assert_eq!(fs::read_to_string(infra_dir.join("templates/custom.txt"))?, "project template");
-    assert_eq!(fs::read_to_string(deployment_file)?, "new deployment");
+    assert_eq!(fs::read_to_string(deployment_file)?, "locally preserved");
+    Ok(())
+}
+
+#[test]
+fn refresh_local_infrastructure_updates_builtin_package_scripts() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let source_dir = temp.path().join("source");
+    let project_root = temp.path().join("project");
+    let infra_dir = project_root.join("infra");
+    write(
+        &source_dir.join("crates/bonesdeploy-core/frameworks/laravel/infra/deployment/build/01_build.sh"),
+        "updated Laravel build",
+    )?;
+    write(&source_dir.join("crates/bonesdeploy/assets/kit/deployment/functions.sh"), "updated functions")?;
+    write(&project_root.join(".env"), "TEMPLATE=laravel\n")?;
+    write(&infra_dir.join("deployment/build/01_build.sh"), "old Laravel build")?;
+
+    refresh_local_infrastructure(&source_dir, &project_root, Some("laravel"))?;
+
+    assert_eq!(fs::read_to_string(infra_dir.join("deployment/build/01_build.sh"))?, "updated Laravel build");
     Ok(())
 }

@@ -45,20 +45,18 @@ fn framework_var_parser_preserves_bool_string_and_error_cases() -> Result<()> {
 #[test]
 fn framework_config_validates_vars_and_template_fallbacks() -> Result<()> {
     let selection = collect_framework_config(&args_non_interactive(Some("laravel"), &["php_version=8.5"]))?;
-    assert_eq!(selection.template.as_deref(), Some("laravel"));
+    assert_eq!(selection.framework.as_ref().map(|framework| framework.id()), Some("laravel"));
     assert_eq!(selection.config.get(names::PHP_VERSION), Some(&Value::String("8.5".to_string())));
     let error = collect_framework_config(&args_non_interactive(Some("laravel"), &["php_verison=8.5"]))
         .err()
         .ok_or_else(|| anyhow::anyhow!("unknown framework var should fail"))?;
-    assert!(format!("{error:#}").contains("unknown framework var"));
+    assert!(format!("{error:#}").contains("Unknown framework variable"));
 
     let none = collect_framework_config(&args_non_interactive(Some("none"), &[]))?;
-    assert!(none.template.is_none());
+    assert!(none.framework.is_none());
     assert!(none.config.contains_key(names::WEB_ROOT) || none.config.is_empty());
-    let custom = collect_framework_config(&args_non_interactive(Some("custom"), &[]))?;
-    assert_eq!(custom.template.as_deref(), Some("custom"));
-    assert_eq!(custom.config.get("template"), Some(&Value::String("custom".into())));
-    assert!(collect_framework_config(&args_non_interactive(None, &[]))?.template.is_none());
+    assert!(collect_framework_config(&args_non_interactive(Some("custom"), &[])).is_err());
+    assert!(collect_framework_config(&args_non_interactive(None, &[]))?.framework.is_none());
     Ok(())
 }
 

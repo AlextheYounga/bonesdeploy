@@ -35,26 +35,28 @@ There is no provisioning request JSON or child process.
 
 - `context.rs`: validated `ServerContext` and `ProvisioningContext` derived
   directly from `Bones`, plus structured template data.
-- `frameworks/<name>.rs`: validated declarative runtime plans for built-in
-  frameworks.
+- `frameworks/mod.rs`: interpreter for the installed declarative framework
+  definition.
 - `execution.rs`: RustInfra inventory construction, SSH execution, live
   terminal/plain-text reporting, and stable provisioning reports.
-- `templates.rs`: traversal-safe resolution against project-local
-  `infra/templates/` only.
-- `lib.rs`: embedded template snapshot materialization, framework pruning, and
-  safe rejection of legacy `infra/custom/`.
+- `templates.rs`: traversal-safe resolution against project-local shared and
+  package template roots.
+- `lib.rs`: embedded shared template snapshot materialization, built-in
+  definition fallback, and safe rejection of legacy `infra/custom/`.
 
 ### Frameworks
 
-`src/frameworks/` contains Angular, custom/no-op, Django, Laravel, Next.js,
-Nuxt, Rails, SvelteKit, and Vue modules. A module validates its typed extra
-values and returns the framework runtime plan used by both runtime provisioning
-and manifest declarations.
+`bonesdeploy-core/frameworks/<name>/` contains built-in packages and is included
+in the published crate so the CLI and provisioning library embed the same files.
+The shared `src/frameworks/mod.rs` interpreter validates the installed
+`infra/framework/framework.ron` and returns the runtime plan used by both
+runtime provisioning and manifest declarations. It does not dispatch on a
+framework identifier.
 
 Framework plans identify static roots or application services, language
-runtimes, placeholders, proxy shape, AppArmor execution/writable paths, shared
-directories, and validation commands. Docker backend selection bypasses native
-framework provisioning and uses the Compose plan.
+runtimes, proxy shape, AppArmor execution/writable paths, and shared
+directories. Site setup supplies one generic placeholder. Docker backend
+selection bypasses native framework provisioning and uses the Compose plan.
 
 ### Provisioning
 
@@ -107,12 +109,15 @@ the current configuration before execution.
 
 - `patches.rs`: semantic-version-gated local migration and remote markers.
 - `templates/shared/`: shared Linux templates/scripts.
-- `templates/frameworks/<name>/`: framework-owned templates.
+- `bonesdeploy-core/frameworks/<name>/`: built-in definitions, environment examples,
+  optional package templates, and deployment scripts.
 
-Materialization copies these sources to `infra/templates/` atomically and
-removes legacy project wheel files. No Python-based BonesInfra process, wheel,
-pip environment, or subprocess participates in provisioning. Framework
-applications may still use distribution Python or another framework runtime.
+Materialization copies shared sources to `infra/templates/` atomically and
+installs framework package files under `infra/framework/` and
+`infra/deployment/`. It also removes legacy project wheel files. No
+Python-based BonesInfra process, wheel, pip environment, or subprocess
+participates in provisioning. Framework applications may still use
+distribution Python or another framework runtime.
 
 ## `bonesremote`
 

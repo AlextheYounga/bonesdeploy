@@ -22,13 +22,14 @@ pub struct Args {
 
 use crate::commands::secrets;
 use crate::config as bones_config;
+use crate::frameworks::Framework;
 use crate::infra::git;
 use crate::ui::output;
 use bonesdeploy_core::paths;
 
 #[derive(Debug)]
 pub struct FrameworkSelection {
-    pub template: Option<String>,
+    pub framework: Option<Framework>,
     pub config: serde_json::Map<String, serde_json::Value>,
 }
 
@@ -54,6 +55,12 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
 
     let mut cfg = config::collect_fresh_config(args)?;
     let framework_selection = if is_fresh { Some(framework::collect_framework_config(args)?) } else { None };
+    let framework_environment = framework_selection
+        .as_ref()
+        .and_then(|selection| selection.framework.as_ref())
+        .map(|framework| framework.environment_example(&cfg.project_name, &cfg.domain))
+        .transpose()?
+        .flatten();
     if is_fresh {
         if let Some(framework) = framework_selection {
             scaffold::materialize_project(&mut cfg, framework)?;
@@ -65,8 +72,7 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
     apply_derived_defaults(&mut cfg);
     ensure_backup_configuration(&mut cfg)?;
     if !Path::new(paths::DOT_ENV).exists() {
-        let framework = secrets::framework_for_secrets(&cfg.runtime.template)?;
-        if let Some(content) = framework.environment_example(&cfg.project_name, &cfg.domain) {
+        if let Some(content) = framework_environment {
             fs::write(paths::DOT_ENV, content)?;
         }
     }

@@ -7,13 +7,14 @@ use bonesdeploy_core::paths;
 /// `infra/templates/` snapshot.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TemplateResolver {
+    project_root: PathBuf,
     root: PathBuf,
 }
 
 impl TemplateResolver {
     #[must_use]
     pub fn new(project_root: &Path) -> Self {
-        Self { root: project_root.join(paths::LOCAL_INFRA_TEMPLATES_DIR) }
+        Self { project_root: project_root.to_path_buf(), root: project_root.join(paths::LOCAL_INFRA_TEMPLATES_DIR) }
     }
 
     /// Resolves one template path without allowing it to escape the managed
@@ -52,4 +53,33 @@ impl TemplateResolver {
     pub fn root(&self) -> &Path {
         &self.root
     }
+
+    #[must_use]
+    pub fn project_root(&self) -> &Path {
+        &self.project_root
+    }
+
+    /// Resolves a template owned by the installed framework package.
+    ///
+    /// # Errors
+    /// Returns an error for traversal or a missing template.
+    pub fn resolve_framework(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
+        resolve_within(&self.project_root.join(paths::LOCAL_INFRA_DIR).join("framework/templates"), relative.as_ref())
+    }
+}
+
+fn resolve_within(root: &Path, relative: &Path) -> Result<PathBuf> {
+    if relative.is_absolute()
+        || relative.components().any(|component| !matches!(component, Component::Normal(_) | Component::CurDir))
+    {
+        bail!("Template path must remain within {}", root.display());
+    }
+    let root = root.canonicalize().with_context(|| format!("Failed to resolve template root {}", root.display()))?;
+    let template = root.join(relative);
+    let resolved =
+        template.canonicalize().with_context(|| format!("Failed to resolve template {}", template.display()))?;
+    if !resolved.starts_with(&root) || !resolved.is_file() {
+        bail!("Template path must remain within {}", root.display());
+    }
+    Ok(resolved)
 }

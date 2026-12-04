@@ -4,6 +4,7 @@ After=network.target apparmor.service
 Requires=apparmor.service
 PartOf={{ project_name }}.target
 Before={{ project_name }}.target
+ConditionPathExists=!{{ paths.current }}/.bonesdeploy-placeholder
 
 [Service]
 Type=simple

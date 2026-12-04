@@ -22,7 +22,9 @@ fn deletion_stops_services_before_removing_deepest_artifacts() -> Result<()> {
     config.runtime.template = "laravel".to_owned();
     let context = ProvisioningContext::from_bones(&config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
-    let deploy = prepare_site_delete(&runtime, &DeletionPlan::resolve(&context)?)?;
+    let project = tempfile::tempdir()?;
+    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+    let deploy = prepare_site_delete(&runtime, &DeletionPlan::resolve(&context, project.path())?)?;
     let names = names(&deploy);
 
     let first_remove = names

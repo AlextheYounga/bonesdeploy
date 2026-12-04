@@ -1,0 +1,31 @@
+Framework(
+    schema: 1,
+    id: "sveltekit",
+    name: "SvelteKit",
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+        Directory(path: "build", mode: 770, recursive: true),
+    ],
+    variants: [(
+        web_root: "build",
+        install: [Node(version: "node_version")],
+        web: Proxy(service: "sveltekit", template: None),
+        services: [(
+            name: "sveltekit",
+            label: "SvelteKit app server",
+            command: (
+                executable: "{node}",
+                arguments: ["--env-file=.env", "build"],
+                environment: {
+                    "NODE_ENV": "production",
+                    "SOCKET_PATH": "{socket}",
+                    "ORIGIN": "{site_url}",
+                },
+            ),
+            listener: Unix(name: "sveltekit.sock"),
+            executable_paths: ["{node}"],
+            capabilities: [SharedEnvironment],
+        )],
+    )],
+)

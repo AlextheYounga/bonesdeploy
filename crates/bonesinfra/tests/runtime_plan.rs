@@ -1,8 +1,12 @@
 use bonesdeploy_core::names;
 
+use std::fs;
+
 use anyhow::Result;
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
-use bonesinfra::provisioning::prepare_runtime;
+use bonesdeploy_core::framework::RuntimeCapability;
+use bonesinfra::frameworks;
+use bonesinfra::provisioning::{prepare_runtime, prepare_site_setup};
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
 use rustinfra::operations::PreparedDeploy;
 
@@ -24,12 +28,118 @@ fn config(framework: &str) -> Bones {
 }
 
 #[test]
-fn built_in_frameworks_register_native_runtime_operations() -> Result<()> {
+fn provisions_unknown_static_framework_from_installed_definition() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let definition = project.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
+    fs::write(
+        &definition,
+        r#"Framework(
+    schema: 1,
+    id: "acme",
+    name: "Acme",
+    variants: [(web_root: "public", web: Static)],
+)"#,
+    )?;
+    let config = config("acme");
+    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+    let context = ProvisioningContext::from_bones(&config)?;
+    let runtime = ProvisioningRuntime::new(&context.server)?;
+
+    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
+
+    assert!(operations.iter().any(|name| name == "Deploy per-site static nginx config"));
+    assert!(!operations.iter().any(|name| name.contains("placeholder server")));
+    Ok(())
+}
+
+// doc: docs/specs/feature/extensible-framework-packages.md#prepares-an-unknown-framework-from-its-installed-definition
+#[test]
+fn provisions_unknown_service_framework_from_installed_definition() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let definition = project.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
+    fs::write(
+        &definition,
+        r#"Framework(
+    schema: 1,
+    id: "acme-server",
+    name: "Acme Server",
+    defaults: (values: {"runtime_node": String("22.1.0")}),
+    variants: [(
+        web_root: "public",
+        install: [Node(version: "runtime_node")],
+        web: Proxy(service: "app", template: None),
+        services: [(
+            name: "app",
+            label: "Acme app",
+            command: (executable: "{node}", arguments: ["server.js"]),
+            listener: Unix(name: "app.sock"),
+            executable_paths: ["{node}"],
+        ), (
+            name: "worker",
+            label: "Acme background worker",
+            command: (executable: "{node}", arguments: ["worker.js"]),
+            listener: None,
+            executable_paths: ["{node}"],
+        )],
+    )],
+)"#,
+    )?;
+    let config = config("acme-server");
+    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+    let context = ProvisioningContext::from_bones(&config)?;
+    let runtime = ProvisioningRuntime::new(&context.server)?;
+
+    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
+
+    assert!(operations.iter().any(|name| name == "Install Node.js v22.1.0"));
+    assert!(operations.iter().any(|name| name == "Deploy app systemd service"));
+    assert!(operations.iter().any(|name| name == "Deploy worker systemd service"));
+    Ok(())
+}
+
+#[test]
+fn rejects_php_versions_that_could_escape_the_managed_runtime() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let definition = project.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
+    fs::write(
+        &definition,
+        r#"Framework(
+    schema: 1,
+    id: "acme-php",
+    name: "Acme PHP",
+    defaults: (values: {"php_version": String("8.5; touch /tmp/pwned")}),
+    variants: [(
+        web_root: "public",
+        install: [Php(version: "php_version", extensions: ["curl"], composer: false)],
+        web: FastCgi(version: "php_version", template: None),
+    )],
+)"#,
+    )?;
+    let config = config("acme-php");
+    let context = ProvisioningContext::from_bones(&config)?;
+
+    let Err(error) = frameworks::plan(&context, project.path()) else {
+        return Err(anyhow::anyhow!("unsafe PHP version was accepted"));
+    };
+
+    assert!(format!("{error:#}").contains("numeric major.minor"));
+    assert!(!project.path().join("pwned").exists());
+    Ok(())
+}
+
+// doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
+#[test]
+fn preserves_representative_built_in_runtime_behavior() -> Result<()> {
+    let mut missing_operations = Vec::new();
+    let mut incomplete_plans = Vec::new();
     for (framework, expected) in [
-        ("angular", "Seed static placeholder index page"),
-        ("vue", "Seed static placeholder index page"),
+        ("angular", "Deploy per-site static nginx config"),
+        ("vue", "Deploy per-site static nginx config"),
         ("django", "Deploy gunicorn systemd service"),
-        ("laravel", "Deploy Laravel queue worker service"),
+        ("laravel", "Deploy worker systemd service"),
         ("rails", "Deploy puma systemd service"),
         ("sveltekit", "Deploy sveltekit systemd service"),
     ] {
@@ -39,14 +149,41 @@ fn built_in_frameworks_register_native_runtime_operations() -> Result<()> {
         let context = ProvisioningContext::from_bones(&config)?;
         let runtime = ProvisioningRuntime::new(&context.server)?;
         let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
-        assert!(operations.iter().any(|name| name == expected), "{framework} omitted {expected}");
-        assert_eq!(operations.last().map(String::as_str), Some(names::ETCKEEPER_RECORD_OPERATION));
+        if !operations.iter().any(|name| name == expected) {
+            missing_operations.push(format!("{framework}: {expected}"));
+        }
+        if operations.last().map(String::as_str) != Some(names::ETCKEEPER_RECORD_OPERATION) {
+            incomplete_plans.push(framework);
+        }
     }
+    assert!(missing_operations.is_empty(), "missing operations: {missing_operations:?}");
+    assert!(incomplete_plans.is_empty(), "plans did not record etckeeper last: {incomplete_plans:?}");
     Ok(())
 }
 
 #[test]
-fn next_and_nuxt_select_static_or_server_plans_from_typed_config() -> Result<()> {
+fn declares_only_the_app_armor_access_required_by_django_and_sveltekit() -> Result<()> {
+    for (framework, expected) in [
+        ("django", vec![RuntimeCapability::Python, RuntimeCapability::SharedLibraries]),
+        ("sveltekit", vec![RuntimeCapability::SharedEnvironment]),
+    ] {
+        let project = tempfile::tempdir()?;
+        let config = config(framework);
+        bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+        let context = ProvisioningContext::from_bones(&config)?;
+        let plan = frameworks::plan(&context, project.path())?;
+        let frameworks::RuntimePlan::Server(server) = plan else {
+            return Err(anyhow::anyhow!("{framework} did not produce a server plan"));
+        };
+        assert_eq!(server.capabilities, expected, "{framework} AppArmor capabilities changed");
+    }
+    Ok(())
+}
+
+// doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
+#[test]
+fn selects_next_and_nuxt_static_or_server_plans_from_typed_config() -> Result<()> {
+    let mut wrong_modes = Vec::new();
     for framework in ["next", "nuxt"] {
         for is_static in [true, false] {
             let project = tempfile::tempdir()?;
@@ -56,13 +193,42 @@ fn next_and_nuxt_select_static_or_server_plans_from_typed_config() -> Result<()>
             let context = ProvisioningContext::from_bones(&config)?;
             let runtime = ProvisioningRuntime::new(&context.server)?;
             let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
-            assert_eq!(
-                operations.iter().any(|name| name == "Seed static placeholder index page"),
-                is_static,
-                "{framework} selected the wrong runtime mode"
-            );
+            if operations.iter().any(|name| name == "Deploy per-site static nginx config") != is_static {
+                wrong_modes.push(format!("{framework} static={is_static}"));
+            }
         }
     }
+    assert!(wrong_modes.is_empty(), "wrong runtime modes: {wrong_modes:?}");
+    Ok(())
+}
+
+// doc: docs/specs/feature/extensible-framework-packages.md#uses-one-generic-placeholder-for-dynamic-frameworks
+#[test]
+fn uses_generic_placeholder_without_framework_placeholder_processes() -> Result<()> {
+    let mut missing_markers = Vec::new();
+    let mut framework_placeholders = Vec::new();
+    for framework in ["django", "next", "nuxt", "rails", "sveltekit", "laravel"] {
+        let project = tempfile::tempdir()?;
+        let mut config = config(framework);
+        if matches!(framework, "next" | "nuxt") {
+            config.runtime.extra.insert(names::IS_STATIC.to_owned(), toml::Value::Boolean(false));
+        }
+        bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+        let context = ProvisioningContext::from_bones(&config)?;
+        let runtime = ProvisioningRuntime::new(&context.server)?;
+        let templates = TemplateResolver::new(project.path());
+        let site = names(&prepare_site_setup(&context, &runtime, &templates)?);
+        let native = names(&prepare_runtime(&context, &runtime, &templates)?);
+
+        if !site.iter().any(|name| name == "Mark generic placeholder release") {
+            missing_markers.push(framework);
+        }
+        if native.iter().any(|name| name.to_ascii_lowercase().contains("placeholder")) {
+            framework_placeholders.push(framework);
+        }
+    }
+    assert!(missing_markers.is_empty(), "missing generic marker: {missing_markers:?}");
+    assert!(framework_placeholders.is_empty(), "framework placeholders remain: {framework_placeholders:?}");
     Ok(())
 }
 

@@ -30,7 +30,7 @@ pub fn prepare_runtime(
         return runtime.prepare(|host| compose::add(host, context, &template_data, &assets));
     }
 
-    let plan = frameworks::plan(context)?;
+    let plan = frameworks::plan(context, templates.project_root())?;
     if plan == frameworks::RuntimePlan::Custom {
         return runtime.prepare(|_| Ok(()));
     }

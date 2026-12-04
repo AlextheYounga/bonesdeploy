@@ -258,8 +258,13 @@ bonesdeploy/
 └── docs/
 ```
 
-### Per-Framework Templates
-Framework templates ship starter overlays that `bonesdeploy init` uses when scaffolding a matching framework. BonesDeploy keeps framework defaults and deployment scripts under `crates/bonesdeploy/assets/frameworks/<fw>/`; canonical infrastructure templates live in BonesInfra and are materialized into `infra/templates/`:
+### Framework Packages
+Built-in framework packages live under `crates/bonesdeploy-core/frameworks/<fw>/`
+directories. Each package installs a validated
+`infra/framework/framework.ron`, optional package templates and environment
+examples under `infra/framework/`, and build or prepare scripts under
+`infra/deployment/`. A local package directory passed to
+`bonesdeploy init --template <directory>` uses the same contract:
 
 - `frameworks/laravel/`    → Laravel (PHP + PHP-FPM)
 - `frameworks/django/`     → Django (Python + Gunicorn)
@@ -274,9 +279,17 @@ Django site setup installs distribution Python, virtualenv support, development 
 
 Rails site setup installs Ruby, Bundler, development headers, and native gem build dependencies from the host's configured Debian or Ubuntu APT repositories. The exact `ruby_version` setting controls only the local build toolchain. The local build packages the production `vendor/bundle`; remote prepare checks that bundle and runs migrations without installing or compiling gems. Incompatible artifacts fail before activation, and deployment does not require production gem-source access.
 
-Templates inherit the same typed framework settings and customize permissions, paths, deployment scripts, and project-local configuration rendering.
+Packages declare typed framework settings, runtime shape, permissions, shared
+paths, services, and deployment assets. BonesInfra interprets the installed
+definition without framework-name dispatch; Rust continues to own privileged
+capabilities and system paths.
 
-Projects materialize managed templates under `infra/templates/` and prune unselected framework paths. Rust BonesInfra resolves and renders only these project-local copies. Custom provisioning is temporarily unsupported: new projects do not create `infra/custom/`, and migration/update stops without changing it when legacy custom content exists.
+Projects materialize shared managed templates under `infra/templates/` and
+keep the installed package under `infra/framework/`. Rust BonesInfra resolves
+only these project-local copies. Site setup uses one generic static placeholder
+instead of framework-specific placeholder applications. Custom provisioning is
+temporarily unsupported: new projects do not create `infra/custom/`, and
+migration/update stops without changing it when legacy custom content exists.
 
 Static runtimes deploy from a `web_root` subdirectory of each release that nginx serves. Angular uses the current `@angular/build:application` builder with `dist` as its output base and serves `dist/browser/`. For `is_static = true`, Next.js must set `output: "export"` in `next.config.js`/`next.config.mjs`/`next.config.ts`; otherwise the first deploy fails with *"Static Next.js deployments require out/index.html"*.
 
@@ -284,12 +297,12 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 - **init**:
   - Loads `bonesdeploy.toml` plus root `.env`, or collects user input via prompts.
   - Validates the project name, host, SSH port, and Git branch before writing project configuration or scaffolding.
-  - For fresh init, waits until prompts complete before writing `bonesdeploy.toml`, root `.env`, committed `.env.build`, `deployment/`, and `infra/`.
+  - For fresh init, waits until prompts complete before writing `bonesdeploy.toml`, root `.env`, committed `.env.build`, and `infra/`.
   - Updates `.gitignore` to keep `.env` local while leaving `.env.build` trackable.
   - Prints next-step guidance to run `bonesdeploy server setup --yes` and `bonesdeploy site setup --yes` before first deploy.
   - Saves public settings to `bonesdeploy.toml` and host, domain, email, and backup passphrase to root `.env`.
-  - Framework template selection and per-template questions are sourced from `crates/bonesdeploy/src/frameworks/<fw>.rs`. BonesDeploy materializes deployment assets from `crates/bonesdeploy/assets/frameworks/<fw>/` and managed BonesInfra templates under `infra/templates/`.
-  - `--template <name>` selects a framework template non-interactively. `--framework-var <key=value>` (repeated) overrides template variables; answers are validated against the template's question schema before writing `bonesdeploy.toml`.
+  - Framework selection and questions come from the built-in or local package's `infra/framework/framework.ron`. BonesDeploy installs package assets under `infra/framework/` and `infra/deployment/`, plus managed shared BonesInfra templates under `infra/templates/`.
+  - `--template <name>` selects a built-in package and `--template <directory>` selects a local package. `--framework-var <key=value>` (repeated) overrides package variables; answers are validated against the package's question schema before writing `bonesdeploy.toml`.
 
 - **doctor**
   - Root `bonesdeploy doctor` runs both `server doctor` and `site doctor`, reporting both failures when necessary.

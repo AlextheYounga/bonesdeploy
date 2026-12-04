@@ -15,7 +15,7 @@ pub fn kit_asset(path: &str) -> Option<Vec<u8>> {
     Kit::get(path).map(|asset| asset.data.into_owned())
 }
 
-pub(super) fn scaffold_deployment_functions(bones_dir: &Path) -> Result<()> {
+pub(crate) fn scaffold_deployment_functions(bones_dir: &Path) -> Result<()> {
     let path = format!("{}functions.sh", paths::KIT_DEPLOYMENT_DIR);
     let Some(asset) = Kit::get(&path) else {
         return Ok(());

@@ -3,10 +3,10 @@ use std::fs;
 use anyhow::Result;
 use bonesdeploy_core::config::{Runtime, RuntimeBackend};
 
-const FRAMEWORKS: &[&str] = &["angular", "custom", "django", "laravel", "next", "nuxt", "rails", "sveltekit", "vue"];
+const FRAMEWORKS: &[&str] = &["angular", "django", "laravel", "next", "nuxt", "rails", "sveltekit", "vue"];
 
 #[test]
-fn native_materialization_keeps_only_the_selected_framework_paths() -> Result<()> {
+fn native_materialization_installs_the_selected_framework_definition() -> Result<()> {
     for framework in FRAMEWORKS {
         let project = tempfile::tempdir()?;
         let templates = bonesinfra::materialize_project_artifacts(project.path(), &native_runtime(framework))?;
@@ -15,13 +15,9 @@ fn native_materialization_keeps_only_the_selected_framework_paths() -> Result<()
         assert_eq!(templates, infra.join("templates"));
         assert!(!infra.join("bonesinfra.whl").exists());
         assert!(infra.join("templates/shared/nginx/index.html.j2").is_file());
-        for candidate in FRAMEWORKS {
-            assert_eq!(
-                infra.join("templates/frameworks").join(candidate).is_dir(),
-                candidate == framework,
-                "unexpected framework path for {candidate} in {framework} project"
-            );
-        }
+        let definition = fs::read_to_string(infra.join("framework/framework.ron"))?;
+        assert!(definition.contains(&format!("id: \"{framework}\"")));
+        assert!(!infra.join("templates/frameworks").exists());
     }
     Ok(())
 }
@@ -35,9 +31,7 @@ fn docker_materialization_removes_every_framework_path() -> Result<()> {
 
     assert_eq!(templates, infra.join("templates"));
     assert!(infra.join("templates/shared/nginx/index.html.j2").is_file());
-    for framework in FRAMEWORKS {
-        assert!(!infra.join("templates/frameworks").join(framework).exists());
-    }
+    assert!(!infra.join("templates/frameworks").exists());
     Ok(())
 }
 
@@ -59,31 +53,30 @@ fn materialization_rejects_existing_custom_provisioning_without_changing_it() ->
 }
 
 #[test]
-fn rematerialization_restores_newly_selected_paths() -> Result<()> {
+fn rematerialization_preserves_the_installed_framework_package() -> Result<()> {
     let project = tempfile::tempdir()?;
 
     bonesinfra::materialize_project_artifacts(project.path(), &native_runtime("laravel"))?;
-    let frameworks = project.path().join("infra/templates/frameworks");
-    assert!(frameworks.join("laravel").is_dir());
-    assert!(!frameworks.join("django").exists());
+    let definition = project.path().join("infra/framework/framework.ron");
+    assert!(fs::read_to_string(&definition)?.contains("id: \"laravel\""));
 
     bonesinfra::materialize_project_artifacts(project.path(), &native_runtime("django"))?;
-    assert!(frameworks.join("django").is_dir());
-    assert!(!frameworks.join("laravel").exists());
+    assert!(fs::read_to_string(&definition)?.contains("id: \"laravel\""));
     Ok(())
 }
 
 #[test]
 fn invalid_framework_is_rejected_before_framework_paths_are_removed() -> Result<()> {
     let project = tempfile::tempdir()?;
+    let existing = project.path().join("infra/templates/existing.txt");
+    fs::create_dir_all(existing.parent().ok_or_else(|| anyhow::anyhow!("missing template parent"))?)?;
+    fs::write(&existing, "preserved")?;
     let Err(error) = bonesinfra::materialize_project_artifacts(project.path(), &native_runtime("unknown")) else {
         return Err(anyhow::anyhow!("unknown framework was accepted"));
     };
 
-    assert!(error.to_string().contains("unknown BonesInfra framework"));
-    for framework in FRAMEWORKS {
-        assert!(project.path().join("infra/templates/frameworks").join(framework).is_dir());
-    }
+    assert!(error.to_string().contains("Unknown framework package"));
+    assert_eq!(fs::read_to_string(existing)?, "preserved");
     Ok(())
 }
 

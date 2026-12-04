@@ -1,0 +1,37 @@
+[Unit]
+Description={{ runtime_label }} for {{ project_name }}
+After=network.target
+PartOf={{ project_name }}.target
+Before={{ project_name }}.target
+{% if runtime_condition_path %}ConditionPathExists={{ paths.current }}/{{ runtime_condition_path }}
+{% endif %}
+[Service]
+Type=simple
+User={{ runtime_user }}
+Group={{ runtime_group }}
+WorkingDirectory={{ paths.current }}
+EnvironmentFile=-{{ paths.conf_root }}/runtime.env
+ExecStart={{ runtime_exec }}
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+ReadOnlyPaths={{ paths.current }}
+ReadWritePaths={{ runtime_write_paths }}
+
+StandardOutput=journal
+StandardError=journal
+Restart=always
+RestartSec=2

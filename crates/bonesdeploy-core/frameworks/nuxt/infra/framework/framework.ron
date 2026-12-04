@@ -1,0 +1,44 @@
+Framework(
+    schema: 1,
+    id: "nuxt",
+    name: "Nuxt",
+    defaults: (node_version: Some("25.9.0")),
+    questions: [(
+        key: "is_static",
+        label: "Is this Nuxt site static?",
+        kind: Bool(default: true),
+    )],
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+        Directory(path: ".output", mode: 770, recursive: true),
+        Directory(path: ".nuxt", mode: 770, recursive: true),
+    ],
+    variants: [
+        (
+            when: Some(Bool(key: "is_static", equals: true)),
+            web_root: ".output/public",
+            web: Static,
+        ),
+        (
+            when: Some(Bool(key: "is_static", equals: false)),
+            web_root: ".output/public",
+            install: [Node(version: "node_version")],
+            web: Proxy(service: "nuxt", template: None),
+            services: [(
+                name: "nuxt",
+                label: "Nuxt app server",
+                command: (
+                    executable: "{node}",
+                    arguments: [".output/server/index.mjs"],
+                    environment: {
+                        "NODE_ENV": "production",
+                        "NITRO_UNIX_SOCKET": "{socket}",
+                    },
+                ),
+                listener: Unix(name: "nuxt.sock"),
+                executable_paths: ["{node}"],
+            )],
+        ),
+    ],
+)

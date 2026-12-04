@@ -146,9 +146,10 @@ Docker socket mount. Named volumes survive deployments, rollback, and release
 pruning; rollback restores the previous Compose definition but does not reverse
 volume data or external side effects.
 
-## Runtime Templates
+## Framework Packages
 
-Runtime templates set up the Linux pieces for a framework.
+Framework packages define the application runtime and provide its build and
+prepare scripts. Built-in and local packages use the same validated RON format.
 
 | Template | Status     | Notes                              |
 | -------- | ---------- | ---------------------------------- |
@@ -161,7 +162,8 @@ Runtime templates set up the Linux pieces for a framework.
 | Django   | Not tested | Python / Gunicorn not tested yet   |
 | Rails    | E2E coverage | Distribution Ruby / Puma setup   |
 
-Templates are not magic. They are shared server setup so every project does not become a custom snowflake.
+Packages declare supported runtime capabilities; Rust retains control of
+privileged operations, system paths, ordering, and deletion safety.
 
 Rails production sites use the default Ruby supplied by the host's Debian or
 Ubuntu APT repositories. Site setup installs `ruby`, `ruby-dev`,
@@ -230,8 +232,7 @@ For CI or AI agents, pick a runtime template and pass variables non-interactivel
 
 ```sh
 bonesdeploy init --non-interactive --project-name atlas --host deploy.example.com \
-  --template laravel --runtime-backend docker --framework-var php_version=8.5 \
-  --service postgres --service valkey
+  --template laravel --framework-var php_version=8.5
 ```
 
 See `bonesdeploy skill doc templates` for every template and its variables.
@@ -243,8 +244,9 @@ This creates:
 ├── bonesdeploy.toml        # committed, non-secret BonesDeploy configuration
 ├── .env                    # application environment and local sensitive inputs; do not commit
 ├── .env.build              # committed, non-secret build inputs
-├── deployment/             # committed build and prepare scripts
 └── infra/                  # committed project infrastructure
+    ├── deployment/          # committed build and prepare scripts
+    ├── framework/           # installed framework.ron and package templates
     ├── templates/           # committed managed templates
     └── secrets/             # encrypted project secrets
 ```
@@ -254,9 +256,20 @@ Edit them.
 Commit them.
 Read them when something breaks.
 
-`bonesdeploy site runtime` calls the Rust BonesInfra library directly. Edit and
-commit the project-local templates when the generated configuration needs to
-be inspectable; use `bonesdeploy update` to refresh the managed snapshot.
+`bonesdeploy site runtime` calls the Rust BonesInfra library directly. The
+installed `infra/framework/framework.ron` is authoritative for native runtime
+selection. Edit and commit project-local package files when needed; use
+`bonesdeploy update` to refresh the managed shared template snapshot.
+
+To initialize from a package on disk, pass its directory:
+
+```sh
+bonesdeploy init --template ../my-framework-package
+```
+
+The package may contain `infra/framework/framework.ron`, framework-owned
+templates and environment examples under `infra/framework/`, and scripts under
+`infra/deployment/`. Package files cannot target other project paths.
 
 Deployment scripts run in filename order:
 
@@ -300,9 +313,9 @@ Do not run server setup concurrently from multiple projects. It mutates shared
 host resources such as package indexes and security configuration.
 
 This applies native RustInfra provisioning for framework services, per-site
-nginx, AppArmor, systemd, and language runtimes. Templates rendered by the
-managed framework come from `infra/templates/`; BonesDeploy removes template
-paths belonging to unselected frameworks.
+nginx, AppArmor, systemd, and language runtimes. Shared privileged templates
+come from `infra/templates/`; optional package templates come from
+`infra/framework/templates/`.
 
 Site setup and runtime provisioning do not install or start Cloudflare. To
 explicitly expose a site through an accountless Quick Tunnel, run:

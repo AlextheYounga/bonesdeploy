@@ -1,6 +1,7 @@
 mod common;
 
 use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -35,8 +36,7 @@ fn assert_project_infra(repo: &Path) -> Result<()> {
         entry.ok().is_some_and(|entry| entry.path().extension().is_some_and(|extension| extension == "whl"))
     }));
     assert!(infra.join("templates/shared/nginx/index.html.j2").is_file());
-    assert!(infra.join("templates/frameworks/custom/app.service.j2").is_file());
-    assert_only_framework_templates(&infra, Some("custom"));
+    assert!(!infra.join("framework").exists());
     assert!(!infra.join(".framework").exists());
     assert!(!infra.join("custom").exists());
     assert!(infra.join("secrets").is_dir());
@@ -44,16 +44,6 @@ fn assert_project_infra(repo: &Path) -> Result<()> {
     assert!(deploy_dir.is_dir());
     assert!(deploy_dir.read_dir()?.next().is_some(), "deployment directory should have scripts");
     Ok(())
-}
-
-fn assert_only_framework_templates(infra: &Path, selected: Option<&str>) {
-    for framework in ["angular", "custom", "django", "laravel", "next", "nuxt", "rails", "sveltekit", "vue"] {
-        assert_eq!(
-            infra.join("templates/frameworks").join(framework).is_dir(),
-            selected == Some(framework),
-            "unexpected framework templates for {framework}"
-        );
-    }
 }
 
 fn atlas_config_root(env: &TestEnv) -> PathBuf {
@@ -104,13 +94,14 @@ fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() ->
 
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
     assert!(fs::read_to_string(env.repo().join("bonesdeploy.toml"))?.contains("backend = \"docker\""));
-    assert_only_framework_templates(&env.repo().join("infra"), None);
+    assert!(!env.repo().join("infra/framework").exists());
 
     Ok(())
 }
 
+// doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
 #[test]
-fn named_framework_materializes_project_template_snapshot() -> Result<()> {
+fn initializes_laravel_framework_package() -> Result<()> {
     let framework = "laravel";
     let env = TestEnv::new()?;
     let output = env.run(&[
@@ -126,22 +117,20 @@ fn named_framework_materializes_project_template_snapshot() -> Result<()> {
     assert!(output.status.success(), "{framework} init failed: {}", String::from_utf8_lossy(&output.stderr));
     let infra = env.repo().join("infra");
     assert!(
-        infra.join("templates/frameworks/laravel/queue-worker.service.j2").is_file(),
-        "{framework} is missing framework templates"
+        ["framework/framework.ron", "deployment/functions.sh", "framework/.env.example"]
+            .iter()
+            .all(|path| infra.join(path).is_file()),
+        "{framework} package is incomplete"
     );
-    assert!(!infra.join("custom").exists(), "new projects must not receive custom provisioning");
-    assert!(infra.join("deployment/functions.sh").is_file(), "{framework} is missing kit deployment functions");
-    assert!(infra.join("templates/frameworks/laravel").is_dir(), "{framework} is missing infra templates");
-    assert_only_framework_templates(&infra, Some("laravel"));
     let dotenv = fs::read_to_string(env.repo().join(".env"))?;
-    assert!(dotenv.contains("APP_URL=\n"));
-    assert!(dotenv.contains("DB_CONNECTION=sqlite\n"));
-    assert!(!env.repo().join(".bones").exists());
+    assert!(dotenv.contains("APP_URL=\n") && dotenv.contains("DB_CONNECTION=sqlite\n"));
+    assert!(!infra.join("custom").exists() && !env.repo().join(".bones").exists());
     Ok(())
 }
 
+// doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
 #[test]
-fn angular_init_scaffolds_the_static_browser_artifact_contract() -> Result<()> {
+fn initializes_angular_static_framework_package() -> Result<()> {
     let env = TestEnv::new()?;
     let output = env.run(&[
         "init",
@@ -156,14 +145,103 @@ fn angular_init_scaffolds_the_static_browser_artifact_contract() -> Result<()> {
 
     assert!(output.status.success(), "Angular init failed: {}", String::from_utf8_lossy(&output.stderr));
     let repo = env.repo();
-    assert!(repo.join("infra/deployment/build/02_run_build.sh").is_file());
-    assert!(repo.join("infra/templates/frameworks/angular/nginx/static-site-nginx.conf.j2").is_file());
-    assert_only_framework_templates(&repo.join("infra"), Some("angular"));
+    assert!(
+        [
+            "infra/deployment/build/02_run_build.sh",
+            "infra/framework/framework.ron",
+            "infra/templates/shared/nginx/static-site-nginx.conf.j2",
+        ]
+        .iter()
+        .all(|path| repo.join(path).is_file())
+    );
     let config = fs::read_to_string(repo.join("bonesdeploy.toml"))?;
-    assert!(config.contains("template = \"angular\""));
-    assert!(config.contains("web_root = \"dist/browser\""));
+    assert!(config.contains("template = \"angular\"") && config.contains("web_root = \"dist/browser\""));
     let environment = fs::read_to_string(repo.join(".env"))?;
     assert!(environment.contains("NODE_ENV=production\n"));
+    Ok(())
+}
+
+// doc: docs/specs/feature/extensible-framework-packages.md#installs-a-custom-framework-package
+#[test]
+fn creates_project_from_custom_framework_package() -> Result<()> {
+    let env = TestEnv::new()?;
+    let package = env.home().join("acme-framework");
+    fs::create_dir_all(package.join("infra/framework/templates"))?;
+    fs::create_dir_all(package.join("infra/deployment/build"))?;
+    fs::write(
+        package.join("infra/framework/framework.ron"),
+        r#"Framework(
+    schema: 1,
+    id: "acme",
+    name: "Acme",
+    variants: [(web_root: "public", web: Static)],
+)"#,
+    )?;
+    fs::write(package.join("infra/framework/templates/acme.j2"), "acme")?;
+    fs::write(package.join("infra/framework/.env.example"), "APP_NAME={project_name}\n")?;
+    fs::write(package.join("infra/framework/.env.build.example"), "PUBLIC_ACME=yes\n")?;
+    fs::write(package.join("infra/deployment/build/01_build.sh"), "#!/bin/sh\n")?;
+
+    let package = package.to_string_lossy();
+    let output = env.run(&[
+        "init",
+        "--non-interactive",
+        "--project-name",
+        "atlas",
+        "--host",
+        "deploy.example.com",
+        "--template",
+        &package,
+    ])?;
+    assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        ["infra/framework/templates/acme.j2", "infra/deployment/build/01_build.sh"]
+            .iter()
+            .all(|path| env.repo().join(path).is_file())
+            && fs::metadata(env.repo().join("infra/deployment/build/01_build.sh"))?.permissions().mode() & 0o111 != 0
+    );
+    assert!(fs::read_to_string(env.repo().join("bonesdeploy.toml"))?.contains("template = \"acme\""));
+    assert!(
+        fs::read_to_string(env.repo().join(".env"))?.contains("APP_NAME=atlas")
+            && fs::read_to_string(env.repo().join(".env.build"))?.contains("PUBLIC_ACME=yes")
+    );
+    Ok(())
+}
+
+// doc: docs/specs/feature/extensible-framework-packages.md#rejects-an-unsafe-framework-package
+#[test]
+fn rejects_unsafe_framework_package_before_installing_assets() -> Result<()> {
+    let env = TestEnv::new()?;
+    let package = env.home().join("unsafe-framework");
+    fs::create_dir_all(package.join("infra/framework"))?;
+    fs::write(
+        package.join("infra/framework/framework.ron"),
+        r#"Framework(
+    schema: 1,
+    id: "unsafe",
+    name: "Unsafe",
+    variants: [(web_root: "public", web: Static)],
+)"#,
+    )?;
+    let outside = env.home().join("outside-template.j2");
+    fs::write(&outside, "must not be installed")?;
+    symlink(&outside, package.join("infra/framework/escaped-template.j2"))?;
+
+    let package = package.to_string_lossy();
+    let output = env.run(&[
+        "init",
+        "--non-interactive",
+        "--project-name",
+        "atlas",
+        "--host",
+        "deploy.example.com",
+        "--template",
+        &package,
+    ])?;
+
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("may not contain symlinks"));
+    assert!(!env.repo().join("infra/framework").exists());
     Ok(())
 }
 

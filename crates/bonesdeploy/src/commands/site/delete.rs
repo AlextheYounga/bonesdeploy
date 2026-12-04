@@ -18,8 +18,8 @@ pub async fn run(yes: bool) -> Result<()> {
     let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
     let context = ProvisioningContext::from_bones(&cfg)
         .context("Site deletion preflight failed; no remote resources were changed")?;
-    let plan =
-        DeletionPlan::resolve(&context).context("Site deletion preflight failed; no remote resources were changed")?;
+    let plan = DeletionPlan::resolve(&context, Path::new("."))
+        .context("Site deletion preflight failed; no remote resources were changed")?;
 
     println!("Remote site to delete: {}", cfg.project_name);
     print!("{}", render_preflight(&plan)?);

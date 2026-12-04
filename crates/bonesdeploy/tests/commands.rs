@@ -3,19 +3,8 @@ use std::path::Path;
 use anyhow::Result;
 use bonesdeploy::cli::args::{Cli, Command, ServerCommand, SiteCommand, TunnelCommand};
 use bonesdeploy::commands::{secrets, site, skill, update};
-use bonesdeploy::frameworks::Framework;
 use bonesdeploy::infra::{shared_import_command, shared_install_environment_command};
 use clap::Parser;
-
-#[test]
-fn secrets_framework_rejects_invalid_and_accepts_blank_templates() {
-    let result = secrets::framework_for_secrets("not-a-framework");
-    assert!(result.as_ref().is_err());
-    if let Err(error) = result {
-        assert!(error.to_string().contains("Invalid TEMPLATE value"));
-    }
-    assert!(secrets::framework_for_secrets("  ").is_ok_and(|framework| framework == Framework::Custom));
-}
 
 #[test]
 fn gpg_fingerprint_parser_preserves_machine_output_behavior() {

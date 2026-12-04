@@ -1,0 +1,53 @@
+Framework(
+    schema: 1,
+    id: "rails",
+    name: "Rails",
+    questions: [
+        (
+            key: "ruby_version",
+            label: "Ruby version",
+            kind: Choice(values: ["3.2.8", "3.3.8", "3.4.8"], default: "3.3.8"),
+            validation: Some(NumericVersion(components: 3)),
+        ),
+        (
+            key: "rails_env",
+            label: "Rails environment",
+            kind: Text(default: "production"),
+            validation: Some(Identifier(hyphen: true)),
+        ),
+    ],
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+        Directory(path: "tmp", mode: 770, recursive: true),
+        Directory(path: "log", mode: 770, recursive: true),
+        Directory(path: "storage", mode: 770, recursive: true),
+        Directory(path: "public/assets", mode: 750, recursive: true),
+    ],
+    shared: [(path: "tmp"), (path: "log"), (path: "storage")],
+    variants: [(
+        web_root: "public",
+        install: [Ruby],
+        web: Proxy(service: "puma", template: None),
+        services: [(
+            name: "puma",
+            label: "Puma",
+            command: (
+                executable: "/usr/bin/bundle",
+                arguments: ["exec", "puma", "-e", "{rails_env}", "-b", "unix://{socket}"],
+                environment: {
+                    "RAILS_ENV": "{rails_env}",
+                    "BUNDLE_DISABLE_VERSION_CHECK": "true",
+                    "BUNDLE_PATH": "vendor/bundle",
+                    "BUNDLE_VERSION": "system",
+                },
+            ),
+            listener: Unix(name: "puma.sock"),
+            executable_paths: [
+                "/usr/bin/env", "/usr/bin/ruby*", "/usr/bin/bundle",
+                "{releases}/*/vendor/bundle/ruby/*/bin/puma",
+            ],
+            writable_paths: ["{shared}/tmp", "{shared}/log", "{shared}/storage"],
+        )],
+    )],
+)

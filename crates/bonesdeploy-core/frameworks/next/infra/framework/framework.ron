@@ -1,0 +1,47 @@
+Framework(
+    schema: 1,
+    id: "next",
+    name: "Next.js",
+    defaults: (
+        node_version: Some("25.9.0"),
+        values: {"internal_port": Integer(3100)},
+    ),
+    questions: [(
+        key: "is_static",
+        label: "Is this Next site static?",
+        kind: Bool(default: true),
+    )],
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+        Directory(path: ".next", mode: 770, recursive: true),
+    ],
+    variants: [
+        (
+            when: Some(Bool(key: "is_static", equals: true)),
+            web_root: "out",
+            web: Static,
+        ),
+        (
+            when: Some(Bool(key: "is_static", equals: false)),
+            web_root: "public",
+            install: [Node(version: "node_version")],
+            web: Proxy(service: "next", template: None),
+            services: [(
+                name: "next",
+                label: "Next.js app server",
+                command: (
+                    executable: "{node}",
+                    arguments: [".next/standalone/server.js"],
+                    environment: {
+                        "NODE_ENV": "production",
+                        "PORT": "{port}",
+                        "HOSTNAME": "127.0.0.1",
+                    },
+                ),
+                listener: Tcp(port: "internal_port"),
+                executable_paths: ["{node}"],
+            )],
+        ),
+    ],
+)

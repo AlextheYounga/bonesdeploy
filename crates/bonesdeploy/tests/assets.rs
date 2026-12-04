@@ -6,10 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 use anyhow::{Context, Result};
-use bonesdeploy::assets::frameworks::{
-    base_framework_defaults, framework_asset, framework_asset_paths, framework_defaults, framework_names,
-    scaffold_framework_env_build, scaffold_framework_project,
-};
+use bonesdeploy::assets::frameworks::{FrameworkPackage, framework_asset, framework_asset_paths, framework_names};
 use bonesdeploy::assets::kit::kit_asset;
 use bonesdeploy::assets::skill::doc_names;
 use bonesdeploy::frameworks::Framework;
@@ -129,10 +126,11 @@ fn framework_assets_do_not_duplicate_canonical_infrastructure() {
 fn every_framework_scaffolds_deployment_assets() -> Result<()> {
     for framework in framework_names() {
         let temp = tempfile::tempdir()?;
-        scaffold_framework_project(&framework, temp.path())?;
-        let deployment = temp.path().join("deployment");
+        FrameworkPackage::built_in(&framework)?.materialize(temp.path())?;
+        let deployment = temp.path().join("infra/deployment");
         assert!(deployment.join("functions.sh").is_file(), "{framework} is missing deployment functions");
         assert!(deployment.read_dir()?.count() > 1, "{framework} is missing framework deployment assets");
+        assert_ne!(fs::metadata(deployment.join("build/01_install_node_deps.sh"))?.permissions().mode() & 0o111, 0);
     }
     Ok(())
 }
@@ -142,7 +140,7 @@ fn every_framework_has_a_build_environment_example() -> Result<()> {
     for framework in framework_names() {
         let selected = Framework::parse(&framework)?;
         let content = selected
-            .build_environment_example(&Runtime::default())
+            .build_environment_example(&Runtime::default())?
             .ok_or_else(|| anyhow::anyhow!("{framework} is missing .env.build"))?;
         assert!(content.contains("Committed, non-secret"), "{framework} must include build environment header");
         assert!(content.contains("# BonesDeploy Infra\nNODE_VERSION="), "{framework} must declare Node in .env.build");
@@ -153,23 +151,12 @@ fn every_framework_has_a_build_environment_example() -> Result<()> {
 #[test]
 fn next_and_nuxt_build_environments_use_the_selected_node_version() -> Result<()> {
     let runtime = Runtime { node_version: "25.8.0".into(), ..Runtime::default() };
-    for framework in [Framework::Next, Framework::Nuxt] {
-        let content = framework
-            .build_environment_example(&runtime)
+    for framework in ["next", "nuxt"] {
+        let content = Framework::parse(framework)?
+            .build_environment_example(&runtime)?
             .ok_or_else(|| anyhow::anyhow!("{framework} is missing .env.build"))?;
         assert!(content.contains("NODE_VERSION=25.8.0"));
     }
-    Ok(())
-}
-
-#[test]
-fn framework_build_environment_example_does_not_overwrite_existing_file() -> Result<()> {
-    let temp = tempfile::tempdir()?;
-    scaffold_framework_env_build("next", temp.path(), &Runtime::default())?;
-    assert!(fs::read_to_string(temp.path().join(".env.build"))?.contains("NEXT_PUBLIC_API_URL="));
-    fs::write(temp.path().join(".env.build"), "CUSTOM=value\n")?;
-    scaffold_framework_env_build("next", temp.path(), &Runtime::default())?;
-    assert_eq!(fs::read_to_string(temp.path().join(".env.build"))?, "CUSTOM=value\n");
     Ok(())
 }
 
@@ -218,30 +205,20 @@ fn prepare_scripts_preserve_validation_and_mutation_order() -> Result<()> {
 #[test]
 fn framework_defaults_match_runtime_and_canonical_names() -> Result<()> {
     for framework in framework_names() {
-        let defaults = framework_defaults(&framework)?;
+        let defaults = Framework::parse(&framework)?.runtime_defaults()?;
         let config: Runtime = serde_json::from_value(serde_json::Value::Object(defaults))?;
         assert_eq!(config.template, framework);
     }
-    let custom = framework_defaults("custom")?;
-    assert_eq!(custom.get("template"), Some(&serde_json::Value::String("custom".into())));
-    assert_eq!(custom.get(names::WEB_ROOT), base_framework_defaults()?.get(names::WEB_ROOT));
-
-    for framework in Framework::ALL {
-        let name = framework.to_string();
-        let has_assets = framework_names().contains(&name);
-        if *framework == Framework::Custom {
-            assert!(!has_assets, "custom must not have embedded framework assets");
-        } else {
-            assert!(has_assets, "{name} must have embedded framework assets");
-            Framework::parse(&name)?;
-        }
+    for name in framework_names() {
+        assert!(framework_asset_paths().iter().any(|path| path.starts_with(&format!("{name}/"))));
+        Framework::parse(&name)?;
     }
     Ok(())
 }
 
 #[test]
 fn framework_answers_accept_boolean_template_settings() -> Result<()> {
-    let mut answers = framework_defaults("nuxt")?;
+    let mut answers = Framework::parse("nuxt")?.runtime_defaults()?;
     answers.insert("static".into(), serde_json::Value::Bool(true));
     let config: Runtime = serde_json::from_value(serde_json::Value::Object(answers))?;
     assert_eq!(config.extra.get("static").map(ToString::to_string).as_deref(), Some("true"));

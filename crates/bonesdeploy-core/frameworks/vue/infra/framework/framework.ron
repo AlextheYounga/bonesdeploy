@@ -1,0 +1,14 @@
+Framework(
+    schema: 1,
+    id: "vue",
+    name: "Vue",
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+        Directory(path: "dist", mode: 755, recursive: true),
+    ],
+    variants: [(
+        web_root: "dist",
+        web: Static,
+    )],
+)

@@ -1,0 +1,38 @@
+Framework(
+    schema: 1,
+    id: "django",
+    name: "Django",
+    questions: [(
+        key: "wsgi_module",
+        label: "WSGI module",
+        kind: Text(default: "config.wsgi:application"),
+        validation: Some(WsgiModule),
+    )],
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+        Directory(path: "media", mode: 770, recursive: true),
+    ],
+    shared: [(path: "media")],
+    variants: [(
+        web_root: "public",
+        install: [Python],
+        web: Proxy(service: "gunicorn", template: None),
+        services: [(
+            name: "gunicorn",
+            label: "Gunicorn",
+            command: (
+                executable: "{current}/.venv/bin/gunicorn",
+                arguments: [
+                    "{wsgi_module}",
+                    "--bind", "unix:{socket}",
+                    "--worker-tmp-dir", "{runtime_dir}",
+                ],
+            ),
+            listener: Unix(name: "gunicorn.sock"),
+            executable_paths: ["{current}/.venv/bin/gunicorn"],
+            writable_paths: ["{shared}/media"],
+            capabilities: [Python, SharedLibraries],
+        )],
+    )],
+)

@@ -201,7 +201,7 @@ fn remove_stale_runtime(host: &mut DeployHost<'_>, context: &ProvisioningContext
     )?;
     shell(
         host,
-        "Remove stale Laravel Docker artifacts",
+        "Remove stale PHP Docker artifacts",
         &format!(
             "rm -rf -- /var/lib/bonesdeploy/runtime-images/{}; rm -f -- /etc/php/*/fpm/pool.d/{}.conf /run/{}/php-fpm.sock",
             context.project_name, context.project_name, context.project_name

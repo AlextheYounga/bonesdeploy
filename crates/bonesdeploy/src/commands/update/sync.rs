@@ -1,6 +1,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use bonesdeploy_core::paths;
@@ -13,9 +13,22 @@ pub fn refresh_local_infrastructure(source_dir: &Path, project_root: &Path, temp
     bonesinfra::reject_custom_provisioning(project_root)?;
 
     sync_kit_deployment_functions(source_dir, &infra_dir)?;
-    sync_tree(&deployment_source_root(source_dir, template), &infra_dir.join("deployment"), true)?;
+    if let Some(template) = template {
+        if is_framework_id(template) {
+            let built_in =
+                source_dir.join("crates/bonesdeploy-core/frameworks").join(template).join("infra/deployment");
+            if built_in.is_dir() {
+                sync_tree(&built_in, &infra_dir.join("deployment"), true)?;
+            }
+        }
+    }
 
     Ok(())
+}
+
+fn is_framework_id(value: &str) -> bool {
+    value.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 fn sync_kit_deployment_functions(source_dir: &Path, infra_dir: &Path) -> Result<()> {
@@ -24,20 +37,6 @@ fn sync_kit_deployment_functions(source_dir: &Path, infra_dir: &Path) -> Result<
         copy_file(&source, &infra_dir.join("deployment/functions.sh"), true)?;
     }
     Ok(())
-}
-
-fn deployment_source_root(source_dir: &Path, template: Option<&str>) -> PathBuf {
-    let Some(template) = template else {
-        return source_dir.join("crates/bonesdeploy/assets/kit/deployment");
-    };
-
-    let framework_deployment =
-        source_dir.join("crates/bonesdeploy/assets/frameworks").join(template).join("deployment");
-    if framework_deployment.is_dir() {
-        framework_deployment
-    } else {
-        source_dir.join("crates/bonesdeploy/assets/kit/deployment")
-    }
 }
 
 fn sync_tree(source_root: &Path, dest_root: &Path, executable: bool) -> Result<()> {

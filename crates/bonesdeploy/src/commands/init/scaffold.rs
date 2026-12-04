@@ -5,9 +5,8 @@ use anyhow::{Context, Result};
 use bonesdeploy_core::paths;
 
 use super::FrameworkSelection;
-use crate::assets::frameworks as framework_assets;
+use crate::assets::kit;
 use crate::config;
-use crate::frameworks;
 use bonesdeploy_core::config::build_env;
 
 pub(super) fn materialize_project(cfg: &mut config::Bones, framework: FrameworkSelection) -> Result<()> {
@@ -17,19 +16,20 @@ pub(super) fn materialize_project(cfg: &mut config::Bones, framework: FrameworkS
     let infra_dir = Path::new(paths::LOCAL_INFRA_DIR);
     fs::create_dir_all(infra_dir)?;
 
-    let selected_framework = framework
-        .template
-        .as_deref()
-        .map(frameworks::Framework::parse)
-        .transpose()?
-        .unwrap_or(frameworks::Framework::Custom);
-    if selected_framework != frameworks::Framework::Custom {
-        framework_assets::scaffold_framework_env_build(&selected_framework.to_string(), Path::new("."), &cfg.runtime)?;
-        selected_framework.configure(cfg);
+    if let Some(selected) = &framework.framework {
+        selected.configure(cfg)?;
+        selected.package().materialize(Path::new("."))?;
+        if let Some(content) = selected.build_environment_example(&cfg.runtime)? {
+            let path = Path::new(paths::ENV_BUILD_FILE);
+            if !path.exists() {
+                fs::write(path, content)?;
+            }
+        }
+        println!("Framework template: {selected}");
+    } else {
+        kit::scaffold_deployment_functions(infra_dir)?;
+        println!("Framework template: custom");
     }
-    println!("Framework template: {selected_framework}");
-
-    framework_assets::scaffold_framework_project(&selected_framework.to_string(), infra_dir)?;
     bonesinfra::materialize_project_artifacts(Path::new("."), &cfg.runtime)?;
     fs::create_dir_all(paths::LOCAL_INFRA_SECRETS_DIR)
         .with_context(|| format!("Failed to create {}", paths::LOCAL_INFRA_SECRETS_DIR))?;
