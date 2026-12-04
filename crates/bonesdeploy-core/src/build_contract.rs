@@ -8,7 +8,7 @@ use serde::de::Error as DeError;
 use serde_json::Value;
 
 use crate::config::{Bones, build_env, is_numbered_shell_script, variables};
-use crate::paths;
+use crate::{mise, paths};
 
 /// The immutable builder image used by local builds.
 pub const BUILDER_IMAGE: &str = paths::IMAGE_STORE_BASE_IMAGE;
@@ -105,8 +105,42 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
         if variables::CONTAINER_CONTROLLED.contains(&key.as_str()) {
             bail!(".env.build variable `{key}` is reserved for the build container contract");
         }
+        let runtime_key = match key.as_str() {
+            "NODE_VERSION" => Some("node_version"),
+            "PYTHON_VERSION" => Some("python_version"),
+            "RUBY_VERSION" => Some("ruby_version"),
+            _ => None,
+        };
+        if let Some(runtime_key) = runtime_key {
+            let selected = if runtime_key == "node_version" {
+                Some(cfg.runtime.node_version.as_str())
+            } else {
+                cfg.runtime.extra.get(runtime_key).and_then(toml::Value::as_str)
+            };
+            if !value.is_empty() && selected != Some(value.as_str()) {
+                bail!(".env.build `{key}` conflicts with runtime.{runtime_key}; select the version in bonesdeploy.toml and remove this override");
+            }
+            continue;
+        }
+        if key.starts_with("MISE_") {
+            bail!(".env.build `{key}` is reserved for the managed runtime installer");
+        }
         values.push((key, value));
     }
+    mise::validate_version(&cfg.runtime.node_version)?;
+    values.push(("NODE_VERSION".to_owned(), cfg.runtime.node_version.clone()));
+    for (key, variable) in [("python_version", "PYTHON_VERSION"), ("ruby_version", "RUBY_VERSION")] {
+        if let Some(value) = cfg.runtime.extra.get(key) {
+            let version = value.as_str().with_context(|| format!("runtime.{key} must be an exact version string"))?;
+            mise::validate_version(version)?;
+            values.push((variable.to_owned(), version.to_owned()));
+        }
+    }
+    values.extend([
+        ("BONES_MISE_VERSION".to_owned(), mise::VERSION.to_owned()),
+        ("BONES_MISE_BINARY_URL".to_owned(), mise::BINARY_URL.to_owned()),
+        ("BONES_MISE_BINARY_SHA256".to_owned(), mise::BINARY_SHA256.to_owned()),
+    ]);
     Ok(values)
 }
 

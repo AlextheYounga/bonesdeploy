@@ -174,6 +174,14 @@ fn add_server(
 ) {
     let p = &context.paths;
     let runtime = &server.name;
+    for (tool, _) in server.installers.iter().filter_map(|installer| installer.managed_runtime()) {
+        artifacts.push(artifact(
+            &format!("managed {tool} runtime link"),
+            bonesdeploy_core::mise::site_runtime(&p.project_root, tool),
+            ArtifactKind::Link,
+            "framework",
+        ));
+    }
     artifacts.extend([
         artifact("application AppArmor profile", p.apparmor_profile(runtime), ArtifactKind::File, "framework"),
         artifact("application systemd service", p.systemd_service(runtime), ArtifactKind::File, "framework"),

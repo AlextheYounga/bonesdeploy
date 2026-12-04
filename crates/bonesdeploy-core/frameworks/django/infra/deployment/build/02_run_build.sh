@@ -11,9 +11,7 @@ install_application_packages() {
 		default-libmysqlclient-dev \
 		libpq-dev \
 		libsqlite3-dev \
-		pkg-config \
-		python3-dev \
-		python3-pip
+		pkg-config
 }
 
 main() {
@@ -24,6 +22,7 @@ main() {
 
 	local packages_dir=".python-packages"
 	local wrapper_dir=".venv/bin"
+	python_enable_toolchain
 
 	install_application_packages
 	rm -rf "$packages_dir" .venv
@@ -31,7 +30,7 @@ main() {
 
 	if [ -f requirements.txt ]; then
 		log "Installing Django Python dependencies..."
-		python3 -m pip install \
+		"$PYTHON_BIN" -m pip install \
 			--disable-pip-version-check \
 			--no-cache-dir \
 			--target "$packages_dir" \
@@ -39,20 +38,23 @@ main() {
 	else
 		log "No requirements.txt found; skipping Python dependency install."
 	fi
+	"$PYTHON_BIN" -c 'import platform, sysconfig; print(platform.python_version(), sysconfig.get_config_var("SOABI"))' >.bonesdeploy-python-runtime
 
 	cat >"$wrapper_dir/python" <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 release_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 export PYTHONPATH="$release_root/.python-packages${PYTHONPATH:+:$PYTHONPATH}"
-exec /usr/bin/python3 "$@"
+site_root="$(cd -- "$release_root/../.." && pwd)"
+exec "$site_root/runtimes/python/bin/python" "$@"
 EOF
 	cat >"$wrapper_dir/gunicorn" <<'EOF'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 release_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 export PYTHONPATH="$release_root/.python-packages${PYTHONPATH:+:$PYTHONPATH}"
-exec /usr/bin/python3 -m gunicorn "$@"
+site_root="$(cd -- "$release_root/../.." && pwd)"
+exec "$site_root/runtimes/python/bin/python" -m gunicorn "$@"
 EOF
 	chmod 0755 "$wrapper_dir/python" "$wrapper_dir/gunicorn"
 

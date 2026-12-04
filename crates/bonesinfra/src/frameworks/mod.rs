@@ -6,63 +6,13 @@ use anyhow::{Context, Result, bail};
 use bonesdeploy_core::framework::{
     Command, Condition, Framework, FrameworkValue, Installer, Listener, RuntimeCapability, Service, Variant, Web,
 };
-use bonesdeploy_core::{names, paths};
+use bonesdeploy_core::{mise, names, paths};
 
 use crate::ProvisioningContext;
 use crate::shell_quote;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ServerPlan {
-    pub name: String,
-    pub label: String,
-    pub installers: Vec<RuntimeInstaller>,
-    pub nginx_template: Option<String>,
-    pub command: String,
-    pub exec_paths: Vec<String>,
-    pub writable_paths: Vec<String>,
-    pub shared_directories: Vec<String>,
-    pub tcp_port: Option<u16>,
-    pub socket_path: Option<String>,
-    pub apparmor_network: String,
-    pub capabilities: Vec<RuntimeCapability>,
-    pub project_services: Vec<ProjectServicePlan>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RuntimeInstaller {
-    Node { version: String },
-    Python,
-    Ruby,
-    Apt { packages: Vec<String> },
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ProjectServicePlan {
-    pub name: String,
-    pub label: String,
-    pub command: String,
-    pub exec_paths: Vec<String>,
-    pub writable_paths: Vec<String>,
-    pub start_when: Option<String>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PhpFpmPlan {
-    pub version: String,
-    pub extensions: Vec<String>,
-    pub composer: bool,
-    pub nginx_template: Option<String>,
-    pub shared_directories: Vec<String>,
-    pub services: Vec<ProjectServicePlan>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum RuntimePlan {
-    Custom,
-    Static { root: String },
-    Server(ServerPlan),
-    PhpFpm(PhpFpmPlan),
-}
+mod model;
+pub use model::{PhpFpmPlan, ProjectServicePlan, RuntimeInstaller, RuntimePlan, ServerPlan};
 
 /// Loads and interprets the project's installed framework definition.
 ///
@@ -174,11 +124,7 @@ fn server_plan(
         Listener::Tcp { port } => (Some(values.port(port)?), None, "network inet stream,".to_owned()),
     };
     let installers = runtime_installers(variant, values)?;
-    let node_version = installers.iter().find_map(|installer| match installer {
-        RuntimeInstaller::Node { version } => Some(version.as_str()),
-        _ => None,
-    });
-    let renderer = Renderer { context, values, service, tcp_port, socket_path: socket_path.as_deref(), node_version };
+    let renderer = Renderer { context, values, service, tcp_port, socket_path: socket_path.as_deref() };
     let command = renderer.command(&service.command)?;
     let exec_paths = service.executable_paths.iter().map(|path| renderer.value(path)).collect::<Result<Vec<_>>>()?;
     let writable_paths = service.writable_paths.iter().map(|path| renderer.value(path)).collect::<Result<Vec<_>>>()?;
@@ -211,9 +157,15 @@ fn runtime_installers(variant: &Variant, values: &Values<'_>) -> Result<Vec<Runt
         .install
         .iter()
         .map(|installer| match installer {
-            Installer::Node { version } => Ok(RuntimeInstaller::Node { version: values.string(version)? }),
-            Installer::Python => Ok(RuntimeInstaller::Python),
-            Installer::Ruby => Ok(RuntimeInstaller::Ruby),
+            Installer::Node { version } | Installer::Python { version } | Installer::Ruby { version } => {
+                let version = values.string(version)?;
+                mise::validate_version(&version)?;
+                Ok(match installer {
+                    Installer::Node { .. } => RuntimeInstaller::Node { version },
+                    Installer::Python { .. } => RuntimeInstaller::Python { version },
+                    _ => RuntimeInstaller::Ruby { version },
+                })
+            }
             Installer::Apt { packages } => Ok(RuntimeInstaller::Apt { packages: packages.clone() }),
             Installer::Php { .. } => bail!("PHP installers require a FastCGI web runtime"),
         })
@@ -225,7 +177,7 @@ fn project_service_plan(
     service: &Service,
     values: &Values<'_>,
 ) -> Result<ProjectServicePlan> {
-    let renderer = Renderer { context, values, service, tcp_port: None, socket_path: None, node_version: None };
+    let renderer = Renderer { context, values, service, tcp_port: None, socket_path: None };
     Ok(ProjectServicePlan {
         name: service.name.clone(),
         label: service.label.clone(),
@@ -257,7 +209,7 @@ fn validate_rendered_paths(paths: &[String], context: &ProvisioningContext) -> R
         context.paths.site_log_dir.as_str(),
         "/usr/bin",
         "/bin",
-        "/opt/bonesdeploy/node",
+        &paths::joined(&context.paths.project_root, "runtimes"),
     ];
     for path in paths {
         if path.chars().any(|character| {
@@ -337,7 +289,6 @@ struct Renderer<'a> {
     service: &'a Service,
     tcp_port: Option<u16>,
     socket_path: Option<&'a str>,
-    node_version: Option<&'a str>,
 }
 
 impl<'a> Renderer<'a> {
@@ -380,7 +331,9 @@ impl<'a> Renderer<'a> {
                 },
             ),
             ("site_logs", self.context.paths.site_log_dir.clone()),
-            ("node", names::node_binary(self.node_version.unwrap_or(&self.context.node_version))),
+            ("node", mise::site_binary(&self.context.paths.project_root, "node")),
+            ("python", mise::site_binary(&self.context.paths.project_root, "python")),
+            ("ruby", mise::site_binary(&self.context.paths.project_root, "ruby")),
             ("socket", self.socket_path.unwrap_or_default().to_owned()),
             ("port", self.tcp_port.map_or_else(String::new, |port| port.to_string())),
         ] {

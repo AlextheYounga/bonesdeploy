@@ -27,24 +27,23 @@ Framework(
     shared: [(path: "tmp"), (path: "log"), (path: "storage")],
     variants: [(
         web_root: "public",
-        install: [Ruby],
+        install: [Ruby(version: "ruby_version")],
         web: Proxy(service: "puma", template: None),
         services: [(
             name: "puma",
             label: "Puma",
             command: (
-                executable: "/usr/bin/bundle",
-                arguments: ["exec", "puma", "-e", "{rails_env}", "-b", "unix://{socket}"],
+                executable: "{ruby}",
+                arguments: ["{current}/.bundle/bin/bundle", "exec", "puma", "-e", "{rails_env}", "-b", "unix://{socket}"],
                 environment: {
                     "RAILS_ENV": "{rails_env}",
                     "BUNDLE_DISABLE_VERSION_CHECK": "true",
                     "BUNDLE_PATH": "vendor/bundle",
-                    "BUNDLE_VERSION": "system",
                 },
             ),
             listener: Unix(name: "puma.sock"),
             executable_paths: [
-                "/usr/bin/env", "/usr/bin/ruby*", "/usr/bin/bundle",
+                "/usr/bin/env", "{ruby}",
                 "{releases}/*/vendor/bundle/ruby/*/bin/puma",
             ],
             writable_paths: ["{shared}/tmp", "{shared}/log", "{shared}/storage"],

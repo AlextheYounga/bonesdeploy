@@ -5,6 +5,7 @@
 
 mod php_fpm;
 mod server;
+mod languages;
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,7 @@ use rustinfra::operations::{DeployError, DeployHost, OperationId};
 use serde_json::{Map, Value, json};
 
 use super::super::operations::{directory as add_directory, escaped, shell, template as add_template};
-use crate::frameworks::{RuntimeInstaller, RuntimePlan};
+use crate::frameworks::RuntimePlan;
 use crate::{ProvisioningContext, TemplateResolver};
 
 const RUNTIME_COMMAND_PATH: &str = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
@@ -31,7 +32,7 @@ pub(super) enum Assets {
         apparmor: PathBuf,
         service: PathBuf,
         project_service: PathBuf,
-        install_node: Option<PathBuf>,
+        install_mise: Option<PathBuf>,
     },
     PhpFpm {
         nginx: PathBuf,
@@ -56,11 +57,11 @@ impl Assets {
                 apparmor: templates.resolve("shared/apparmor/app-profile.j2")?,
                 service: templates.resolve("shared/systemd/app.service.j2")?,
                 project_service: templates.resolve("shared/systemd/project.service.j2")?,
-                install_node: server
+                install_mise: server
                     .installers
                     .iter()
-                    .any(|installer| matches!(installer, RuntimeInstaller::Node { .. }))
-                    .then(|| templates.resolve("shared/scripts/install-node.sh"))
+                    .any(|installer| installer.managed_runtime().is_some())
+                    .then(|| templates.resolve("shared/scripts/install-mise-runtime.sh"))
                     .transpose()?,
             },
             RuntimePlan::PhpFpm(plan) => Self::PhpFpm {
@@ -88,13 +89,13 @@ pub(super) fn add(
         (RuntimePlan::Static { root }, Assets::Static { nginx }) => {
             add_static(host, context, template_data, root, nginx)
         }
-        (RuntimePlan::Server(plan), Assets::Server { nginx, apparmor, service, project_service, install_node }) => {
+        (RuntimePlan::Server(plan), Assets::Server { nginx, apparmor, service, project_service, install_mise }) => {
             server::add(
                 host,
                 context,
                 template_data,
                 plan,
-                server::Assets { nginx, apparmor, service, project_service, install_node: install_node.as_deref() },
+                server::Assets { nginx, apparmor, service, project_service, install_mise: install_mise.as_deref() },
             )
         }
         (RuntimePlan::PhpFpm(plan), Assets::PhpFpm { nginx, service, php_pool, cleanup_pools }) => {

@@ -7,6 +7,11 @@ readonly PYTHON_BIN="$VENV_DIR/bin/python"
 
 validate_artifact() {
 	[ -x "$PYTHON_BIN" ] || die "$PYTHON_BIN not found; build the Django artifact first"
+	[ -f .bonesdeploy-python-runtime ] || die "Python runtime identity missing; rebuild the Django artifact"
+	local expected actual
+	expected="$(<.bonesdeploy-python-runtime)"
+	actual="$("$PYTHON_BIN" -c 'import platform, sysconfig; print(platform.python_version(), sysconfig.get_config_var("SOABI"))')"
+	[ "$actual" = "$expected" ] || die "Artifact Python runtime $expected does not match provisioned runtime $actual"
 }
 
 validate_application() {

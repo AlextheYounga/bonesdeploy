@@ -16,9 +16,12 @@ pub fn kit_asset(path: &str) -> Option<Vec<u8>> {
 }
 
 pub(crate) fn scaffold_deployment_functions(bones_dir: &Path) -> Result<()> {
-    let path = format!("{}functions.sh", paths::KIT_DEPLOYMENT_DIR);
-    let Some(asset) = Kit::get(&path) else {
-        return Ok(());
-    };
-    write_asset(bones_dir, &path, asset.data.as_ref())
+    for name in ["functions.sh", "mise.sh"] {
+        let path = format!("{}{name}", paths::KIT_DEPLOYMENT_DIR);
+        let Some(asset) = Kit::get(&path) else {
+            anyhow::bail!("Missing embedded deployment helper: {path}");
+        };
+        write_asset(bones_dir, &path, asset.data.as_ref())?;
+    }
+    Ok(())
 }

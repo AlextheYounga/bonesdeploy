@@ -21,7 +21,8 @@ impl Framework {
     /// Returns an error for malformed RON, unsupported schemas, unsafe paths,
     /// invalid identifiers, or inconsistent references.
     pub fn from_ron(source: &str) -> Result<Self> {
-        let framework = ron::from_str::<Self>(source).context("Invalid framework.ron")?;
+        let framework = ron::from_str::<Self>(source)
+            .context("Invalid framework.ron; refresh the installed framework package with `bonesdeploy update`")?;
         framework.validate()?;
         Ok(framework)
     }
@@ -212,7 +213,9 @@ impl Variant {
 impl Installer {
     fn validate(&self, framework: &Framework) -> Result<()> {
         match self {
-            Self::Node { version } => validate_value_reference(framework, version),
+            Self::Node { version } | Self::Python { version } | Self::Ruby { version } => {
+                validate_value_reference(framework, version)
+            }
             Self::Php { version, extensions, .. } => {
                 validate_value_reference(framework, version)?;
                 if extensions.iter().any(|extension| !safe_package_name(extension)) {
@@ -226,7 +229,6 @@ impl Installer {
                 }
                 Ok(())
             }
-            Self::Python | Self::Ruby => Ok(()),
         }
     }
 }
@@ -295,7 +297,7 @@ fn validate_interpolations(value: &str, framework: &Framework) -> Result<()> {
         let key = &after[..end];
         if !matches!(
             key,
-            "current" | "releases" | "shared" | "socket" | "runtime_dir" | "port" | "site_url" | "site_logs" | "node"
+            "current" | "releases" | "shared" | "socket" | "runtime_dir" | "port" | "site_url" | "site_logs" | "node" | "python" | "ruby"
         ) {
             validate_value_reference(framework, key)?;
         }
@@ -393,13 +395,14 @@ fn validate_service_path(value: &str) -> Result<()> {
     let allowed_root = [
         "/usr/bin/",
         "/bin/",
-        "/opt/bonesdeploy/node/",
         "{current}/",
         "{releases}/",
         "{shared}/",
         "{runtime_dir}/",
         "{site_logs}",
         "{node}",
+        "{python}",
+        "{ruby}",
     ];
     if !allowed_root.iter().any(|root| value.starts_with(root)) {
         bail!("service path must use a managed application or runtime root: {value}");

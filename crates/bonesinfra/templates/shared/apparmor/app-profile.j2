@@ -8,14 +8,19 @@ profile {{ apparmor_profile_name }} flags=(attach_disconnected,mediate_deleted) 
 {% for exec_path in apparmor_exec_paths %}
   {{ exec_path }} mrix,
 {% endfor %}
+{% for runtime in apparmor_managed_runtimes %}
+  {{ runtime.root }}/ r,
+  {{ runtime.root }}/** r,
+  {{ runtime.root }}/**.so* mr,
+  {{ runtime.root }}/bin/** mrix,
+{% endfor %}
 
   /usr/** r,
   /bin/** r,
   /sbin/** r,
   /lib/** r,
   /lib64/** r,
-{% if apparmor_python %}  /usr/bin/python3* rix,
-{% endif %}{% if apparmor_shared_libraries %}  {{ paths.releases }}/*/**.so* mr,
+{% if apparmor_shared_libraries %}  {{ paths.releases }}/*/**.so* mr,
 {% endif %}{% if apparmor_shared_environment %}  {{ paths.shared_env }} r,
 {% endif %}
   /etc/** r,
