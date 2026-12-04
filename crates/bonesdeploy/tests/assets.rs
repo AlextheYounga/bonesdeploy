@@ -1,6 +1,5 @@
 use bonesdeploy_core::names;
 
-use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
@@ -34,9 +33,9 @@ fn framework_assets_include_expected_build_content() {
 fn framework_builds_keep_runtime_outputs_and_prune_build_only_content() -> Result<()> {
     let django = asset_text("django/deployment/build/02_run_build.sh");
     assert!(!django.contains("-m venv"));
-    assert!(django.contains("python3 -m pip install"));
+    assert!(django.contains("\"$PYTHON_BIN\" -m pip install"));
     assert!(django.contains("--target \"$packages_dir\""));
-    assert!(django.contains("exec /usr/bin/python3 -m gunicorn \"$@\""));
+    assert!(django.contains("runtimes/python/bin/python\" -m gunicorn \"$@\""));
     assert!(!django.contains("BONES_RUNTIME_PYTHON_VERSION"));
     assert!(django.contains("rm -rf deployment/build"));
 
@@ -57,11 +56,12 @@ fn framework_builds_keep_runtime_outputs_and_prune_build_only_content() -> Resul
     assert!(!rails.contains("rm -rf node_modules tmp/cache vendor/bundle"));
 
     let rails_prepare = asset_text("rails/deployment/prepare/01_prepare_rails.sh");
-    let check = rails_prepare.find("/usr/bin/bundle check").context("Rails prepare must check the packaged bundle")?;
+    let check =
+        rails_prepare.find(".bundle/bin/bundle check").context("Rails prepare must check the packaged bundle")?;
     let migration_skip =
         rails_prepare.find("BONES_RAILS_SKIP_MIGRATIONS").context("Rails prepare must support skipping migrations")?;
     let migrate = rails_prepare
-        .find("/usr/bin/bundle exec rails db:migrate")
+        .find(".bundle/bin/bundle exec rails db:migrate")
         .context("Rails prepare must run migrations through the target bundle")?;
     assert!(check < migration_skip);
     assert!(check < migrate);
@@ -98,9 +98,9 @@ fn django_artifact_contract_matches_the_production_runtime() -> Result<()> {
     let build = asset_text("django/deployment/build/02_run_build.sh");
     assert!(build.contains("local packages_dir=\".python-packages\""));
     assert!(build.contains("local wrapper_dir=\".venv/bin\""));
-    assert!(build.contains("python3 -m pip install"));
+    assert!(build.contains("\"$PYTHON_BIN\" -m pip install"));
     assert!(build.contains("export PYTHONPATH=\"$release_root/.python-packages${PYTHONPATH:+:$PYTHONPATH}\""));
-    assert!(build.contains("exec /usr/bin/python3 \"$@\""));
+    assert!(build.contains("runtimes/python/bin/python\" \"$@\""));
     assert!(!build.contains("BONES_RUNTIME_PYTHON_VERSION"));
     assert!(!build.contains("production_python"));
 
@@ -143,19 +143,23 @@ fn every_framework_has_a_build_environment_example() -> Result<()> {
             .build_environment_example(&Runtime::default())?
             .ok_or_else(|| anyhow::anyhow!("{framework} is missing .env.build"))?;
         assert!(content.contains("Committed, non-secret"), "{framework} must include build environment header");
-        assert!(content.contains("# BonesDeploy Infra\nNODE_VERSION="), "{framework} must declare Node in .env.build");
+        assert!(
+            content.contains("Runtime versions are selected in bonesdeploy.toml"),
+            "{framework} must document runtime source"
+        );
+        assert!(!content.contains("NODE_VERSION="), "{framework} must not duplicate managed runtime configuration");
     }
     Ok(())
 }
 
 #[test]
-fn next_and_nuxt_build_environments_use_the_selected_node_version() -> Result<()> {
+fn next_and_nuxt_build_environments_do_not_duplicate_the_selected_node_version() -> Result<()> {
     let runtime = Runtime { node_version: "25.8.0".into(), ..Runtime::default() };
     for framework in ["next", "nuxt"] {
         let content = Framework::parse(framework)?
             .build_environment_example(&runtime)?
             .ok_or_else(|| anyhow::anyhow!("{framework} is missing .env.build"))?;
-        assert!(content.contains("NODE_VERSION=25.8.0"));
+        assert!(!content.contains("NODE_VERSION"));
     }
     Ok(())
 }
@@ -236,57 +240,49 @@ fn skill_doc_names_cover_the_expected_topics() {
 }
 
 #[test]
-fn node_install_extracts_a_cold_cache_archive() -> Result<()> {
+fn mise_install_uses_the_pinned_binary_and_exact_runtime_version() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let archive_root = temp.path().join("archive-root");
-    let node_root = archive_root.join("node-v1.2.3-linux-x64/bin");
-    fs::create_dir_all(&node_root)?;
-    let node = node_root.join("node");
-    fs::write(&node, "#!/bin/sh\nprintf 'v1.2.3\\n'\n")?;
-    fs::set_permissions(&node, fs::Permissions::from_mode(0o755))?;
-
-    let archive = temp.path().join("node-v1.2.3-linux-x64.tar.xz");
-    let archive_status = Command::new("tar")
-        .current_dir(temp.path())
-        .args(["-cJf"])
-        .arg(&archive)
-        .args(["-C"])
-        .arg(&archive_root)
-        .arg("node-v1.2.3-linux-x64")
-        .status()?;
-    assert!(archive_status.success(), "failed to create Node archive fixture");
-    let checksum = Command::new("sha256sum").current_dir(temp.path()).arg(&archive).output()?;
+    let fake_mise = temp.path().join("fake-mise");
+    fs::write(
+        &fake_mise,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 2026.10.0; exit 0; fi\nversion=${2#node@}\nmkdir -p \"$MISE_INSTALLS_DIR/node/$version/bin\"\nprintf '#!/bin/sh\\necho v%s\\n' \"$version\" >\"$MISE_INSTALLS_DIR/node/$version/bin/node\"\nchmod 755 \"$MISE_INSTALLS_DIR/node/$version/bin/node\"\n",
+    )?;
+    fs::set_permissions(&fake_mise, fs::Permissions::from_mode(0o755))?;
+    let checksum = Command::new("sha256sum").arg(&fake_mise).output()?;
     assert!(checksum.status.success(), "failed to checksum Node archive fixture");
     let checksum_hash = String::from_utf8(checksum.stdout)?
         .split_whitespace()
         .next()
         .ok_or_else(|| anyhow::anyhow!("Node archive checksum fixture was empty"))?
         .to_string();
-    let checksums = temp.path().join("SHASUMS256.txt");
-    fs::write(&checksums, format!("{checksum_hash}  node-v1.2.3-linux-x64.tar.xz\n"))?;
-
     let fake_bin = temp.path().join("bin");
     fs::create_dir(&fake_bin)?;
     let fake_curl = fake_bin.join("curl");
     fs::write(
         &fake_curl,
-        "#!/bin/sh\noutput=\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then output=$2; shift 2; else shift; fi\ndone\ncase $output in\n  *SHASUMS256.txt) cp \"$FIXTURE_CHECKSUMS\" \"$output\" ;;\n  *) cp \"$FIXTURE_ARCHIVE\" \"$output\" ;;\nesac\n",
+        "#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = \"-o\" ]; then cp \"$FAKE_MISE\" \"$2\"; exit $?; fi\n  shift\ndone\nexit 1\n",
     )?;
     fs::set_permissions(&fake_curl, fs::Permissions::from_mode(0o755))?;
     let functions = kit_asset("deployment/functions.sh").ok_or_else(|| anyhow::anyhow!("missing functions.sh"))?;
-    let functions_file = temp.path().join("functions.sh");
+    let mise = kit_asset("deployment/mise.sh").ok_or_else(|| anyhow::anyhow!("missing mise.sh"))?;
+    let deployment = temp.path().join("deployment");
+    fs::create_dir(&deployment)?;
+    let functions_file = deployment.join("functions.sh");
     fs::write(&functions_file, functions)?;
+    fs::write(deployment.join("mise.sh"), mise)?;
     let status = Command::new("bash")
         .current_dir(temp.path())
         .arg("-c")
-        .arg("source \"$FUNCTIONS_FILE\"\nnode_install 1.2.3 x64\n")
+        .arg("source \"$FUNCTIONS_FILE\"\nmise_install_runtime node 1.2.3\n")
         .env("FUNCTIONS_FILE", &functions_file)
         .env("BUILD_CACHE_DIR", temp.path().join("cache"))
-        .env("FIXTURE_ARCHIVE", &archive)
-        .env("FIXTURE_CHECKSUMS", &checksums)
-        .env("PATH", format!("{}:{}", fake_bin.display(), env::var("PATH").unwrap_or_default()))
+        .env("FAKE_MISE", &fake_mise)
+        .env("BONES_MISE_VERSION", "2026.10.0")
+        .env("BONES_MISE_BINARY_URL", "https://example.invalid/mise")
+        .env("BONES_MISE_BINARY_SHA256", checksum_hash)
+        .env("PATH", format!("{}:/usr/bin:/bin", fake_bin.display()))
         .status()?;
-    assert!(status.success(), "Node fixture installation failed");
-    assert!(temp.path().join("cache/node/v1.2.3-linux-x64/bin/node").is_file());
+    assert!(status.success(), "mise fixture installation failed");
+    assert!(temp.path().join("cache/mise/data/installs/node/1.2.3/bin/node").is_file());
     Ok(())
 }

@@ -67,11 +67,13 @@ fn refresh_local_infrastructure_updates_builtin_package_scripts() -> Result<()> 
         "updated Laravel build",
     )?;
     write(&source_dir.join("crates/bonesdeploy/assets/kit/deployment/functions.sh"), "updated functions")?;
+    write(&source_dir.join("crates/bonesdeploy/assets/kit/deployment/mise.sh"), "updated mise helper")?;
     write(&project_root.join(".env"), "TEMPLATE=laravel\n")?;
     write(&infra_dir.join("deployment/build/01_build.sh"), "old Laravel build")?;
 
     refresh_local_infrastructure(&source_dir, &project_root, Some("laravel"))?;
 
     assert_eq!(fs::read_to_string(infra_dir.join("deployment/build/01_build.sh"))?, "updated Laravel build");
+    assert_eq!(fs::read_to_string(infra_dir.join("deployment/mise.sh"))?, "updated mise helper");
     Ok(())
 }

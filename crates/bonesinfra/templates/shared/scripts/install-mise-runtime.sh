@@ -39,9 +39,9 @@ env -i HOME=/root PATH=/usr/local/bin:/usr/bin:/bin \
 runtime_root="$root/data/installs/$tool/$version"
 [[ -x "$runtime_root/bin/$tool" ]]
 case "$tool" in
-	node) [[ "$("$runtime_root/bin/node" --version)" = "v$version" ]] ;;
-	python) [[ "$("$runtime_root/bin/python" --version)" = "Python $version" ]] ;;
-	ruby) [[ "$("$runtime_root/bin/ruby" -e 'print RUBY_VERSION')" = "$version" ]] ;;
+node) [[ "$("$runtime_root/bin/node" --version)" = "v$version" ]] ;;
+python) [[ "$("$runtime_root/bin/python" --version)" = "Python $version" ]] ;;
+ruby) [[ "$("$runtime_root/bin/ruby" -e 'print RUBY_VERSION')" = "$version" ]] ;;
 esac
 chown -R root:root "$runtime_root"
 chmod -R go-w "$runtime_root"

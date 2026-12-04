@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{mise, names};
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -177,7 +177,7 @@ fn add_server(
     for (tool, _) in server.installers.iter().filter_map(|installer| installer.managed_runtime()) {
         artifacts.push(artifact(
             &format!("managed {tool} runtime link"),
-            bonesdeploy_core::mise::site_runtime(&p.project_root, tool),
+            mise::site_runtime(&p.project_root, tool),
             ArtifactKind::Link,
             "framework",
         ));

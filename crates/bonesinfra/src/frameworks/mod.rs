@@ -4,7 +4,7 @@ use std::path::{Component, Path};
 
 use anyhow::{Context, Result, bail};
 use bonesdeploy_core::framework::{
-    Command, Condition, Framework, FrameworkValue, Installer, Listener, RuntimeCapability, Service, Variant, Web,
+    Command, Condition, Framework, FrameworkValue, Installer, Listener, Service, Variant, Web,
 };
 use bonesdeploy_core::{mise, names, paths};
 
@@ -157,14 +157,31 @@ fn runtime_installers(variant: &Variant, values: &Values<'_>) -> Result<Vec<Runt
         .install
         .iter()
         .map(|installer| match installer {
-            Installer::Node { version } | Installer::Python { version } | Installer::Ruby { version } => {
+            Installer::Node { version } | Installer::PythonVersion { version } | Installer::RubyVersion { version } => {
                 let version = values.string(version)?;
                 mise::validate_version(&version)?;
                 Ok(match installer {
                     Installer::Node { .. } => RuntimeInstaller::Node { version },
-                    Installer::Python { .. } => RuntimeInstaller::Python { version },
+                    Installer::PythonVersion { .. } => RuntimeInstaller::Python { version },
                     _ => RuntimeInstaller::Ruby { version },
                 })
+            }
+            Installer::Python => {
+                let has_selected_version = values.framework.question("python_version").is_some()
+                    || values.framework.defaults.values.contains_key("python_version")
+                    || values.context.extra.contains_key("python_version");
+                let version = if has_selected_version {
+                    values.string("python_version")?
+                } else {
+                    mise::DEFAULT_PYTHON_VERSION.to_owned()
+                };
+                mise::validate_version(&version)?;
+                Ok(RuntimeInstaller::Python { version })
+            }
+            Installer::Ruby => {
+                let version = values.string("ruby_version")?;
+                mise::validate_version(&version)?;
+                Ok(RuntimeInstaller::Ruby { version })
             }
             Installer::Apt { packages } => Ok(RuntimeInstaller::Apt { packages: packages.clone() }),
             Installer::Php { .. } => bail!("PHP installers require a FastCGI web runtime"),

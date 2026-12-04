@@ -213,9 +213,10 @@ impl Variant {
 impl Installer {
     fn validate(&self, framework: &Framework) -> Result<()> {
         match self {
-            Self::Node { version } | Self::Python { version } | Self::Ruby { version } => {
+            Self::Node { version } | Self::PythonVersion { version } | Self::RubyVersion { version } => {
                 validate_value_reference(framework, version)
             }
+            Self::Python | Self::Ruby => Ok(()),
             Self::Php { version, extensions, .. } => {
                 validate_value_reference(framework, version)?;
                 if extensions.iter().any(|extension| !safe_package_name(extension)) {
@@ -297,7 +298,17 @@ fn validate_interpolations(value: &str, framework: &Framework) -> Result<()> {
         let key = &after[..end];
         if !matches!(
             key,
-            "current" | "releases" | "shared" | "socket" | "runtime_dir" | "port" | "site_url" | "site_logs" | "node" | "python" | "ruby"
+            "current"
+                | "releases"
+                | "shared"
+                | "socket"
+                | "runtime_dir"
+                | "port"
+                | "site_url"
+                | "site_logs"
+                | "node"
+                | "python"
+                | "ruby"
         ) {
             validate_value_reference(framework, key)?;
         }

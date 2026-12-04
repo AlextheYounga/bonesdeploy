@@ -58,6 +58,16 @@ runtimes, proxy shape, AppArmor execution/writable paths, and shared
 directories. Site setup supplies one generic placeholder. Docker backend
 selection bypasses native framework provisioning and uses the Compose plan.
 
+Native Node, Python, and Ruby runtimes use the pinned mise installer with exact
+versions declared by the selected framework configuration. Builds and hosts
+install into separate caches/stores; provisioning exposes each selected host
+runtime through a site-local link, and services execute that link directly.
+Build artifacts record Python and Ruby interpreter identity so prepare can
+reject ABI-incompatible artifacts before application checks or migrations.
+Legacy installed framework definitions with an unversioned Python installer use
+the managed default Python `3.14.0`; a configured `python_version` remains
+authoritative. PHP/FPM and Compose runtime handling are unchanged.
+
 ### Provisioning
 
 - `provisioning/server.rs`: supported-host fact validation, baseline packages,

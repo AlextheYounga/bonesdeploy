@@ -27,7 +27,7 @@ Framework(
     shared: [(path: "tmp"), (path: "log"), (path: "storage")],
     variants: [(
         web_root: "public",
-        install: [Ruby(version: "ruby_version")],
+        install: [RubyVersion(version: "ruby_version")],
         web: Proxy(service: "puma", template: None),
         services: [(
             name: "puma",

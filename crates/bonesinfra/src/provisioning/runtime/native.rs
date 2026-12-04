@@ -3,9 +3,9 @@
     reason = "framework operation registrars keep runtime paths, assets, and permissions explicit"
 )]
 
+mod languages;
 mod php_fpm;
 mod server;
-mod languages;
 
 use std::path::{Path, PathBuf};
 

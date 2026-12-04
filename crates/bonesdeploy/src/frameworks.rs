@@ -87,13 +87,11 @@ impl Framework {
         let Some(source) = self.package.asset_text(".env.build.example")? else {
             return Ok(None);
         };
-        let mut replacements = vec![("node_version", runtime.node_version.clone())];
-        replacements.extend(
-            runtime
-                .extra
-                .iter()
-                .filter_map(|(key, value)| value.as_str().map(|value| (key.as_str(), value.to_owned()))),
-        );
+        let replacements = runtime
+            .extra
+            .iter()
+            .filter_map(|(key, value)| value.as_str().map(|value| (key.as_str(), value.to_owned())))
+            .collect::<Vec<_>>();
         Ok(Some(render(source, &replacements)))
     }
 }

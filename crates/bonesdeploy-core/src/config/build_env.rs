@@ -10,7 +10,6 @@ use crate::paths;
 const ENV_BUILD_HEADER: &str = "\
 # Committed, non-secret values used while building this project.
 # Do not place passwords, tokens, or private keys here.
-# BonesDeploy Infra
 # Runtime versions are selected in bonesdeploy.toml, not here.
 ";
 

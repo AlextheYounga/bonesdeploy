@@ -61,8 +61,3 @@ pub fn php_pool(project: &str, version: &str) -> String {
 pub fn php_socket(project: &str, version: &str) -> String {
     format!("/run/php/php{version}-fpm-{project}.sock")
 }
-
-#[must_use]
-pub fn node_binary(version: &str) -> String {
-    format!("/opt/bonesdeploy/node/v{version}/bin/node")
-}

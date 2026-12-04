@@ -41,13 +41,19 @@ pub(super) fn add(
         (names::APPARMOR_PROFILE_NAME.to_owned(), json!(profile_name)),
         ("apparmor_runtime".to_owned(), json!(plan.name)),
         ("apparmor_exec_paths".to_owned(), json!(plan.exec_paths)),
-        ("apparmor_managed_runtimes".to_owned(), json!(
-            plan.installers.iter().filter_map(|installer| installer.managed_runtime())
-                .map(|(tool, version)| json!({
-                    "root": mise::runtime_root(tool, version),
-                    "executable": format!("{}/bin/{tool}", mise::runtime_root(tool, version)),
-                })).collect::<Vec<_>>()
-        )),
+        (
+            "apparmor_managed_runtimes".to_owned(),
+            json!(
+                plan.installers
+                    .iter()
+                    .filter_map(|installer| installer.managed_runtime())
+                    .map(|(tool, version)| json!({
+                        "root": mise::runtime_root(tool, version),
+                        "executable": format!("{}/bin/{tool}", mise::runtime_root(tool, version)),
+                    }))
+                    .collect::<Vec<_>>()
+            ),
+        ),
         ("apparmor_writable_paths".to_owned(), json!(plan.writable_paths)),
         ("apparmor_network".to_owned(), json!(plan.apparmor_network)),
         ("apparmor_python".to_owned(), json!(plan.capabilities.contains(&RuntimeCapability::Python))),

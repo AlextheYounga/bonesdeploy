@@ -90,8 +90,10 @@ pub enum Condition {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Installer {
     Node { version: String },
-    Python { version: String },
-    Ruby { version: String },
+    Python,
+    PythonVersion { version: String },
+    Ruby,
+    RubyVersion { version: String },
     Php { version: String, extensions: Vec<String>, composer: bool },
     Apt { packages: Vec<String> },
 }

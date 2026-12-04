@@ -118,7 +118,9 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
                 cfg.runtime.extra.get(runtime_key).and_then(toml::Value::as_str)
             };
             if !value.is_empty() && selected != Some(value.as_str()) {
-                bail!(".env.build `{key}` conflicts with runtime.{runtime_key}; select the version in bonesdeploy.toml and remove this override");
+                bail!(
+                    ".env.build `{key}` conflicts with runtime.{runtime_key}; select the version in bonesdeploy.toml and remove this override"
+                );
             }
             continue;
         }
@@ -135,6 +137,9 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
             mise::validate_version(version)?;
             values.push((variable.to_owned(), version.to_owned()));
         }
+    }
+    if cfg.runtime.template == "django" && !cfg.runtime.extra.contains_key("python_version") {
+        values.push(("PYTHON_VERSION".to_owned(), mise::DEFAULT_PYTHON_VERSION.to_owned()));
     }
     values.extend([
         ("BONES_MISE_VERSION".to_owned(), mise::VERSION.to_owned()),

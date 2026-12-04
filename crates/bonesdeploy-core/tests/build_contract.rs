@@ -58,6 +58,36 @@ fn environment_projection_excludes_sensitive_and_controlled_values() -> Result<(
 }
 
 #[test]
+fn environment_uses_exact_configured_runtime_versions_and_rejects_build_overrides() -> Result<()> {
+    let dir = tempdir()?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.extra.insert("python_version".to_owned(), toml::Value::String("3.14.0".to_owned()));
+    config.runtime.extra.insert("ruby_version".to_owned(), toml::Value::String("3.4.8".to_owned()));
+
+    let values = build_contract::environment(&config, dir.path())?;
+    for (name, version) in [("NODE_VERSION", "24.19.0"), ("PYTHON_VERSION", "3.14.0"), ("RUBY_VERSION", "3.4.8")] {
+        assert!(values.iter().any(|(key, value)| key == name && value == version), "missing {name}");
+    }
+    assert!(values.iter().any(|(key, value)| key == "BONES_MISE_VERSION" && value == "2026.10.0"));
+
+    fs::write(dir.path().join(".env.build"), "RUBY_VERSION=3.3.8\n")?;
+    let error = build_contract::environment(&config, dir.path()).expect_err("runtime override must be rejected");
+    assert!(error.to_string().contains("conflicts with runtime.ruby_version"));
+    Ok(())
+}
+
+#[test]
+fn environment_rejects_runtime_versions_that_are_not_exact_patch_releases() -> Result<()> {
+    let dir = tempdir()?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.node_version = "22".to_owned();
+
+    let error = build_contract::environment(&config, dir.path()).expect_err("floating Node version must fail");
+    assert!(error.to_string().contains("exact X.Y.Z version"));
+    Ok(())
+}
+
+#[test]
 fn environment_projection_excludes_the_entire_backup_section() -> Result<()> {
     let dir = tempdir()?;
     let mut config = Bones::for_site("atlas");

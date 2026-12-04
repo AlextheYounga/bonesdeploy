@@ -147,10 +147,9 @@ fn environment_examples_use_project_name_in_shared_paths() -> Result<()> {
 
 #[test]
 fn build_environments_use_selected_language_versions() -> Result<()> {
-    for (framework, key, version, expected, old) in [
-        ("laravel", names::PHP_VERSION, "8.3", "PHP_VERSION=8.3", "PHP_VERSION=8.5"),
-        ("rails", "ruby_version", "3.4.8", "RUBY_VERSION=3.4.8", "RUBY_VERSION=3.3.8"),
-    ] {
+    for (framework, key, version, expected, old) in
+        [("laravel", names::PHP_VERSION, "8.3", "PHP_VERSION=8.3", "PHP_VERSION=8.5")]
+    {
         let runtime: Runtime = serde_json::from_value(Value::Object(
             [(key.to_string(), Value::String(version.to_string()))].into_iter().collect(),
         ))?;
@@ -160,19 +159,24 @@ fn build_environments_use_selected_language_versions() -> Result<()> {
         assert!(environment.contains(expected));
         assert!(!environment.contains(old));
     }
+
+    let rails = Framework::parse("rails")?
+        .build_environment_example(&Runtime::default())?
+        .ok_or_else(|| anyhow::anyhow!("missing Rails build environment"))?;
+    assert!(!rails.contains("RUBY_VERSION"));
     Ok(())
 }
 
 #[test]
-fn django_does_not_expose_an_unused_python_version() -> Result<()> {
+fn django_selects_a_managed_python_version_without_build_env_duplication() -> Result<()> {
     let django = Framework::parse("django")?;
     let defaults = django.runtime_defaults()?;
     let environment = django
         .build_environment_example(&Runtime::default())?
         .ok_or_else(|| anyhow::anyhow!("missing Django build environment"))?;
 
-    assert!(!defaults.contains_key("python_version"));
-    assert!(django.questions().iter().all(|question| question.key != "python_version"));
+    assert_eq!(defaults.get("python_version"), Some(&Value::String("3.14.0".to_owned())));
+    assert!(django.questions().iter().any(|question| question.key == "python_version"));
     assert!(!environment.contains("PYTHON_VERSION"));
     Ok(())
 }

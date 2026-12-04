@@ -32,9 +32,11 @@ fn is_framework_id(value: &str) -> bool {
 }
 
 fn sync_kit_deployment_functions(source_dir: &Path, infra_dir: &Path) -> Result<()> {
-    let source = source_dir.join("crates/bonesdeploy/assets/kit/deployment/functions.sh");
-    if source.is_file() {
-        copy_file(&source, &infra_dir.join("deployment/functions.sh"), true)?;
+    for name in ["functions.sh", "mise.sh"] {
+        let source = source_dir.join("crates/bonesdeploy/assets/kit/deployment").join(name);
+        if source.is_file() {
+            copy_file(&source, &infra_dir.join("deployment").join(name), true)?;
+        }
     }
     Ok(())
 }

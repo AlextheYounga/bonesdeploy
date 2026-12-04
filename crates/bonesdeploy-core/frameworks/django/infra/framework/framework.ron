@@ -21,7 +21,7 @@ Framework(
     shared: [(path: "media")],
     variants: [(
         web_root: "public",
-        install: [Python(version: "python_version")],
+        install: [PythonVersion(version: "python_version")],
         web: Proxy(service: "gunicorn", template: None),
         services: [(
             name: "gunicorn",
