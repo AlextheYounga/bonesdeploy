@@ -135,8 +135,9 @@ stable `bonesdeploy-<site>` project with `docker compose up --no-build --pull
 never --wait`. Numbered BonesDeploy build and prepare scripts are native-only.
 
 Set `runtime.compose_port` when host nginx should proxy to a loopback-published
-Compose port. Without it, the stack owns ingress and may publish ports directly.
-Both modes start the site target at boot.
+Compose port. Managed ingress supports WebSocket upgrades and forwards the
+external HTTP or HTTPS scheme. Without managed ingress, the stack owns ingress
+and may publish ports directly. Both modes start the site target at boot.
 `runtime.compose_wait_timeout` controls readiness waiting and defaults to 120
 seconds.
 
@@ -144,8 +145,10 @@ Use Docker Engine 28.1 or later on the workstation to select `linux/amd64` when
 an image contains multiple platforms. Upgrade BonesRemote before
 uploading the new Compose artifacts. Older retained releases remain runnable,
 but their legacy image tags are left alone during pruning. To apply updated
-units to an existing site, refresh the project templates with
-`bonesdeploy update` and run `bonesdeploy site runtime`.
+units and ingress configuration to an existing site, refresh the project
+templates with `bonesdeploy update` and run `bonesdeploy site runtime`. Rerun
+`bonesdeploy site tunnel start` for any active Quick Tunnel to refresh its
+separate nginx route.
 
 Compose mode uses the conventional rootful Docker daemon and is a
 **reduced-guarantee mode**. The project Compose file is trusted privileged

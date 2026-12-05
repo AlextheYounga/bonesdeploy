@@ -55,8 +55,8 @@ pub fn prepare_tunnel_start(
     let template_data = context.template_data()?;
     runtime.prepare(|host| {
         add_install(host, &assets)?;
-        let route_data =
-            Map::from_iter([("cloudflared_port".to_owned(), json!(port)), ("paths".to_owned(), json!(context.paths))]);
+        let mut route_data = template_data.clone();
+        route_data.insert("cloudflared_port".to_owned(), json!(port));
         let mut route = TemplateInput::new(&assets.nginx_route, &context.paths.nginx_cloudflared_site_available);
         route.data = route_data;
         register_template(host, "Deploy Cloudflared nginx loopback route", route)?;

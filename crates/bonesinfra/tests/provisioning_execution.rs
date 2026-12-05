@@ -8,7 +8,7 @@ use bonesdeploy_core::{
     config::{Bones, RuntimeBackend},
     names, paths,
 };
-use bonesinfra::provisioning::{prepare_runtime, prepare_server_setup, prepare_site_setup};
+use bonesinfra::provisioning::{prepare_runtime, prepare_server_setup, prepare_site_setup, prepare_tunnel_start};
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, ServerContext, TemplateResolver};
 use rustinfra::api::{Config, RsyncCommand, State, StringCommand};
 use rustinfra::connectors::{
@@ -196,6 +196,12 @@ async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<(
         let mut state = State::new(provisioning.inventory().clone(), Config::default());
         let deploy = prepare_runtime(&context, &provisioning, &templates)?;
         runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+        if port.is_some() {
+            let tunnel = prepare_tunnel_start(&context, &provisioning, &templates)?;
+            let mut state = State::new(provisioning.inventory().clone(), Config::default());
+            runtime.execute(&mut state, &tunnel, ExecutionStrategy::Lockstep).await?;
+        }
+
         let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
         assert!(commands.iter().any(|command| command.contains("enable") && command.contains("atlas.target")));
         let uploads = connector.uploads.lock().unwrap_or_else(|error| error.into_inner());
@@ -209,7 +215,27 @@ async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<(
             guards,
             COMPOSE_BASE_FILES.map(|file| format!("ConditionPathExists=|{}/{file}", context.paths.current))
         );
-        assert_eq!(uploaded(&context.paths.site_nginx_config).is_some(), port.is_some());
+        if port.is_none() {
+            assert!(uploaded(&context.paths.site_nginx_config).is_none());
+            continue;
+        }
+        let inner =
+            uploaded(&context.paths.site_nginx_config).ok_or_else(|| anyhow::anyhow!("no Compose nginx config"))?;
+        assert!(inner.contains("map $http_x_forwarded_proto $bonesdeploy_ingress_scheme"));
+        assert!(inner.contains("X-Forwarded-Proto $bonesdeploy_ingress_scheme"));
+        assert!(inner.contains("proxy_set_header Upgrade $http_upgrade"));
+        let worker =
+            uploaded(&context.paths.systemd_site_nginx_service).ok_or_else(|| anyhow::anyhow!("no nginx unit"))?;
+        assert!(worker.contains("RuntimeDirectoryMode=0710"));
+        assert!(worker.contains("chgrp --no-dereference www-data"));
+        let router =
+            uploaded(&context.paths.nginx_site_available).ok_or_else(|| anyhow::anyhow!("no public router"))?;
+        assert_eq!(router.matches("proxy_set_header Upgrade $http_upgrade").count(), 2);
+        assert!(router.contains("X-Forwarded-Proto $scheme"));
+        let tunnel = uploaded(&context.paths.nginx_cloudflared_site_available)
+            .ok_or_else(|| anyhow::anyhow!("no tunnel route"))?;
+        assert!(tunnel.contains("X-Forwarded-Proto https"));
+        assert!(tunnel.contains("proxy_set_header Upgrade $http_upgrade"));
     }
     Ok(())
 }

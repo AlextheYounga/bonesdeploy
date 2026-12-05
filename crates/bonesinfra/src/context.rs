@@ -111,6 +111,10 @@ impl ProvisioningContext {
             ("runtime_user".to_owned(), json!(self.runtime_user)),
             ("runtime_group".to_owned(), json!(self.runtime_group)),
             (
+                "compose_managed_ingress".to_owned(),
+                json!(self.backend == RuntimeBackend::Docker && self.compose_port.is_some()),
+            ),
+            (
                 "runtime_backend".to_owned(),
                 json!(match self.backend {
                     RuntimeBackend::Native => "native",
