@@ -24,7 +24,6 @@ bonesdeploy-core = { version = "2.0.5", path = "../bonesdeploy-core" }
 borgbackup = "0.10"
 rustix = { version = "1.1.5", features = ["fs"] }
 
-[dev-dependencies]
 tempfile = "3.27"
 
 [lints]

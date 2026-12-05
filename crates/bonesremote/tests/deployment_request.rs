@@ -55,7 +55,8 @@ fn deployment_accepts_only_artifacts_matching_the_configured_backend_and_site() 
     let _sites = override_sites_root(root.path().join("sites"));
     let _conf = control_plane::override_control_plane_root(root.path().join("conf"));
     let native = ArtifactManifest::new_native_tree("atlas".into(), REVISION.into(), 1, &"a".repeat(64));
-    let compose = native.clone().with_compose_images(vec![ComposeImage::new("atlas", "web".into(), REVISION)?]);
+    let image = ComposeImage::new("atlas", "web".into(), &format!("sha256:{}", "a".repeat(64)))?;
+    let compose = native.clone().with_compose_images(vec![image]);
     for (docker, manifest, accepted) in
         [(false, &native, true), (false, &compose, false), (true, &native, false), (true, &compose, true)]
     {

@@ -41,7 +41,7 @@ fn local_non_default_context_binds_native_and_compose_commands_to_one_endpoint()
         assert!(!command.contains("|desktop-local|"), "command retained the context selector: {command}");
     }
     assert!(commands.contains("|rm --force bonesdeploy-build-"), "native cleanup was not bound: {commands}");
-    assert!(commands.contains("|image tag example/web"), "Compose tag was not bound: {commands}");
+    assert!(commands.contains("|image tag -- example/web"), "Compose tag was not bound: {commands}");
     assert!(commands.contains("|image save --output"), "Compose save was not bound: {commands}");
     Ok(())
 }
@@ -280,7 +280,15 @@ if [ "$1" = info ]; then
 	exit 0
 fi
 if [ "$1" = image ] && [ "$2" = inspect ]; then
-	printf '%s\n' 'builder-image-inspect-output'
+	if [ "$3" = --format ]; then
+		printf 'sha256:%064d linux/amd64\n' 1
+	else
+		printf '%s\n' 'builder-image-inspect-output'
+	fi
+	exit 0
+fi
+if [ "$1" = version ]; then
+	printf '1.47 1.47\n'
 	exit 0
 fi
 if [ "$1" = compose ]; then

@@ -127,9 +127,10 @@ backend = "docker"
 Docker mode executes one conventional project-owned Compose file from each
 immutable release. Compose owns Dockerfiles, images, services, health checks,
 networks, and named volumes. BonesDeploy validates, pulls, and builds the
-candidate stack locally for `linux/amd64`, tags every service image with an
-immutable release-specific identity, and includes those images plus a generated
-override in the artifact. Production loads the artifact and reconciles the
+candidate stack locally for `linux/amd64`, tags each service image by site,
+service, and image content, and includes those images plus a generated override
+in the artifact. Production verifies the archive's tags and image identities
+before activation and reconciles the
 stable `bonesdeploy-<site>` project with `docker compose up --no-build --pull
 never --wait`. Numbered BonesDeploy build and prepare scripts are native-only.
 
@@ -137,6 +138,11 @@ Set `runtime.compose_port` when host nginx should proxy to a loopback-published
 Compose port. Without it, the stack owns ingress and may publish ports directly.
 `runtime.compose_wait_timeout` controls readiness waiting and defaults to 120
 seconds.
+
+Use Docker Engine 28.1 or later on the workstation to select `linux/amd64` when
+an image contains multiple platforms. Upgrade BonesRemote before
+uploading the new Compose artifacts. Older retained releases remain runnable,
+but their legacy image tags are left alone during pruning.
 
 Compose mode uses the conventional rootful Docker daemon and is a
 **reduced-guarantee mode**. The project Compose file is trusted privileged

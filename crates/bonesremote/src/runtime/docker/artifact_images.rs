@@ -1,33 +1,67 @@
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Seek};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::Stdio;
+use std::str::from_utf8;
 
 use anyhow::{Context, Result, bail};
 use bonesdeploy_core::artifact::{self, ComposeImage};
+use tempfile::NamedTempFile;
+
+use super::{archive, daemon_command};
 
 pub fn load_artifact_images(context: &Path, images: &[ComposeImage]) -> Result<()> {
-    let archive = context.join(artifact::COMPOSE_IMAGE_ARCHIVE_FILE);
-    if !archive.is_file() {
-        bail!("Compose artifact is missing image archive {}", archive.display());
-    }
-    let status = Command::new("docker")
-        .args(["load", "--input"])
-        .arg(&archive)
+    let path = context.join(artifact::COMPOSE_IMAGE_ARCHIVE_FILE);
+    let mut file = fs::File::open(&path)
+        .with_context(|| format!("Compose artifact is missing image archive {}", path.display()))?;
+    let identities = archive::validate(&mut file, images).context("Invalid Compose image archive")?;
+    file.rewind()?;
+    let status = daemon_command()
+        .arg("load")
+        .stdin(Stdio::from(file))
         .status()
         .context("Failed to load Compose artifact images")?;
     if !status.success() {
         bail!("Failed to load Compose artifact images: {status}");
     }
-    for image in images {
-        let status = Command::new("docker")
-            .args(["image", "inspect", &image.tag])
-            .status()
-            .with_context(|| format!("Failed to verify loaded Compose image {}", image.tag))?;
-        if !status.success() {
-            bail!("Compose artifact did not load required image {}", image.tag);
+    let mut verify_classic_import = false;
+    for (tag, ids) in identities {
+        let output = daemon_command()
+            .args(["image", "inspect", "--format", "{{.Id}}", "--", &tag])
+            .output()
+            .with_context(|| format!("Failed to verify loaded Compose image {tag}"))?;
+        if !output.status.success() {
+            bail!("Compose artifact did not load required image {tag}: {}", String::from_utf8_lossy(&output.stderr));
+        }
+        if !ids.contains(from_utf8(&output.stdout)?.trim()) {
+            if ids.has_oci_id() {
+                bail!("Loaded Compose image {tag} does not match its verified image ID");
+            }
+            verify_classic_import = true;
         }
     }
+    if verify_classic_import {
+        // A containerd daemon synthesizes OCI manifests when importing a classic-only
+        // archive. Compare its exported config IDs when inspect has only the new OCI IDs.
+        verify_classic_image_configs(context, images)?;
+    }
+    Ok(())
+}
+
+fn verify_classic_image_configs(context: &Path, images: &[ComposeImage]) -> Result<()> {
+    let exported = NamedTempFile::new_in(context).context("Failed to stage Compose image verification")?;
+    let status = daemon_command()
+        .args(["image", "save", "--output"])
+        .arg(exported.path())
+        .args(images.iter().map(|image| &image.tag))
+        .status()
+        .context("Failed to export loaded Compose images for verification")?;
+    if !status.success() {
+        bail!("Failed to export loaded Compose images for verification: {status}");
+    }
+    // Docker may replace the path while saving, so open the completed export.
+    let mut file = fs::File::open(exported.path())?;
+    archive::validate(&mut file, images).context("Loaded Compose images do not match their verified image IDs")?;
     Ok(())
 }
 
@@ -70,7 +104,8 @@ pub fn release_image_tags(release: &Path) -> Result<Vec<String>> {
     };
     let images: Vec<ComposeImage> = serde_json::from_slice(&contents)
         .with_context(|| format!("Release image inventory is not valid JSON: {}", inventory.display()))?;
-    Ok(images.into_iter().map(|image| image.tag).collect())
+    // The old flattened tags can also belong to another site on this daemon.
+    Ok(images.into_iter().filter(|image| image.image_id.is_some()).map(|image| image.tag).collect())
 }
 
 pub fn remove_unreferenced_release_images(release: &Path, retained: &[PathBuf]) -> Result<()> {
@@ -113,11 +148,11 @@ struct DockerImageExecutor;
 
 impl ImageExecutor for DockerImageExecutor {
     fn remove(&mut self, tag: &str) -> Result<bool> {
-        Ok(Command::new("docker").args(["image", "rm", tag]).status()?.success())
+        Ok(daemon_command().args(["image", "rm", tag]).status()?.success())
     }
 
     fn exists(&mut self, tag: &str) -> Result<bool> {
-        Ok(Command::new("docker").args(["image", "inspect", tag]).status()?.success())
+        Ok(daemon_command().args(["image", "inspect", tag]).status()?.success())
     }
 }
 

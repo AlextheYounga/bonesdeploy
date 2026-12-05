@@ -13,9 +13,11 @@ fn compose_build_removes_generated_release_tags_after_saving_images() -> Result<
     let (output, commands) = run_compose_helper("success")?;
 
     anyhow::ensure!(output.status.success(), "helper failed: {}", String::from_utf8_lossy(&output.stderr));
-    let tag = commands.find("image tag bonesdeploy-compose-test-web").context("release tag was not created")?;
-    let save = commands.find("image save --output").context("release images were not saved")?;
-    let remove = commands.find("image rm bonesdeploy-compose-test-web-").context("release tag was not removed")?;
+    let tag = commands.find("image tag -- bonesdeploy-compose-test-web").context("release tag was not created")?;
+    let save = commands.find("image save --platform linux/amd64 --output").context("release images were not saved")?;
+    let remove = commands
+        .find("image rm bonesdeploy/site-compose-test-images/s776562:")
+        .context("release tag was not removed")?;
     assert!(tag < save && save < remove, "tag lifecycle order was incorrect: {commands}");
     Ok(())
 }
@@ -28,7 +30,7 @@ fn compose_build_removes_created_tags_and_preserves_diagnostics_when_image_save_
     let stderr = String::from_utf8(output.stderr)?;
     assert!(stderr.contains("compose save stdout"), "{stderr}");
     assert!(stderr.contains("compose save stderr"), "{stderr}");
-    assert!(commands.contains("image rm bonesdeploy-compose-test-web-"), "{commands}");
+    assert!(commands.contains("image rm bonesdeploy/site-compose-test-images/s776562:"), "{commands}");
     Ok(())
 }
 
@@ -38,8 +40,8 @@ fn compose_tag_failure_removes_tags_created_before_the_failure() -> Result<()> {
 
     anyhow::ensure!(!output.status.success(), "failing helper unexpectedly succeeded");
     assert!(String::from_utf8_lossy(&output.stderr).contains("tag image for service `worker`"));
-    assert!(commands.contains("image rm bonesdeploy-compose-test-web-"), "{commands}");
-    assert!(!commands.contains("image rm bonesdeploy-compose-test-worker-"), "{commands}");
+    assert!(commands.contains("image rm bonesdeploy/site-compose-test-images/s776562:"), "{commands}");
+    assert_eq!(commands.lines().filter(|line| line.starts_with("image rm ")).count(), 1, "{commands}");
     Ok(())
 }
 
@@ -52,7 +54,7 @@ fn compose_cleanup_failure_preserves_the_post_tagging_operation_error() -> Resul
     assert!(stderr.contains("compose save stderr"), "{stderr}");
     assert!(stderr.contains("Generated Compose release tag cleanup also failed"), "{stderr}");
     assert!(stderr.contains("Compose tag cleanup failed"), "{stderr}");
-    assert!(commands.contains("image rm bonesdeploy-compose-test-web-"), "{commands}");
+    assert!(commands.contains("image rm bonesdeploy/site-compose-test-images/s776562:"), "{commands}");
     Ok(())
 }
 
@@ -68,6 +70,22 @@ fn compose_operations_honor_configured_deadlines_and_allow_an_explicitly_unbound
         "unbounded helper failed: {}",
         String::from_utf8_lossy(&unbounded.stderr)
     );
+    Ok(())
+}
+
+#[test]
+fn rebuilding_the_same_compose_commit_keeps_distinct_image_references() -> Result<()> {
+    let (output, _) = run_compose_helper("rebuild")?;
+    anyhow::ensure!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    Ok(())
+}
+
+#[test]
+fn compose_can_export_single_platform_images_using_an_older_docker_api() -> Result<()> {
+    let (output, commands) = run_compose_helper("older-api")?;
+    anyhow::ensure!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    assert!(commands.contains("image save --output"));
+    assert!(!commands.contains("image inspect --platform"));
     Ok(())
 }
 
@@ -90,6 +108,11 @@ fn compose_builder_helper() -> Result<()> {
         error
     })?;
     anyhow::ensure!(artifact.path().is_file(), "Compose artifact was not created");
+    if scenario == "rebuild" {
+        let rebuilt = build::package(&config)?;
+        assert_eq!(artifact.manifest.revision, rebuilt.manifest.revision);
+        assert_ne!(artifact.manifest.kind, rebuilt.manifest.kind);
+    }
     Ok(())
 }
 
@@ -130,6 +153,10 @@ fn write_fake_docker(tools: &Path) -> Result<()> {
         &docker,
         r#"#!/bin/sh
 printf '%s\n' "$*" >>"$DOCKER_LOG"
+if [ "$1" = version ]; then
+	case "$0" in *older-api*) printf '1.47 1.52\n';; *) printf '1.49 1.51\n';; esac
+	exit 0
+fi
 if [ "$1" = compose ]; then
 	for argument in "$@"; do last=$argument; done
 	if [ "$last" = --quiet ] || [ "$last" = build ]; then exit 0; fi
@@ -147,6 +174,12 @@ if [ "$1" = compose ]; then
 fi
 if [ "$1" = image ] && [ "$2" = tag ]; then
 	case "$0" in *tag-failure*) case "$4" in *worker*) printf 'worker tagging failed\n' >&2; exit 43 ;; esac ;; esac
+fi
+if [ "$1" = image ] && [ "$2" = inspect ]; then
+	case "$0" in
+		*rebuild*) if [ "$(grep -c '^image inspect ' "$DOCKER_LOG")" -gt 1 ]; then printf 'sha256:%064d linux/amd64\n' 2; exit 0; fi ;;
+	esac
+	printf 'sha256:%064d linux/amd64\n' 1
 fi
 if [ "$1" = image ] && [ "$2" = save ]; then
 	case "$0" in *save-failure*|*cleanup-failure*)

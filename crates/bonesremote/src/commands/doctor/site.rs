@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 use bonesdeploy_core::config::RemoteDeploymentConfig;
 use bonesdeploy_core::{config, paths};
@@ -94,7 +93,7 @@ fn check_docker_runtime(
     compose_port: Option<u16>,
     findings: &mut ComposeFindings<'_>,
 ) {
-    match Command::new("docker").arg("info").output() {
+    match docker::daemon_command().arg("info").output() {
         Ok(output) if output.status.success() => {}
         Ok(output) => {
             findings
@@ -104,7 +103,7 @@ fn check_docker_runtime(
         Err(error) => findings.issues.push(format!("Docker is unavailable: {error}")),
     }
 
-    match Command::new("docker").args(["compose", "version"]).output() {
+    match docker::daemon_command().args(["compose", "version"]).output() {
         Ok(output) if output.status.success() => {}
         Ok(output) => findings
             .issues

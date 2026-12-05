@@ -6,6 +6,7 @@ use bonesdeploy_core::artifact::{
 };
 
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
+const IMAGE_ID: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 fn native_manifest() -> ArtifactManifest {
     ArtifactManifest::new_native_tree("atlas".into(), REVISION.into(), 42, &"a".repeat(64))
@@ -13,7 +14,7 @@ fn native_manifest() -> ArtifactManifest {
 
 fn compose_manifest() -> Result<ArtifactManifest> {
     Ok(ArtifactManifest::new_native_tree("atlas".into(), REVISION.into(), 42, &"a".repeat(64))
-        .with_compose_images(vec![ComposeImage::new("atlas", "web".into(), REVISION)?]))
+        .with_compose_images(vec![ComposeImage::new("atlas", "web".into(), IMAGE_ID)?]))
 }
 
 #[test]
@@ -37,7 +38,7 @@ fn compose_manifest_round_trips_and_contains_derived_image_tag() -> Result<()> {
     let json = serde_json::to_value(&original)?;
     assert_eq!(json["kind"], "compose-images");
     assert_eq!(json["metadata"]["images"][0]["service"], "web");
-    assert_eq!(json["metadata"]["images"][0]["tag"], "bonesdeploy-atlas-web-0123456789abcdef0123456789abcdef01234567");
+    assert_eq!(json["metadata"]["images"][0]["image_id"], IMAGE_ID);
 
     let frame = artifact::encode_manifest(&original)?;
     assert_eq!(artifact::decode_manifest(&frame)?, original);
@@ -117,17 +118,17 @@ fn compose_inventory_rejects_wrong_tags_duplicates_empty_inventory_and_bad_servi
 
     let mut invalid = compose_manifest()?;
     let ArtifactKind::ComposeImages { images } = &mut invalid.kind else { unreachable!() };
-    images.push(ComposeImage::new("atlas", "web-2".into(), REVISION)?);
+    images.push(ComposeImage::new("atlas", "web-2".into(), IMAGE_ID)?);
     images[1].service = "web".into();
-    images[1].tag = artifact::compose_image_tag("atlas", "web", REVISION)?;
+    images[1].tag = artifact::compose_image_tag("atlas", "web", IMAGE_ID)?;
     assert!(invalid.validate().is_err());
 
     let mut invalid = native_manifest();
     invalid.kind = ArtifactKind::ComposeImages { images: Vec::new() };
     assert!(invalid.validate().is_err());
 
-    assert!(ComposeImage::new("atlas", "Web".into(), REVISION).is_err());
-    assert!(artifact::compose_image_tag("atlas", "-web", REVISION).is_err());
+    assert!(ComposeImage::new("atlas", "Web".into(), IMAGE_ID).is_err());
+    assert!(artifact::compose_image_tag("atlas", "-web", IMAGE_ID).is_err());
     Ok(())
 }
 
@@ -135,11 +136,28 @@ fn compose_inventory_rejects_wrong_tags_duplicates_empty_inventory_and_bad_servi
 fn compose_inventory_is_bounded() -> Result<()> {
     let mut images = Vec::new();
     for index in 0..=MAX_COMPOSE_IMAGES {
-        images.push(ComposeImage::new("atlas", format!("web-{index}"), REVISION)?);
+        images.push(ComposeImage::new("atlas", format!("web-{index}"), IMAGE_ID)?);
     }
     let manifest = ArtifactManifest::new_native_tree("atlas".into(), REVISION.into(), 42, &"a".repeat(64))
         .with_compose_images(images);
     assert!(manifest.validate().is_err());
+    Ok(())
+}
+
+#[test]
+fn compose_refs_distinguish_previously_colliding_sites_and_rebuilt_images() -> Result<()> {
+    let original = artifact::compose_image_tag("shop-api", "web", IMAGE_ID)?;
+    let other_site = artifact::compose_image_tag("shop", "api-web", IMAGE_ID)?;
+    let rebuilt = artifact::compose_image_tag("shop-api", "web", &format!("sha256:{}", "b".repeat(64)))?;
+    assert_ne!(original, other_site);
+    assert_ne!(original, rebuilt);
+    Ok(())
+}
+
+#[test]
+fn old_compose_images_are_readable_but_cannot_be_uploaded() -> Result<()> {
+    let old_image: ComposeImage = serde_json::from_value(serde_json::json!({"service":"web", "tag":"old-image"}))?;
+    assert!(native_manifest().with_compose_images(vec![old_image]).validate().is_err());
     Ok(())
 }
 

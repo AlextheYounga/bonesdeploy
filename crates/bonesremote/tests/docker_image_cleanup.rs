@@ -8,6 +8,8 @@ use anyhow::{Result, ensure};
 use bonesdeploy_core::artifact::COMPOSE_IMAGE_INVENTORY_FILE;
 use bonesremote::runtime::docker::command::{remove_unreferenced_image_tags, remove_unreferenced_release_images};
 
+const IMAGE_ID: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
 #[test]
 fn cleanup_removes_unretained_images_but_preserves_shared_and_absent_tags() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -45,14 +47,15 @@ fn run_cleanup_with_recording_docker() -> Result<()> {
     fs::write(
         discarded.join(COMPOSE_IMAGE_INVENTORY_FILE),
         serde_json::to_vec(&[
-            serde_json::json!({"service":"web", "tag":"pre-promotion"}),
-            serde_json::json!({"service":"job", "tag":"shared"}),
-            serde_json::json!({"service":"worker", "tag":"already-absent"}),
+            serde_json::json!({"service":"web", "tag":"pre-promotion", "image_id":IMAGE_ID}),
+            serde_json::json!({"service":"job", "tag":"shared", "image_id":IMAGE_ID}),
+            serde_json::json!({"service":"worker", "tag":"already-absent", "image_id":IMAGE_ID}),
+            serde_json::json!({"service":"old-service", "tag":"old-image"}),
         ])?,
     )?;
     fs::write(
         retained.join(COMPOSE_IMAGE_INVENTORY_FILE),
-        serde_json::to_vec(&[serde_json::json!({"service":"job", "tag":"shared"})])?,
+        serde_json::to_vec(&[serde_json::json!({"service":"job", "tag":"shared", "image_id":IMAGE_ID})])?,
     )?;
 
     remove_unreferenced_release_images(&discarded, &[retained])?;

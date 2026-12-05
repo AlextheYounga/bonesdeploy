@@ -78,7 +78,7 @@ fn package_in_repository() -> Result<()> {
         }
     }
     assert!(executable && safe_link && long_link);
-    let image = ComposeImage::new("atlas", "web".into(), &build.revision)?;
+    let image = ComposeImage::new("atlas", "web".into(), &format!("sha256:{}", "a".repeat(64)))?;
     assert!(matches!(
         artifact::package_compose("atlas", &build, vec![image])?.manifest.kind,
         ArtifactKind::ComposeImages { .. }

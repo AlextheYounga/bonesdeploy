@@ -86,7 +86,10 @@ fn compose_command_explicitly_controls_release_files_and_environment() -> Result
     );
     assert!(matches!(command.get_envs().find(|(name, _)| *name == "COMPOSE_FILE"), Some((_, None))));
     assert!(matches!(command.get_envs().find(|(name, _)| *name == "COMPOSE_PROJECT_NAME"), Some((_, None))));
-    assert!(matches!(command.get_envs().find(|(name, _)| *name == "DOCKER_HOST"), Some((_, None))));
+    assert_eq!(
+        command.get_envs().find(|(name, _)| *name == "DOCKER_HOST").and_then(|(_, value)| value),
+        Some(OsStr::new("unix:///var/run/docker.sock"))
+    );
     Ok(())
 }
 
@@ -151,3 +154,4 @@ fn file_names(files: &ComposeFiles) -> Vec<String> {
         .map(|path| path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()))
         .collect()
 }
+use std::ffi::OsStr;

@@ -8,12 +8,13 @@ use bonesdeploy_core::artifact::{self, ComposeImage};
 use bonesremote::runtime::docker::command;
 use tempfile::TempDir;
 
+const IMAGE_ID: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
 #[test]
 fn generated_override_is_last_and_pins_release_image_tags() -> Result<()> {
     let fixture = Fixture::new()?;
     fs::write(fixture.root().join("current-release/compose.override.yaml"), "services: {}\n")?;
-    let revision = "0123456789abcdef0123456789abcdef01234567";
-    let image = ComposeImage::new("atlas", "web".into(), revision)?;
+    let image = ComposeImage::new("atlas", "web".into(), IMAGE_ID)?;
     fs::write(
         fixture.root().join("current-release").join(artifact::COMPOSE_IMAGE_INVENTORY_FILE),
         serde_json::to_vec(slice::from_ref(&image))?,
@@ -44,8 +45,7 @@ fn generated_override_is_last_and_pins_release_image_tags() -> Result<()> {
 fn generated_override_validation_rejects_missing_mismatched_and_symlinked_files() -> Result<()> {
     let fixture = Fixture::new()?;
     let release = fixture.root().join("current-release");
-    let revision = "0123456789abcdef0123456789abcdef01234567";
-    let image = ComposeImage::new("atlas", "web".into(), revision)?;
+    let image = ComposeImage::new("atlas", "web".into(), IMAGE_ID)?;
     let path = release.join(artifact::COMPOSE_OVERRIDE_FILE);
 
     assert!(command::validate_release_override(&release, slice::from_ref(&image)).is_err());
@@ -69,14 +69,15 @@ fn pruning_preserves_tags_referenced_by_retained_releases() -> Result<()> {
     fs::write(
         discarded.join(artifact::COMPOSE_IMAGE_INVENTORY_FILE),
         serde_json::to_vec(&[
-            serde_json::json!({"service":"web", "tag":"shared"}),
-            serde_json::json!({"service":"job", "tag":"discarded"}),
+            serde_json::json!({"service":"web", "tag":"shared", "image_id":IMAGE_ID}),
+            serde_json::json!({"service":"job", "tag":"discarded", "image_id":IMAGE_ID}),
+            serde_json::json!({"service":"old-service", "tag":"could-belong-to-another-site"}),
         ])?,
     )?;
     fs::write(
         retained.join(artifact::COMPOSE_IMAGE_INVENTORY_FILE),
         serde_json::to_vec(&[
-            serde_json::json!({"service":"web", "tag":"shared"}),
+            serde_json::json!({"service":"web", "tag":"shared", "image_id":IMAGE_ID}),
             serde_json::json!({"service":"job", "tag":"retained"}),
         ])?,
     )?;
@@ -92,7 +93,7 @@ fn manifest_cleanup_calculates_only_unretained_tags() -> Result<()> {
     fs::create_dir(&retained)?;
     fs::write(
         retained.join(artifact::COMPOSE_IMAGE_INVENTORY_FILE),
-        serde_json::to_vec(&[serde_json::json!({"service":"web", "tag":"shared"})])?,
+        serde_json::to_vec(&[serde_json::json!({"service":"web", "tag":"shared", "image_id":IMAGE_ID})])?,
     )?;
 
     assert_eq!(command::unreferenced_image_tags(&["shared".into(), "failed".into()], &[retained])?, ["failed"]);

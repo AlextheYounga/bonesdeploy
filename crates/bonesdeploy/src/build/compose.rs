@@ -6,9 +6,10 @@ use std::io::ErrorKind;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::str::from_utf8;
 
 use anyhow::{Context, Result, bail};
-use bonesdeploy_core::artifact::{self, ComposeImage};
+use bonesdeploy_core::artifact::{self, COMPOSE_BASE_FILES, ComposeImage};
 use bonesdeploy_core::build_contract::{self, TARGET_PLATFORM_NAME};
 use bonesdeploy_core::config::{Bones, build_timeout_seconds, validate_site_name};
 use bonesdeploy_core::docker_env::PATH;
@@ -17,7 +18,6 @@ use tempfile::NamedTempFile;
 
 use super::{command, docker::DockerClient, source::BuildContext};
 
-const BASE_FILES: [&str; 4] = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 const OVERRIDE_FILES: [&str; 2] = ["compose.override.yaml", "compose.override.yml"];
 
 pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> Result<Vec<ComposeImage>> {
@@ -31,6 +31,7 @@ pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> R
         files: &files,
     };
     let timeout = build_timeout_seconds(config);
+    let export_platform = image_export_platform(docker, timeout)?;
 
     run(compose.command(config, ["config", "--quiet"])?, "validate Compose configuration", timeout)?;
     run(compose.command(config, ["pull"])?, "pull Compose images", timeout)?;
@@ -41,15 +42,32 @@ pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> R
         "discover Compose service images",
         timeout,
     )?;
-    let images = inventory(config, &context.revision, &output.stdout)?;
+    let services = ComposeConfig::parse(&output.stdout)?;
     let mut tags = TemporaryTags::new(docker, timeout);
     let result = (|| {
-        tag_images(config, &images, &output.stdout, &mut tags)?;
+        let images = tag_images(config, services, &mut tags, export_platform)?;
         write_release_files(context.path(), &images)?;
-        save_images(docker, context.path(), &images, timeout)?;
+        tags.save(context.path(), export_platform)?;
         Ok(images)
     })();
     finish_with_tag_cleanup(result, tags.remove())
+}
+
+fn image_export_platform(docker: &DockerClient, timeout: Option<u64>) -> Result<Option<&'static str>> {
+    let mut request = docker.command()?;
+    request.args(["version", "--format", "{{.Client.APIVersion}} {{.Server.APIVersion}}"]);
+    let output = command::output(request, "check Docker image export API version", timeout)?;
+    let versions: Vec<_> = from_utf8(&output.stdout)?.split_whitespace().collect();
+    let [client, server] = versions.as_slice() else {
+        bail!("Docker did not report both client and server API versions");
+    };
+    for version in [client, server] {
+        let (major, minor) = version.split_once('.').context("Docker reported an invalid API version")?;
+        if (major.parse::<u32>()?, minor.parse::<u32>()?) < (1, 49) {
+            return Ok(None);
+        }
+    }
+    Ok(Some(TARGET_PLATFORM_NAME))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,7 +77,7 @@ struct ComposeFiles {
 
 impl ComposeFiles {
     fn discover(source: &Path) -> Result<Self> {
-        let base = existing_files(source, &BASE_FILES)?;
+        let base = existing_files(source, &COMPOSE_BASE_FILES)?;
         let overrides = existing_files(source, &OVERRIDE_FILES)?;
         let base_file = match base.as_slice() {
             [] => bail!("No Compose file found in {}", source.display()),
@@ -120,54 +138,55 @@ struct ComposeService {
     platform: Option<String>,
 }
 
-fn inventory(config: &Bones, revision: &str, output: &[u8]) -> Result<Vec<ComposeImage>> {
-    let compose: ComposeConfig =
-        serde_json::from_slice(output).context("Docker Compose returned invalid configuration JSON")?;
-    if compose.services.is_empty() {
-        bail!("Compose configuration contains no services");
-    }
-    compose
-        .services
-        .into_iter()
-        .map(|(service, definition)| {
-            if definition.platform.as_deref().is_some_and(|platform| platform != TARGET_PLATFORM_NAME) {
-                bail!(
-                    "Compose service `{service}` targets `{}` instead of {TARGET_PLATFORM_NAME}",
-                    definition.platform.unwrap_or_default()
-                );
+impl ComposeConfig {
+    fn parse(output: &[u8]) -> Result<Self> {
+        let compose: Self =
+            serde_json::from_slice(output).context("Docker Compose returned invalid configuration JSON")?;
+        if compose.services.is_empty() {
+            bail!("Compose configuration contains no services");
+        }
+        for (service, definition) in &compose.services {
+            if let Some(platform) = definition.platform.as_deref().filter(|value| *value != TARGET_PLATFORM_NAME) {
+                bail!("Compose service `{service}` targets `{platform}` instead of {TARGET_PLATFORM_NAME}");
             }
-            ComposeImage::new(&config.project_name, service, revision)
-        })
-        .collect()
+        }
+        Ok(compose)
+    }
 }
 
-fn source_images(config: &Bones, output: &[u8]) -> Result<BTreeMap<String, String>> {
-    let compose: ComposeConfig =
-        serde_json::from_slice(output).context("Docker Compose returned invalid configuration JSON")?;
-    Ok(compose
-        .services
-        .into_iter()
-        .map(|(service, definition)| {
-            let image = definition.image.unwrap_or_else(|| format!("bonesdeploy-{}-{}", config.project_name, service));
-            (service, image)
-        })
-        .collect())
-}
-
-fn tag_images(config: &Bones, images: &[ComposeImage], output: &[u8], tags: &mut TemporaryTags<'_>) -> Result<()> {
-    let source_images = source_images(config, output)?;
-    for image in images {
-        let source = source_images
-            .get(&image.service)
-            .with_context(|| format!("Compose configuration omitted image for service `{}`", image.service))?;
+fn tag_images(
+    config: &Bones,
+    compose: ComposeConfig,
+    tags: &mut TemporaryTags<'_>,
+    platform: Option<&str>,
+) -> Result<Vec<ComposeImage>> {
+    let mut images = Vec::with_capacity(compose.services.len());
+    for (service, definition) in compose.services {
+        let source = definition.image.unwrap_or_else(|| format!("bonesdeploy-{}-{service}", config.project_name));
+        let mut inspect = tags.docker.command()?;
+        inspect.args(["image", "inspect"]);
+        if let Some(platform) = platform {
+            inspect.args(["--platform", platform]);
+        }
+        inspect.args(["--format", "{{.Id}} {{.Os}}/{{.Architecture}}", "--", &source]);
+        let output = command::output(inspect, &format!("inspect image for service `{service}`"), tags.timeout)?;
+        let fields: Vec<_> = from_utf8(&output.stdout)?.split_whitespace().collect();
+        let [id, actual_platform] = fields.as_slice() else {
+            bail!("Docker did not report an image ID and platform for service `{service}`");
+        };
+        if *actual_platform != TARGET_PLATFORM_NAME {
+            bail!("Image for `{service}` targets `{actual_platform}` instead of {TARGET_PLATFORM_NAME}");
+        }
+        let image = ComposeImage::new(&config.project_name, service, id)?;
         run(
-            image_tag_command(tags.docker, source, &image.tag)?,
+            image_tag_command(tags.docker, &source, &image.tag)?,
             &format!("tag image for service `{}`", image.service),
             tags.timeout,
         )?;
         tags.record(&image.tag);
+        images.push(image);
     }
-    Ok(())
+    Ok(images)
 }
 
 fn write_release_files(source: &Path, images: &[ComposeImage]) -> Result<()> {
@@ -176,16 +195,6 @@ fn write_release_files(source: &Path, images: &[ComposeImage]) -> Result<()> {
         artifact::compose_override_contents(images).as_bytes(),
     )?;
     write_new_file(&source.join(artifact::COMPOSE_IMAGE_INVENTORY_FILE), &serde_json::to_vec_pretty(images)?)
-}
-
-fn save_images(docker: &DockerClient, source: &Path, images: &[ComposeImage], timeout: Option<u64>) -> Result<()> {
-    let output = source.join(artifact::COMPOSE_IMAGE_ARCHIVE_FILE);
-    let temporary = tempfile::Builder::new()
-        .prefix(".bonesdeploy-compose-images-")
-        .tempfile_in(source)
-        .context("Failed to create private Compose image archive file")?;
-    run(image_save_command(docker, temporary.path(), images)?, "save Compose images into artifact", timeout)?;
-    persist_no_clobber(temporary.path(), &output)
 }
 
 fn reserve_artifact_paths(source: &Path) -> Result<()> {
@@ -234,14 +243,7 @@ fn write_environment_file(environment: &[(String, String)]) -> Result<NamedTempF
 
 fn image_tag_command(docker: &DockerClient, source: &str, tag: &str) -> Result<Command> {
     let mut command = docker.command()?;
-    command.args(["image", "tag", source, tag]);
-    Ok(command)
-}
-
-fn image_save_command(docker: &DockerClient, output: &Path, images: &[ComposeImage]) -> Result<Command> {
-    let mut command = docker.command()?;
-    command.args(["image", "save", "--output"]).arg(output);
-    command.args(images.iter().map(|image| image.tag.as_str()));
+    command.args(["image", "tag", "--", source, tag]);
     Ok(command)
 }
 
@@ -268,6 +270,22 @@ impl<'a> TemporaryTags<'a> {
 
     fn record(&mut self, tag: &str) {
         self.tags.push(tag.into());
+    }
+
+    fn save(&self, source: &Path, platform: Option<&str>) -> Result<()> {
+        let output = source.join(artifact::COMPOSE_IMAGE_ARCHIVE_FILE);
+        let temporary = tempfile::Builder::new()
+            .prefix(".bonesdeploy-compose-images-")
+            .tempfile_in(source)
+            .context("Failed to create private Compose image archive file")?;
+        let mut command = self.docker.command()?;
+        command.args(["image", "save"]);
+        if let Some(platform) = platform {
+            command.args(["--platform", platform]);
+        }
+        command.arg("--output").arg(temporary.path()).args(&self.tags);
+        run(command, "save Compose images into artifact", self.timeout)?;
+        persist_no_clobber(temporary.path(), &output)
     }
 
     fn remove(self) -> Result<()> {

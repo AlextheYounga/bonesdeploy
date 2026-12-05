@@ -5,9 +5,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use bonesdeploy_core::artifact;
+use bonesdeploy_core::artifact::{self, COMPOSE_BASE_FILES};
 use bonesdeploy_core::config::validate_project_name;
-use bonesdeploy_core::docker_env::{DOCKER_CERT_PATH, DOCKER_CONTEXT, DOCKER_HOST, DOCKER_TLS, DOCKER_TLS_VERIFY};
 use bonesdeploy_core::paths;
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +15,6 @@ pub use super::artifact_images::{
     unreferenced_image_tags, unreferenced_release_image_tags, validate_artifact_images, validate_release_override,
 };
 
-const BASE_FILES: [&str; 4] = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 const OVERRIDE_FILES: [&str; 2] = ["compose.override.yaml", "compose.override.yml"];
 const COMPOSE_CONTROL_ENVIRONMENT: [&str; 16] = [
     "COMPOSE_ANSI",
@@ -36,8 +34,6 @@ const COMPOSE_CONTROL_ENVIRONMENT: [&str; 16] = [
     "COMPOSE_REMOVE_ORPHANS",
     "COMPOSE_STATUS_STDOUT",
 ];
-const DOCKER_CONTROL_ENVIRONMENT: [&str; 5] =
-    [DOCKER_CERT_PATH, DOCKER_CONTEXT, DOCKER_HOST, DOCKER_TLS, DOCKER_TLS_VERIFY];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ComposeStackStatus {
@@ -125,7 +121,7 @@ pub struct ComposeFiles {
 
 impl ComposeFiles {
     pub fn discover(release_root: &Path) -> Result<Self> {
-        let base = existing_files(release_root, &BASE_FILES)?;
+        let base = existing_files(release_root, &COMPOSE_BASE_FILES)?;
         let override_files = existing_files(release_root, &OVERRIDE_FILES)?;
 
         let base_file = match base.as_slice() {
@@ -269,7 +265,7 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let mut command = Command::new("docker");
+    let mut command = super::daemon_command();
     command.args([OsStr::new("compose"), OsStr::new("--project-name")]);
     command.arg(project_name(site)?);
     command.args([
@@ -283,9 +279,6 @@ where
     }
     command.args(arguments).current_dir(compose.project_directory);
     for variable in COMPOSE_CONTROL_ENVIRONMENT {
-        command.env_remove(variable);
-    }
-    for variable in DOCKER_CONTROL_ENVIRONMENT {
         command.env_remove(variable);
     }
     Ok(command)

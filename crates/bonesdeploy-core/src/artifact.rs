@@ -13,11 +13,11 @@ pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_ARTIFACT_PAYLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MAX_COMPOSE_IMAGES: usize = 128;
 pub const MAX_COMPOSE_SERVICE_NAME_BYTES: usize = 64;
-pub const MAX_COMPOSE_TAG_BYTES: usize = 128;
 pub const FRAME_LENGTH_BYTES: usize = 4;
 pub const COMPOSE_OVERRIDE_FILE: &str = ".bonesdeploy-compose.override.yaml";
 pub const COMPOSE_IMAGE_INVENTORY_FILE: &str = ".bonesdeploy-compose-images.json";
 pub const COMPOSE_IMAGE_ARCHIVE_FILE: &str = ".bonesdeploy-compose-images.tar";
+pub const COMPOSE_BASE_FILES: [&str; 4] = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
 
 const GIT_OBJECT_ID_LENGTH: usize = 40;
 
@@ -32,15 +32,15 @@ pub enum ArchiveFormat {
 pub struct ComposeImage {
     pub service: String,
     pub tag: String,
+    // Old releases on disk have no image ID. New uploads must provide one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_id: Option<String>,
 }
 
 impl ComposeImage {
     /// Creates the release-specific tag owned by this artifact.
-    pub fn new(site: &str, service: String, revision: &str) -> Result<Self> {
-        validate_site_name(site)?;
-        validate_revision(revision)?;
-        validate_compose_service_name(&service)?;
-        Ok(Self { tag: compose_image_tag(site, &service, revision)?, service })
+    pub fn new(site: &str, service: String, image_id: &str) -> Result<Self> {
+        Ok(Self { tag: compose_image_tag(site, &service, image_id)?, service, image_id: Some(image_id.to_owned()) })
     }
 }
 
@@ -125,7 +125,7 @@ impl ArtifactManifest {
         }
         match &self.kind {
             ArtifactKind::NativeTree => Ok(()),
-            ArtifactKind::ComposeImages { images } => validate_images(&self.site, &self.revision, images),
+            ArtifactKind::ComposeImages { images } => validate_images(&self.site, images),
         }
     }
 }
@@ -140,7 +140,7 @@ fn validate_revision(revision: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_images(site: &str, revision: &str, images: &[ComposeImage]) -> Result<()> {
+fn validate_images(site: &str, images: &[ComposeImage]) -> Result<()> {
     if images.is_empty() {
         bail!("Compose artifact image inventory cannot be empty");
     }
@@ -148,10 +148,10 @@ fn validate_images(site: &str, revision: &str, images: &[ComposeImage]) -> Resul
         bail!("Compose artifact contains more than {MAX_COMPOSE_IMAGES} images");
     }
     for (index, image) in images.iter().enumerate() {
-        validate_compose_service_name(&image.service)?;
-        let expected_tag = compose_image_tag(site, &image.service, revision)?;
+        let image_id = image.image_id.as_deref().context("Compose image ID is required; upgrade the build client")?;
+        let expected_tag = compose_image_tag(site, &image.service, image_id)?;
         if image.tag != expected_tag {
-            bail!("Compose image {index} has a tag that does not match its site, service, and revision");
+            bail!("Compose image {index} has a tag that does not match its site, service, and image ID");
         }
         if images[..index].iter().any(|previous| previous.service == image.service) {
             bail!("Compose artifact contains duplicate service `{}`", image.service);
@@ -174,15 +174,23 @@ fn validate_compose_service_name(service: &str) -> Result<()> {
 }
 
 /// Returns the immutable Docker tag for one service in a release.
-pub fn compose_image_tag(site: &str, service: &str, revision: &str) -> Result<String> {
+pub fn compose_image_tag(site: &str, service: &str, image_id: &str) -> Result<String> {
     validate_site_name(site)?;
-    validate_revision(revision)?;
     validate_compose_service_name(service)?;
-    let tag = format!("bonesdeploy-{site}-{service}-{revision}");
-    if tag.len() > MAX_COMPOSE_TAG_BYTES {
-        bail!("Compose image tag exceeds {MAX_COMPOSE_TAG_BYTES} bytes");
+    let digest = image_id.strip_prefix("sha256:").context("Compose image ID must start with sha256:")?;
+    if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()) {
+        bail!("Compose image ID must contain a lowercase SHA-256 digest");
     }
-    Ok(tag)
+    // Hex keeps all supported Compose service names valid in a Docker repository component.
+    use std::fmt::Write as _;
+    let mut repository = format!("bonesdeploy/site-{site}-images/s");
+    for byte in service.bytes() {
+        write!(repository, "{byte:02x}")?;
+    }
+    if repository.len() > 255 {
+        bail!("Compose image repository exceeds Docker's 255-byte limit");
+    }
+    Ok(format!("{repository}:{digest}"))
 }
 
 /// Encodes the strict JSON manifest preceded by its big-endian byte length.
