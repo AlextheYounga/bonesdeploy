@@ -256,11 +256,7 @@ pub(super) fn finish(
         "Remove nginx service from direct multi-user boot",
         &format!("rm -f -- /etc/systemd/system/multi-user.target.wants/{}-nginx.service", context.project_name),
     )?;
-    let mut target = ServiceInput::new(format!("{}.target", context.project_name));
-    target.enabled = Some(true);
-    target.restarted = true;
-    target.daemon_reload = true;
-    add_service(host, "Enable and restart site systemd target", target)?;
+    enable_site_target(host, context)?;
     shell(host, "Reload nginx to apply site config changes", "systemctl reload nginx")?;
     let mut data = Map::new();
     data.insert("message".to_owned(), json!("BonesInfra runtime apply"));
@@ -270,6 +266,14 @@ pub(super) fn finish(
         named(names::ETCKEEPER_RECORD_OPERATION),
     )?;
     Ok(())
+}
+
+pub(super) fn enable_site_target(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
+    let mut target = ServiceInput::new(format!("{}.target", context.project_name));
+    target.enabled = Some(true);
+    target.restarted = true;
+    target.daemon_reload = true;
+    add_service(host, "Enable and restart site systemd target", target)
 }
 
 pub(super) fn require_service(

@@ -3,7 +3,11 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use bonesdeploy_core::{config::Bones, names, paths};
+use bonesdeploy_core::{
+    artifact::COMPOSE_BASE_FILES,
+    config::{Bones, RuntimeBackend},
+    names, paths,
+};
 use bonesinfra::provisioning::{prepare_runtime, prepare_server_setup, prepare_site_setup};
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, ServerContext, TemplateResolver};
 use rustinfra::api::{Config, RsyncCommand, State, StringCommand};
@@ -36,7 +40,7 @@ impl Connector for RecordingConnector {
         let response = match raw.as_str() {
             "uname -m" => Some("x86_64".to_owned()),
             command if command.starts_with("cd /etc/ && for file in") => {
-                Some("/etc/os-release\nID=debian\nVERSION_ID=12\n---".to_owned())
+                Some("/etc/os-release\nID=debian\nVERSION_ID=12\nVERSION_CODENAME=bookworm\n---".to_owned())
             }
             _ => self.existing_secret.as_ref().and_then(|(path, hash)| {
                 if !raw.contains(path) {
@@ -165,6 +169,47 @@ async fn runtime_router_enables_tls_only_with_both_certificate_links() -> Result
             .find(|(path, _)| path == &context.paths.nginx_site_available)
             .ok_or_else(|| anyhow::anyhow!("router was not uploaded"))?;
         assert_eq!(contents.as_slice(), if certificate_present && key_present { b"tls".as_slice() } else { b"http" });
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<()> {
+    for port in [None, Some(8080)] {
+        let project = tempfile::tempdir()?;
+        let mut config = Bones::for_site("atlas");
+        config.host = "server.example.com".into();
+        config.domain = "app.example.com".into();
+        config.runtime.backend = RuntimeBackend::Docker;
+        config.runtime.compose_port = port;
+        bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+        let context = ProvisioningContext::from_bones(&config)?;
+        let provisioning = ProvisioningRuntime::new(&context.server)?;
+        let templates = TemplateResolver::new(project.path());
+        let mut connector = RecordingConnector::default();
+        connector.links.push(paths::ssl_certificate_path(&context.domain));
+        connector.links.push(paths::ssl_certificate_key_path(&context.domain));
+        let connector = Arc::new(connector);
+        let selected: Arc<dyn Connector> = connector.clone();
+        let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect())
+            .with_reporter(Arc::new(NullReporter));
+        let mut state = State::new(provisioning.inventory().clone(), Config::default());
+        let deploy = prepare_runtime(&context, &provisioning, &templates)?;
+        runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+        let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
+        assert!(commands.iter().any(|command| command.contains("enable") && command.contains("atlas.target")));
+        let uploads = connector.uploads.lock().unwrap_or_else(|error| error.into_inner());
+        let uploaded = |path: &str| {
+            uploads.iter().find(|(name, _)| name == path).map(|(_, content)| String::from_utf8_lossy(content))
+        };
+        let unit =
+            uploaded(&context.paths.systemd_service("compose")).ok_or_else(|| anyhow::anyhow!("no Compose unit"))?;
+        let guards: Vec<_> = unit.lines().filter(|line| line.starts_with("ConditionPathExists")).collect();
+        assert_eq!(
+            guards,
+            COMPOSE_BASE_FILES.map(|file| format!("ConditionPathExists=|{}/{file}", context.paths.current))
+        );
+        assert_eq!(uploaded(&context.paths.site_nginx_config).is_some(), port.is_some());
     }
     Ok(())
 }

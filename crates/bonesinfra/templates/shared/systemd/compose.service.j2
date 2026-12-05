@@ -4,7 +4,9 @@ After=docker.service network-online.target
 Requires=docker.service
 PartOf={{ project_name }}.target
 Before={{ project_name }}.target
-ConditionPathExists={{ paths.current }}/compose.yaml
+{% for file in compose_base_files -%}
+ConditionPathExists=|{{ paths.current }}/{{ file }}
+{% endfor -%}
 
 [Service]
 Type=oneshot

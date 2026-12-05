@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{artifact::COMPOSE_BASE_FILES, names};
 
 use std::io::Error;
 use std::path::{Path, PathBuf};
@@ -117,12 +117,14 @@ pub(super) fn add(
             FileMode::from_bits(0o644),
         )?;
     }
+    let mut compose_data = data.clone();
+    compose_data.insert("compose_base_files".to_owned(), json!(COMPOSE_BASE_FILES));
     common::template(
         host,
         "Deploy Compose runtime service",
         &assets.service,
         &context.paths.systemd_service("compose"),
-        data.clone(),
+        compose_data,
         FileMode::from_bits(0o644),
     )?;
     require_service(host, context, "compose")?;
@@ -136,11 +138,10 @@ pub(super) fn add(
         nginx.mode = FileMode::from_bits(0o640);
         template(host, "Deploy per-site app nginx config", nginx)?;
     }
-    let mut compose_service = ServiceInput::new(names::service_unit(&context.project_name, "compose"));
-    compose_service.daemon_reload = true;
-    service(host, "Start compose service", compose_service)?;
     if context.compose_port.is_some() {
         common::finish(host, context, &assets.common)?;
+    } else {
+        common::enable_site_target(host, context)?;
     }
     Ok(())
 }
