@@ -7,6 +7,7 @@ use std::str;
 
 use anyhow::{Context, Result, bail};
 use bonesdeploy_core::framework::assets as built_in_assets;
+use bonesdeploy_core::framework::built_in as built_in_definition;
 use bonesdeploy_core::framework::{DEFINITION_PATH, Framework};
 use bonesdeploy_core::paths;
 
@@ -42,17 +43,7 @@ impl FrameworkPackage {
     }
 
     pub fn built_in(id: &str) -> Result<Self> {
-        let definition_path = format!("{id}/{DEFINITION_PATH}");
-        let source =
-            built_in_assets::get(&definition_path).with_context(|| format!("Unknown framework template: {id}"))?;
-        let source = str::from_utf8(source.as_ref())
-            .with_context(|| format!("Built-in framework definition {definition_path} is not UTF-8"))?;
-        let definition =
-            Framework::from_ron(source).with_context(|| format!("Invalid built-in framework definition for {id}"))?;
-        if definition.id != id {
-            bail!("Built-in framework directory {id} declares id {}", definition.id);
-        }
-        Ok(Self { definition, source: PackageSource::BuiltIn(id.to_owned()) })
+        Ok(Self { definition: built_in_definition::definition(id)?, source: PackageSource::BuiltIn(id.to_owned()) })
     }
 
     pub fn from_directory(root: &Path) -> Result<Self> {

@@ -70,3 +70,14 @@ Framework(
     let error = Framework::from_ron(source).expect_err("unsupported static installer must be rejected");
     assert!(error.to_string().contains("static variants may not declare"));
 }
+
+#[test]
+fn built_in_frameworks_declare_managed_runtime_defaults() -> Result<()> {
+    use bonesdeploy_core::framework::built_in;
+
+    assert_eq!(built_in::default_version("django", "python_version")?, Some("3.14.0".to_owned()));
+    assert_eq!(built_in::default_version("rails", "ruby_version")?, Some("3.3.8".to_owned()));
+    assert_eq!(built_in::default_version("next", "python_version")?, None);
+    assert_eq!(built_in::default_version("unknown-framework", "python_version")?, None);
+    Ok(())
+}

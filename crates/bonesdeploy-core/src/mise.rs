@@ -4,7 +4,6 @@ use anyhow::{Result, bail};
 pub const VERSION: &str = "2026.10.0";
 pub const BINARY_URL: &str = "https://github.com/jdx/mise/releases/download/v2026.10.0/mise-v2026.10.0-linux-x64";
 pub const BINARY_SHA256: &str = "57ced973f968b8fbab07aa8e32bd7077d4a357e200a22356d98963c723c6de0a";
-pub const DEFAULT_PYTHON_VERSION: &str = "3.14.0";
 pub const ROOT: &str = "/opt/bonesdeploy/mise";
 pub const INSTALLS: &str = "/opt/bonesdeploy/mise/data/installs";
 

@@ -1,6 +1,7 @@
 //! Declarative framework package contract shared by initialization and provisioning.
 
 pub mod assets;
+pub mod built_in;
 mod model;
 
 pub use model::*;

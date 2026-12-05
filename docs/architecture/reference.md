@@ -64,9 +64,10 @@ install into separate caches/stores; provisioning exposes each selected host
 runtime through a site-local link, and services execute that link directly.
 Build artifacts record Python and Ruby interpreter identity so prepare can
 reject ABI-incompatible artifacts before application checks or migrations.
-Legacy installed framework definitions with an unversioned Python installer use
-the managed default Python `3.14.0`; a configured `python_version` remains
-authoritative. PHP/FPM and Compose runtime handling are unchanged.
+Builds resolve runtime versions exactly as provisioning does: explicit
+`runtime` configuration, then the installed framework definition, then the
+built-in framework default, which keeps legacy snapshots building (Django
+declares Python `3.14.0`). PHP/FPM and Compose runtime handling are unchanged.
 
 ### Provisioning
 

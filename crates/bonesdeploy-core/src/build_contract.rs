@@ -1,6 +1,7 @@
 //! Shared local native build contract.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -8,6 +9,7 @@ use serde::de::Error as DeError;
 use serde_json::Value;
 
 use crate::config::{Bones, build_env, is_numbered_shell_script, variables};
+use crate::framework::{self, DEFINITION_PATH, Framework};
 use crate::{mise, paths};
 
 /// The immutable builder image used by local builds.
@@ -132,14 +134,10 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
     mise::validate_version(&cfg.runtime.node_version)?;
     values.push(("NODE_VERSION".to_owned(), cfg.runtime.node_version.clone()));
     for (key, variable) in [("python_version", "PYTHON_VERSION"), ("ruby_version", "RUBY_VERSION")] {
-        if let Some(value) = cfg.runtime.extra.get(key) {
-            let version = value.as_str().with_context(|| format!("runtime.{key} must be an exact version string"))?;
-            mise::validate_version(version)?;
-            values.push((variable.to_owned(), version.to_owned()));
+        if let Some(version) = runtime_version(cfg, source_context, key)? {
+            mise::validate_version(&version)?;
+            values.push((variable.to_owned(), version));
         }
-    }
-    if cfg.runtime.template == "django" && !cfg.runtime.extra.contains_key("python_version") {
-        values.push(("PYTHON_VERSION".to_owned(), mise::DEFAULT_PYTHON_VERSION.to_owned()));
     }
     values.extend([
         ("BONES_MISE_VERSION".to_owned(), mise::VERSION.to_owned()),
@@ -147,6 +145,36 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
         ("BONES_MISE_BINARY_SHA256".to_owned(), mise::BINARY_SHA256.to_owned()),
     ]);
     Ok(values)
+}
+
+/// Resolves a managed runtime version the way provisioning does: explicit
+/// `runtime` configuration, then the installed framework definition, then the
+/// built-in framework default that keeps legacy snapshots building.
+///
+/// # Errors
+/// Returns an error when a configured or declared version is not a string or
+/// the installed definition cannot be read.
+fn runtime_version(cfg: &Bones, source_context: &Path, key: &str) -> Result<Option<String>> {
+    if let Some(value) = cfg.runtime.extra.get(key) {
+        let version = value.as_str().with_context(|| format!("runtime.{key} must be an exact version string"))?;
+        return Ok(Some(version.to_owned()));
+    }
+    let definition_path = source_context.join(DEFINITION_PATH);
+    let source = match fs::read_to_string(&definition_path) {
+        Ok(source) => source,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return framework::built_in::default_version(&cfg.runtime.template, key);
+        }
+        Err(error) => {
+            return Err(error).with_context(|| format!("Failed to read {}", definition_path.display()));
+        }
+    };
+    let definition = Framework::from_ron(&source)?;
+    let selects_definition = cfg.runtime.template.is_empty() || definition.id == cfg.runtime.template;
+    if selects_definition && let Some(version) = framework::built_in::declared_version(&definition, key)? {
+        return Ok(Some(version));
+    }
+    framework::built_in::default_version(&cfg.runtime.template, key)
 }
 
 pub fn derived_environment(cfg: &Bones) -> Result<Vec<(String, String)>> {

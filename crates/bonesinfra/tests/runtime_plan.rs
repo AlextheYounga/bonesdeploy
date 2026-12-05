@@ -101,7 +101,43 @@ fn provisions_unknown_service_framework_from_installed_definition() -> Result<()
 }
 
 #[test]
-fn provisions_legacy_python_frameworks_with_the_managed_default() -> Result<()> {
+fn provisions_legacy_django_snapshots_from_the_framework_default() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let definition = project.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
+    fs::write(
+        &definition,
+        r#"Framework(
+    schema: 1,
+    id: "django",
+    name: "Django",
+    variants: [(
+        web_root: "public",
+        install: [Python],
+        web: Proxy(service: "app", template: None),
+        services: [(
+            name: "app",
+            label: "Acme app",
+            command: (executable: "{python}"),
+            listener: Unix(name: "app.sock"),
+            executable_paths: ["{python}"],
+        )],
+    )],
+)"#,
+    )?;
+    let config = config("django");
+    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+    let context = ProvisioningContext::from_bones(&config)?;
+    let runtime = ProvisioningRuntime::new(&context.server)?;
+
+    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
+
+    assert!(operations.iter().any(|name| name == "Install managed python 3.14.0"));
+    Ok(())
+}
+
+#[test]
+fn rejects_unversioned_python_without_a_declared_default() -> Result<()> {
     let project = tempfile::tempdir()?;
     let definition = project.path().join("infra/framework/framework.ron");
     fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
@@ -126,13 +162,13 @@ fn provisions_legacy_python_frameworks_with_the_managed_default() -> Result<()> 
 )"#,
     )?;
     let config = config("acme-python");
-    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
-    let runtime = ProvisioningRuntime::new(&context.server)?;
 
-    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
+    let Err(error) = frameworks::plan(&context, project.path()) else {
+        return Err(anyhow::anyhow!("unversioned Python without a declared default was accepted"));
+    };
 
-    assert!(operations.iter().any(|name| name == "Install managed python 3.14.0"));
+    assert!(format!("{error:#}").contains("runtime.python_version"));
     Ok(())
 }
 

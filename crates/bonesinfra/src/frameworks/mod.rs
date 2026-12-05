@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Component, Path};
 
 use anyhow::{Context, Result, bail};
+use bonesdeploy_core::framework::built_in;
 use bonesdeploy_core::framework::{
     Command, Condition, Framework, FrameworkValue, Installer, Listener, Service, Variant, Web,
 };
@@ -173,7 +174,10 @@ fn runtime_installers(variant: &Variant, values: &Values<'_>) -> Result<Vec<Runt
                 let version = if has_selected_version {
                     values.string("python_version")?
                 } else {
-                    mise::DEFAULT_PYTHON_VERSION.to_owned()
+                    built_in::default_version(&values.context.framework, "python_version")?
+                        .with_context(|| {
+                            "framework definition installs Python without a version; set runtime.python_version in bonesdeploy.toml"
+                        })?
                 };
                 mise::validate_version(&version)?;
                 Ok(RuntimeInstaller::Python { version })

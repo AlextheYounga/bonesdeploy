@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use bonesdeploy_core::build_contract;
 use bonesdeploy_core::build_contract::TargetPlatform;
 use bonesdeploy_core::config::Bones;
@@ -84,6 +84,58 @@ fn environment_rejects_runtime_versions_that_are_not_exact_patch_releases() -> R
 
     let error = build_contract::environment(&config, dir.path()).expect_err("floating Node version must fail");
     assert!(error.to_string().contains("exact X.Y.Z version"));
+    Ok(())
+}
+
+#[test]
+fn environment_supplies_the_django_python_default_for_legacy_snapshots() -> Result<()> {
+    let dir = tempdir()?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.template = "django".to_owned();
+
+    let values = build_contract::environment(&config, dir.path())?;
+    assert!(
+        values.iter().any(|(key, value)| key == "PYTHON_VERSION" && value == "3.14.0"),
+        "legacy Django builds must select the framework-declared Python default"
+    );
+    Ok(())
+}
+
+#[test]
+fn environment_prefers_the_installed_framework_default_over_the_builtin() -> Result<()> {
+    let dir = tempdir()?;
+    let definition = dir.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
+    fs::write(
+        &definition,
+        r#"Framework(
+    schema: 1,
+    id: "django",
+    name: "Legacy Django",
+    questions: [(key: "python_version", label: "Python version", kind: Text(default: "3.13.1"))],
+    variants: [(web_root: "public", web: Static)],
+)"#,
+    )?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.template = "django".to_owned();
+
+    let values = build_contract::environment(&config, dir.path())?;
+    assert!(
+        values.iter().any(|(key, value)| key == "PYTHON_VERSION" && value == "3.13.1"),
+        "the installed definition must be authoritative over the built-in default"
+    );
+    Ok(())
+}
+
+#[test]
+fn environment_omits_runtime_versions_no_framework_declares() -> Result<()> {
+    let dir = tempdir()?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.template = "next".to_owned();
+
+    let values = build_contract::environment(&config, dir.path())?;
+    assert!(!values.iter().any(|(key, _)| key == "PYTHON_VERSION"));
+    assert!(!values.iter().any(|(key, _)| key == "RUBY_VERSION"));
     Ok(())
 }
 
