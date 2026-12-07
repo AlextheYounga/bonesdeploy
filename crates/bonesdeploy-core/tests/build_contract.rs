@@ -35,7 +35,7 @@ fn cache_path_uses_a_docker_volume_safe_builder_key() {
 
     assert_eq!(
         path,
-        Path::new("/cache/atlas/linux/amd64/sha256-5ac8377b7884040464fbf9390409073c6ac62ac8e6563e886fc560f9ea13ec5d")
+        Path::new("/cache/atlas/linux/amd64/sha256-47829a8a72a39ce95fd43d0676572a3e6b7488caa2d6cadae9fe90b0ff77e755")
     );
     assert!(!path.to_string_lossy().contains(':'));
 }

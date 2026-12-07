@@ -57,7 +57,7 @@ deploy that fails into a security incident.
 
 ## The build container
 
-Build scripts run locally in the project-pinned `buildpack-deps:bookworm` Docker
+Build scripts run locally in the pinned `buildpack-deps:bookworm-curl` Docker
 image with `cwd=/workspace/source`, targeting `linux/amd64`. The container gets
 the exported committed source tree, a scoped local cache at `/workspace/cache`,
 fixed public build metadata, and committed public `.env.build` values. It does
