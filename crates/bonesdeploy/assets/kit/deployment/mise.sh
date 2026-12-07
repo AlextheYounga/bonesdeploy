@@ -8,16 +8,39 @@ mise_bootstrap() {
 	if printf '%s  %s\n' "$BONES_MISE_BINARY_SHA256" "$binary" | sha256sum --check --status - 2>/dev/null; then
 		return
 	fi
-	local temporary_binary
-	temporary_binary="$(mktemp "$BUILD_MISE_ROOT/bin/.mise.XXXXXX")"
+	local temporary_dir temporary_binary
+	temporary_dir="$(mktemp -d "$BUILD_MISE_ROOT/bin/.mise.XXXXXX")"
+	temporary_binary="$temporary_dir/mise"
 	if ! curl -fsSL --retry 3 -o "$temporary_binary" "$BONES_MISE_BINARY_URL" ||
 		! printf '%s  %s\n' "$BONES_MISE_BINARY_SHA256" "$temporary_binary" | sha256sum --check --status -; then
 		rm -f "$temporary_binary"
+		rmdir "$temporary_dir"
 		die "mise download or checksum verification failed"
 	fi
 	chmod 0755 "$temporary_binary"
-	[[ "$("$temporary_binary" --version | awk '{print $1}')" = "$BONES_MISE_VERSION" ]] || die "Unexpected mise version"
+	if [[ "$("$temporary_binary" --version | awk '{print $1}')" != "$BONES_MISE_VERSION" ]]; then
+		rm -f "$temporary_binary"
+		rmdir "$temporary_dir"
+		die "Unexpected mise version"
+	fi
 	mv -f "$temporary_binary" "$binary"
+	rmdir "$temporary_dir"
+}
+
+mise_export_environment() {
+	export MISE_DATA_DIR="$BUILD_MISE_ROOT/data"
+	export MISE_INSTALLS_DIR="$BUILD_MISE_ROOT/data/installs"
+	export MISE_CACHE_DIR="$BUILD_MISE_ROOT/cache"
+	export MISE_CONFIG_DIR="$BUILD_MISE_ROOT/config"
+	export MISE_CONFIG_FILE="$BUILD_MISE_ROOT/config/config.toml"
+	export MISE_GLOBAL_CONFIG_FILE="$BUILD_MISE_ROOT/config/config.toml"
+	export MISE_SYSTEM_CONFIG_FILE="$BUILD_MISE_ROOT/config/config.toml"
+	export MISE_AUTO_UPDATE=false MISE_NO_HOOKS=true MISE_SAFE=true
+	export MISE_OVERRIDE_CONFIG_FILENAMES=.bonesdeploy-mise-disabled
+	export MISE_OVERRIDE_TOOL_VERSIONS_FILENAMES=none
+	# Runtime installs add RubyGems plugins that call `mise reshim`, so the
+	# managed binary must stay reachable for every later gem operation.
+	export PATH="$BUILD_MISE_ROOT/bin:$PATH"
 }
 
 mise_install_runtime() {
@@ -51,6 +74,7 @@ ruby_enable_toolchain() {
 	fi
 	[[ "$("$RUBY_BIN" -e 'print RUBY_VERSION')" = "$version" ]] || die "Ruby runtime version mismatch"
 	export RUBY_DIR RUBY_BIN
+	mise_export_environment
 	export PATH="$RUBY_DIR/bin:$PATH"
 	log "Ruby: $("$RUBY_BIN" --version)"
 }

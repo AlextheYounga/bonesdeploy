@@ -245,7 +245,7 @@ fn mise_install_uses_the_pinned_binary_and_exact_runtime_version() -> Result<()>
     let fake_mise = temp.path().join("fake-mise");
     fs::write(
         &fake_mise,
-        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 2026.10.0; exit 0; fi\nversion=${2#node@}\nmkdir -p \"$MISE_INSTALLS_DIR/node/$version/bin\"\nprintf '#!/bin/sh\\necho v%s\\n' \"$version\" >\"$MISE_INSTALLS_DIR/node/$version/bin/node\"\nchmod 755 \"$MISE_INSTALLS_DIR/node/$version/bin/node\"\n",
+        "#!/bin/sh\n[ \"${0##*/}\" = mise ] || exit 1\nif [ \"$1\" = \"--version\" ]; then echo 2026.10.0; exit 0; fi\nversion=${2#node@}\nmkdir -p \"$MISE_INSTALLS_DIR/node/$version/bin\"\nprintf '#!/bin/sh\\necho v%s\\n' \"$version\" >\"$MISE_INSTALLS_DIR/node/$version/bin/node\"\nchmod 755 \"$MISE_INSTALLS_DIR/node/$version/bin/node\"\n",
     )?;
     fs::set_permissions(&fake_mise, fs::Permissions::from_mode(0o755))?;
     let checksum = Command::new("sha256sum").arg(&fake_mise).output()?;
