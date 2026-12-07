@@ -354,6 +354,7 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 - **site setup**
   - Verifies server readiness before any site mutation.
   - Runs site base, runtime, and site doctor in that order.
+  - The local builder image is prepared just in time at deploy/build time, not during site setup.
   - Site base creates site identities, paths, root-owned control-plane state, and a placeholder release.
   - For projects with a configured Borg passphrase, site base also provisions the scheduled backup: root-only passphrase file, encrypted repository, and the `/etc/cron.d` schedule entry. Borg itself is installed during server setup.
    - Does not push Git or secrets, configure SSL, or deploy a release.
