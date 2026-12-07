@@ -62,3 +62,25 @@ manual_let_else = "warn"
 manual_ok_or = "warn"
 map_unwrap_or = "warn"
 unnecessary_wraps = "warn"
+
+# Debug info is the largest single component of a dev/test binary: on this
+# workspace a full-debuginfo test binary reached ~170 MB, and every integration
+# test file links its own copy. `line-tables-only` keeps file and line numbers
+# for panic backtraces while dropping the type and variable metadata that only a
+# debugger reads. It is also the single largest lever on integration-test link
+# time and on the size of `target/`.
+#
+# `test` inherits `dev`, but it is set explicitly because test binaries are the
+# reason for this setting. Changing either value invalidates every fingerprint,
+# so expect one full rebuild after editing this section.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"
+
+# Build scripts and procedural macros are executed during the build, often many
+# times over. Unoptimized ones dominate compile time in a macro-heavy dependency
+# graph, so they are worth optimizing even though the crates being built are not.
+[profile.dev.build-override]
+opt-level = 3
