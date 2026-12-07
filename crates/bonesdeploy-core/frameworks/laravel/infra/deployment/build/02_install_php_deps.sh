@@ -43,16 +43,14 @@ _add_sury_repo() {
 	dpkg -i "$deb"
 	rm -f "$deb"
 
-	# ponytail: codename tied to BUILD_IMAGE (buildpack-deps:bookworm).
+	# The codename follows the pinned Bookworm build image.
 	# If the build container moves to a different Debian release, update this.
 	echo "deb [signed-by=${keyring}] https://packages.sury.org/php ${codename} main" \
 		>/etc/apt/sources.list.d/php.list
 	apt-get update
 }
 
-install_system_packages() {
-	log "Installing PHP and Composer build packages..."
-	export DEBIAN_FRONTEND=noninteractive
+prevent_service_starts() {
 	# Prevent dpkg triggers from trying to start/restart daemons. policy-rc.d
 	# blocks the action; the systemctl stub prevents deb-systemd-invoke from
 	# hanging while waiting for a dbus socket that doesn't exist in the container.
@@ -60,42 +58,24 @@ install_system_packages() {
 	chmod +x /usr/sbin/policy-rc.d
 	printf '#!/bin/sh\nexit 0\n' >/usr/bin/systemctl
 	chmod +x /usr/bin/systemctl
+}
 
+install_system_packages() {
+	log "Installing PHP and Composer build packages..."
+	prevent_service_starts
+	local prefix="php"
 	if [ -n "${PHP_VERSION:-}" ]; then
+		[[ "$PHP_VERSION" =~ ^[0-9]+\.[0-9]+$ ]] || die "PHP_VERSION must be a numeric major.minor version"
 		_add_sury_repo
-		apt-get install -y --no-install-recommends \
-			"php${PHP_VERSION}-bcmath" \
-			"php${PHP_VERSION}-cli" \
-			"php${PHP_VERSION}-curl" \
-			"php${PHP_VERSION}-gd" \
-			"php${PHP_VERSION}-intl" \
-			"php${PHP_VERSION}-mbstring" \
-			"php${PHP_VERSION}-mysql" \
-			"php${PHP_VERSION}-sqlite3" \
-			"php${PHP_VERSION}-xml" \
-			"php${PHP_VERSION}-zip" \
-			curl \
-			ca-certificates \
-			git \
-			unzip
-	else
-		apt-get update
-		apt-get install -y --no-install-recommends \
-			git \
-			curl \
-			ca-certificates \
-			php-bcmath \
-			php-cli \
-			php-curl \
-			php-gd \
-			php-intl \
-			php-mbstring \
-			php-mysql \
-			php-sqlite3 \
-			php-xml \
-			php-zip \
-			unzip
+		prefix="php${PHP_VERSION}"
 	fi
+	local -a extensions=() php_packages=("${prefix}-cli")
+	local extension
+	read -r -a extensions <<<"${BONES_BUILD_PHP_EXTENSIONS:-}"
+	for extension in "${extensions[@]}"; do
+		php_packages+=("${prefix}-${extension}")
+	done
+	install_build_packages "${php_packages[@]}"
 	log "System packages installed."
 }
 

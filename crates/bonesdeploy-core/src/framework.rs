@@ -3,14 +3,17 @@
 pub mod assets;
 pub mod built_in;
 mod model;
+mod validation;
 
 pub use model::*;
 
+use anyhow::{Context, Result, bail};
 use std::collections::BTreeSet;
 use std::iter::once;
-use std::path::{Component, Path};
 
-use anyhow::{Context, Result, bail};
+use validation::{
+    config_key, identifier, safe_package_name, validate_mode, validate_relative, validate_service_path, validate_wsgi,
+};
 
 pub const SCHEMA_VERSION: u16 = 1;
 pub const DEFINITION_PATH: &str = "infra/framework/framework.ron";
@@ -70,6 +73,15 @@ impl Framework {
         for shared in &self.shared {
             validate_relative(&shared.path, "shared path")?;
         }
+        if self
+            .build_packages
+            .iter()
+            .flatten()
+            .chain(self.build_php_extensions.iter().flatten())
+            .any(|package| !safe_package_name(package))
+        {
+            bail!("build package declarations contain an invalid package name");
+        }
         for variant in &self.variants {
             variant.validate(self)?;
         }
@@ -79,6 +91,25 @@ impl Framework {
     #[must_use]
     pub fn question(&self, key: &str) -> Option<&Question> {
         self.questions.iter().find(|question| question.key == key)
+    }
+
+    /// Fills build inputs that older installed definitions predate from the
+    /// built-in package with the same identifier, so an updated BonesDeploy
+    /// keeps existing projects building without rewriting their definition.
+    ///
+    /// # Errors
+    /// Returns an error when the built-in definition for the identifier is
+    /// invalid.
+    pub fn with_build_input_fallbacks(mut self) -> Result<Self> {
+        if self.build_packages.is_some() && self.build_php_extensions.is_some() {
+            return Ok(self);
+        }
+        let Some(built_in) = built_in::find(&self.id)? else {
+            return Ok(self);
+        };
+        self.build_packages = self.build_packages.or(built_in.build_packages);
+        self.build_php_extensions = self.build_php_extensions.or(built_in.build_php_extensions);
+        Ok(self)
     }
 }
 
@@ -331,93 +362,6 @@ fn validate_value_reference(framework: &Framework, key: &str) -> Result<()> {
 fn validate_optional_template(template: &Option<String>) -> Result<()> {
     if let Some(template) = template {
         validate_relative(template, "framework template")?;
-    }
-    Ok(())
-}
-
-fn validate_relative(value: &str, label: &str) -> Result<()> {
-    let path = Path::new(value);
-    if value.is_empty()
-        || path.is_absolute()
-        || value.chars().any(char::is_control)
-        || path.components().any(|component| !matches!(component, Component::Normal(_)))
-    {
-        bail!("{label} must be a non-empty relative path: {value}");
-    }
-    Ok(())
-}
-
-fn validate_mode(mode: u16) -> Result<()> {
-    if mode > 777 || mode.to_string().bytes().any(|digit| !matches!(digit, b'0'..=b'7')) {
-        bail!("permission mode must contain only octal permission digits up to 777");
-    }
-    Ok(())
-}
-
-fn identifier(value: &str, label: &str) -> Result<()> {
-    if value.is_empty()
-        || !value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-        || !value.as_bytes()[0].is_ascii_lowercase()
-    {
-        bail!("{label} must start with a lowercase letter and contain only lowercase letters, digits, and hyphens");
-    }
-    Ok(())
-}
-
-fn config_key(value: &str, label: &str) -> Result<()> {
-    if value.is_empty()
-        || !value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
-        || !value.as_bytes()[0].is_ascii_lowercase()
-    {
-        bail!("{label} must start with a lowercase letter and contain only lowercase letters, digits, and underscores");
-    }
-    Ok(())
-}
-
-fn validate_wsgi(value: &str, key: &str) -> Result<()> {
-    let Some((module, callable)) = value.split_once(':') else {
-        bail!("{key} must use the form package.module:callable");
-    };
-    if !python_identifier(callable) || !module.split('.').all(python_identifier) {
-        bail!("{key} must use the form package.module:callable");
-    }
-    Ok(())
-}
-
-fn python_identifier(value: &str) -> bool {
-    let mut chars = value.chars();
-    chars.next().is_some_and(|ch| ch == '_' || ch.is_ascii_alphabetic())
-        && chars.all(|ch| ch == '_' || ch.is_ascii_alphanumeric())
-}
-
-fn safe_package_name(value: &str) -> bool {
-    value.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-'))
-}
-
-fn validate_service_path(value: &str) -> Result<()> {
-    const ALLOWED_PATH_CHARS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_.*-{}";
-    let path = Path::new(value);
-    if value.is_empty()
-        || value.chars().any(|character| !ALLOWED_PATH_CHARS.contains(character))
-        || path.components().any(|component| matches!(component, Component::ParentDir | Component::CurDir))
-    {
-        bail!("service path contains unsupported characters: {value}");
-    }
-    let allowed_root = [
-        "/usr/bin/",
-        "/bin/",
-        "{current}/",
-        "{releases}/",
-        "{shared}/",
-        "{runtime_dir}/",
-        "{site_logs}",
-        "{node}",
-        "{python}",
-        "{ruby}",
-    ];
-    if !allowed_root.iter().any(|root| value.starts_with(root)) {
-        bail!("service path must use a managed application or runtime root: {value}");
     }
     Ok(())
 }

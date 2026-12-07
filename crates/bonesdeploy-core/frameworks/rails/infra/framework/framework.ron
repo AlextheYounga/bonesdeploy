@@ -2,6 +2,7 @@ Framework(
     schema: 1,
     id: "rails",
     name: "Rails",
+    build_packages: ["build-essential"],
     questions: [
         (
             key: "ruby_version",

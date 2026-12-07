@@ -40,6 +40,9 @@ pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> R
     };
     let mut container = BuildContainer::start(&input, docker)?;
     let build_result = (|| {
+        let mut bootstrap = NamedTempFile::new().context("Failed to create builder bootstrap script")?;
+        bootstrap.write_all(include_bytes!("bootstrap.sh"))?;
+        container.run_script(bootstrap.path(), timeout)?;
         for script in scripts {
             let name = script.file_name().and_then(|value| value.to_str()).unwrap_or("<unknown>");
             println!("Running local build script {name}...");

@@ -2,6 +2,8 @@ Framework(
     schema: 1,
     id: "laravel",
     name: "Laravel",
+    build_packages: ["unzip"],
+    build_php_extensions: ["mbstring", "sqlite3", "xml"],
     questions: [(
         key: "php_version",
         label: "PHP version",

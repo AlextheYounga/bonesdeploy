@@ -13,6 +13,19 @@ die() {
 	exit 1
 }
 
+install_build_packages() {
+	local -a packages=()
+	local package
+	read -r -a packages <<<"${BONES_BUILD_APT_PACKAGES:-}"
+	packages+=("$@")
+	[ "${#packages[@]}" -gt 0 ] || return 0
+	for package in "${packages[@]}"; do
+		[[ "$package" =~ ^[[:alnum:]][[:alnum:]+.-]*$ ]] || die "Invalid build package: $package"
+	done
+	apt-get update
+	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+}
+
 on_error() {
 	local status=$?
 	echo "[bonesdeploy] Failed at line $LINENO: $BASH_COMMAND (status $status)" >&2
@@ -176,6 +189,7 @@ node_corepack_version() {
 
 node_ensure_corepack() {
 	export PATH="$NODE_DIR/bin:$PATH"
+	[ "${BONES_BUILD_COREPACK:-true}" = "true" ] || return 0
 
 	local target_version installed_version
 	target_version="$(node_corepack_version)"
@@ -193,11 +207,18 @@ node_ensure_corepack() {
 }
 
 install_node_dependencies() {
-	local version
+	local version major
 
 	version="$(node_resolve_version)"
 	node_assert_exact_version "$version"
 	node_configure_paths "$version"
+	major="${version%%.*}"
+	major="${major#"${major%%[!0]*}"}"
+	major="${major:-0}"
+	if [ "${#major}" -gt 2 ] || [ "$major" -ge 25 ]; then
+		apt-get update
+		DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libatomic1
+	fi
 
 	if node_is_installed "$version"; then
 		log "Using cached Node v${version}..."

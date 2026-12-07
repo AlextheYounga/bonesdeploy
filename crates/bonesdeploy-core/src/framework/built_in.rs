@@ -24,6 +24,18 @@ pub fn definition(id: &str) -> Result<Framework> {
     Ok(framework)
 }
 
+/// Returns the built-in definition for `id`, or `None` when `id` names no
+/// built-in package (for example a custom framework).
+///
+/// # Errors
+/// Returns an error when the built-in definition cannot be read or is invalid.
+pub fn find(id: &str) -> Result<Option<Framework>> {
+    if assets::get(&format!("{id}/{DEFINITION_PATH}")).is_none() {
+        return Ok(None);
+    }
+    definition(id).map(Some)
+}
+
 /// Returns the version a built-in framework declares for a runtime key such
 /// as `python_version`, or `None` when the identifier names no built-in
 /// package or the definition declares no value for the key.
@@ -31,10 +43,10 @@ pub fn definition(id: &str) -> Result<Framework> {
 /// # Errors
 /// Returns an error when the built-in definition cannot be interpreted.
 pub fn default_version(id: &str, key: &str) -> Result<Option<String>> {
-    if assets::get(&format!("{id}/{DEFINITION_PATH}")).is_none() {
+    let Some(framework) = find(id)? else {
         return Ok(None);
-    }
-    declared_version(&definition(id)?, key)
+    };
+    declared_version(&framework, key)
         .with_context(|| format!("Built-in framework {id} declares an invalid default for {key}"))
 }
 

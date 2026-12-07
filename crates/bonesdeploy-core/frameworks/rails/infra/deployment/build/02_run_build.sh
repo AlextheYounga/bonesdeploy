@@ -11,18 +11,6 @@ skip_unless_rails_project() {
 	fi
 }
 
-install_application_packages() {
-	apt-get update
-	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-		build-essential \
-		default-libmysqlclient-dev \
-		git \
-		libpq-dev \
-		libyaml-dev \
-		libsqlite3-dev \
-		pkg-config
-}
-
 install_bundle_dependencies() {
 	local bundler_version
 	[ -f Gemfile.lock ] || die "Gemfile.lock is required to build a Rails artifact"
@@ -52,7 +40,6 @@ main() {
 	skip_unless_rails_project
 	ruby_enable_toolchain
 	"$RUBY_BIN" -rrbconfig -e 'puts [RUBY_VERSION, RUBY_PATCHLEVEL, RUBY_PLATFORM, RbConfig::CONFIG["ruby_version"]].join(" ")' >.bonesdeploy-ruby-runtime
-	install_application_packages
 	install_bundle_dependencies
 	precompile_assets
 	rm -rf node_modules tmp/cache deployment/build

@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use serde::de::Error as DeError;
 use serde_json::Value;
 
-use crate::config::{Bones, build_env, is_numbered_shell_script, variables};
+use crate::config::{Bones, RuntimeBackend, build_env, is_numbered_shell_script, variables};
 use crate::framework::{self, DEFINITION_PATH, Framework};
 use crate::{mise, paths};
 
@@ -133,6 +133,14 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
     }
     mise::validate_version(&cfg.runtime.node_version)?;
     values.push(("NODE_VERSION".to_owned(), cfg.runtime.node_version.clone()));
+    let definition_path = source_context.join(DEFINITION_PATH);
+    let (build_packages, build_php_extensions, build_corepack) = match cfg.runtime.backend {
+        RuntimeBackend::Docker => (String::new(), String::new(), true),
+        RuntimeBackend::Native => native_build_inputs(cfg, &definition_path)?,
+    };
+    values.push((variables::BUILD_APT_PACKAGES.to_owned(), build_packages));
+    values.push((variables::BUILD_PHP_EXTENSIONS.to_owned(), build_php_extensions));
+    values.push((variables::BUILD_COREPACK.to_owned(), build_corepack.to_string()));
     for (key, variable) in [("python_version", "PYTHON_VERSION"), ("ruby_version", "RUBY_VERSION")] {
         if let Some(version) = runtime_version(cfg, source_context, key)? {
             mise::validate_version(&version)?;
@@ -145,6 +153,44 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
         ("BONES_MISE_BINARY_SHA256".to_owned(), mise::BINARY_SHA256.to_owned()),
     ]);
     Ok(values)
+}
+
+/// Resolves the build inputs a native build installs: the installed
+/// definition, filled from the built-in package for fields the definition
+/// predates, or the built-in package alone when no definition is installed.
+///
+/// # Errors
+/// Returns an error when the installed definition is invalid, names a
+/// different framework than the selected template, or cannot be read.
+fn native_build_inputs(cfg: &Bones, definition_path: &Path) -> Result<(String, String, bool)> {
+    let installed = match fs::read_to_string(definition_path) {
+        Ok(source) => Some(Framework::from_ron(&source)?),
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(error).with_context(|| format!("Failed to read {}", definition_path.display()));
+        }
+    };
+    let definition = match installed {
+        Some(definition) => {
+            if !cfg.runtime.template.is_empty() && definition.id != cfg.runtime.template {
+                bail!(
+                    "installed framework {} does not match selected framework {}",
+                    definition.id,
+                    cfg.runtime.template
+                );
+            }
+            Some(definition.with_build_input_fallbacks()?)
+        }
+        None => framework::built_in::find(&cfg.runtime.template)?,
+    };
+    let Some(definition) = definition else {
+        return Ok((String::new(), String::new(), true));
+    };
+    Ok((
+        definition.build_packages.unwrap_or_default().join(" "),
+        definition.build_php_extensions.unwrap_or_default().join(" "),
+        definition.build_corepack,
+    ))
 }
 
 /// Resolves a managed runtime version the way provisioning does: explicit

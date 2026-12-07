@@ -77,6 +77,93 @@ fn environment_uses_exact_configured_runtime_versions_and_rejects_build_override
 }
 
 #[test]
+fn environment_uses_only_packages_declared_in_the_installed_framework() -> Result<()> {
+    let dir = tempdir()?;
+    let definition = dir.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.template = "django".into();
+    for (packages, expected) in [
+        (r#""build-essential", "libsqlite3-dev""#, "build-essential libsqlite3-dev"),
+        (r#""build-essential", "libpq-dev""#, "build-essential libpq-dev"),
+        ("", ""),
+    ] {
+        fs::write(
+            &definition,
+            format!(
+                r#"Framework(schema: 1, id: "django", name: "Django",
+                build_packages: [{packages}], variants: [(web_root: "public", web: Static)])"#
+            ),
+        )?;
+        let values = build_contract::environment(&config, dir.path())?;
+        assert!(values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value == expected));
+    }
+    fs::write(dir.path().join(".env.build"), "BONES_BUILD_APT_PACKAGES=untrusted\n")?;
+    assert!(build_contract::environment(&config, dir.path()).is_err());
+    Ok(())
+}
+
+#[test]
+fn environment_keeps_definitions_written_before_build_inputs_existed() -> Result<()> {
+    let dir = tempdir()?;
+    let definition = dir.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.template = "rails".into();
+
+    fs::write(
+        &definition,
+        r#"Framework(schema: 1, id: "rails", name: "Rails", variants: [(web_root: "public", web: Static)])"#,
+    )?;
+    let values = build_contract::environment(&config, dir.path())?;
+    assert!(
+        values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value == "build-essential"),
+        "a definition without build inputs must inherit the built-in package"
+    );
+
+    fs::write(
+        &definition,
+        r#"Framework(schema: 1, id: "rails", name: "Rails", build_packages: [],
+        variants: [(web_root: "public", web: Static)])"#,
+    )?;
+    let values = build_contract::environment(&config, dir.path())?;
+    assert!(
+        values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value.is_empty()),
+        "an explicit empty declaration must not fall back"
+    );
+
+    fs::remove_file(&definition)?;
+    let values = build_contract::environment(&config, dir.path())?;
+    assert!(
+        values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value == "build-essential"),
+        "a missing definition must use the built-in package"
+    );
+    Ok(())
+}
+
+#[test]
+fn environment_rejects_unsafe_build_package_names() -> Result<()> {
+    let dir = tempdir()?;
+    let definition = dir.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
+    fs::write(
+        &definition,
+        r#"Framework(schema: 1, id: "django", name: "Django",
+        build_packages: ["libpq-dev;touch"], variants: [(web_root: "public", web: Static)])"#,
+    )?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.template = "django".into();
+    assert!(format!("{:#}", build_contract::environment(&config, dir.path()).unwrap_err()).contains("invalid package"));
+    fs::write(
+        &definition,
+        r#"Framework(schema: 1, id: "django", name: "Django",
+        build_php_extensions: ["curl;touch"], variants: [(web_root: "public", web: Static)])"#,
+    )?;
+    assert!(format!("{:#}", build_contract::environment(&config, dir.path()).unwrap_err()).contains("invalid package"));
+    Ok(())
+}
+
+#[test]
 fn environment_rejects_runtime_versions_that_are_not_exact_patch_releases() -> Result<()> {
     let dir = tempdir()?;
     let mut config = Bones::for_site("atlas");

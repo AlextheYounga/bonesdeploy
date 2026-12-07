@@ -4,16 +4,6 @@ set -Eeuo pipefail
 
 source /workspace/deployment/functions.sh
 
-install_application_packages() {
-	apt-get update
-	DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-		build-essential \
-		default-libmysqlclient-dev \
-		libpq-dev \
-		libsqlite3-dev \
-		pkg-config
-}
-
 main() {
 	if [ ! -f manage.py ]; then
 		log "manage.py not found; skipping Django build."
@@ -24,7 +14,6 @@ main() {
 	local wrapper_dir=".venv/bin"
 	python_enable_toolchain
 
-	install_application_packages
 	rm -rf "$packages_dir" .venv
 	mkdir -p "$packages_dir" "$wrapper_dir"
 

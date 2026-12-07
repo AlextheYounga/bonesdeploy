@@ -16,7 +16,29 @@ pub struct Framework {
     pub permissions: Vec<Permission>,
     #[serde(default)]
     pub shared: Vec<SharedDirectory>,
+    /// APT packages installed in the build container. `None` means the
+    /// installed definition predates the field; the built-in package supplies
+    /// its value so existing projects keep building.
+    #[serde(default, deserialize_with = "optional_sequence")]
+    pub build_packages: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "optional_sequence")]
+    pub build_php_extensions: Option<Vec<String>>,
+    #[serde(default = "default_build_corepack")]
+    pub build_corepack: bool,
     pub variants: Vec<Variant>,
+}
+
+fn default_build_corepack() -> bool {
+    true
+}
+
+/// Reads an absent declaration as `None` while keeping the natural RON form
+/// (`build_packages: ["unzip"]`) instead of requiring `Some([...])`.
+fn optional_sequence<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Vec::<String>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
