@@ -70,6 +70,10 @@ plans: focused provisioning modules build typed PreparedDeploy {
   deletion: provisioning/deletion.rs\nCLI confirms secret-free plan\nrevalidate before execution\nstop services before removing artifacts
 }
 
+phases: ProvisioningPlan\nordered phases of independent chains\nchains in one phase run concurrently\nlater phases wait for every chain\noperation accounting is merged {
+  class: plan
+}
+
 operations: provisioning/operations.rs\nnamed RustInfra operation registration\nshared shell registration + quoting {
   class: plan
 }
@@ -101,13 +105,14 @@ context -> selection
 selection.native -> plans
 selection.compose -> plans
 templates -> plans
-plans.server -> operations
-plans.site -> operations
-plans.backup -> operations
-plans.runtime -> operations
-plans.ssl -> operations
-plans.tunnel -> operations
-plans.deletion -> operations
+plans.server -> phases
+plans.site -> phases
+plans.backup -> phases
+plans.runtime -> phases
+plans.ssl -> phases
+plans.tunnel -> phases
+plans.deletion -> phases
+phases -> operations
 operations -> runtime
 runtime -> host: over SSH as root
 host -> etckeeper

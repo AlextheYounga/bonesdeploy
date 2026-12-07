@@ -77,6 +77,20 @@ impl Assets {
     }
 }
 
+pub(super) fn add_runtimes(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    plan: &RuntimePlan,
+    assets: &Assets,
+) -> Result<(), DeployError> {
+    match (plan, assets) {
+        (RuntimePlan::Server(plan), Assets::Server { install_mise, .. }) => {
+            languages::add(host, context, &plan.installers, install_mise.as_deref())
+        }
+        _ => Ok(()),
+    }
+}
+
 pub(super) fn add(
     host: &mut DeployHost<'_>,
     context: &ProvisioningContext,
@@ -89,15 +103,13 @@ pub(super) fn add(
         (RuntimePlan::Static { root }, Assets::Static { nginx }) => {
             add_static(host, context, template_data, root, nginx)
         }
-        (RuntimePlan::Server(plan), Assets::Server { nginx, apparmor, service, project_service, install_mise }) => {
-            server::add(
-                host,
-                context,
-                template_data,
-                plan,
-                server::Assets { nginx, apparmor, service, project_service, install_mise: install_mise.as_deref() },
-            )
-        }
+        (RuntimePlan::Server(plan), Assets::Server { nginx, apparmor, service, project_service, .. }) => server::add(
+            host,
+            context,
+            template_data,
+            plan,
+            server::Assets { nginx, apparmor, service, project_service },
+        ),
         (RuntimePlan::PhpFpm(plan), Assets::PhpFpm { nginx, service, php_pool, cleanup_pools }) => {
             php_fpm::add(host, context, template_data, plan, nginx, service, php_pool, cleanup_pools)
         }

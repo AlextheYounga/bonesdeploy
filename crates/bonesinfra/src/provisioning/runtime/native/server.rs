@@ -20,7 +20,6 @@ pub(super) struct Assets<'a> {
     pub(super) apparmor: &'a Path,
     pub(super) service: &'a Path,
     pub(super) project_service: &'a Path,
-    pub(super) install_mise: Option<&'a Path>,
 }
 
 pub(super) fn add(
@@ -30,7 +29,6 @@ pub(super) fn add(
     plan: &ServerPlan,
     assets: Assets<'_>,
 ) -> Result<(), DeployError> {
-    super::languages::add(host, context, &plan.installers, assets.install_mise)?;
     runtime_directory(host, context)?;
     log_directories(host, context)?;
     shared_directories(host, context, &plan.shared_directories)?;

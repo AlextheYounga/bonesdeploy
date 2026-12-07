@@ -6,18 +6,11 @@ use anyhow::Result;
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
 use bonesdeploy_core::framework::RuntimeCapability;
 use bonesinfra::frameworks;
-use bonesinfra::provisioning::{prepare_runtime, prepare_site_setup};
+use bonesinfra::provisioning::{ProvisioningPlan, prepare_runtime, prepare_site_setup};
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
-use rustinfra::operations::PreparedDeploy;
 
-fn names(deploy: &PreparedDeploy) -> Vec<String> {
-    deploy
-        .plan()
-        .operations
-        .iter()
-        .filter_map(|operation| deploy.operation(&operation.id))
-        .map(|operation| operation.display_name().to_owned())
-        .collect()
+fn names(plan: &ProvisioningPlan) -> Vec<String> {
+    plan.operation_names()
 }
 
 fn config(framework: &str) -> Bones {

@@ -12,7 +12,7 @@ release lifecycle, and per-site isolation.
 
 The diagram sources live in `docs/architecture/*.d2`; the page layout lives in
 `docs/architecture/page.html`. Install [D2](https://d2lang.com/tour/install/)
-(tested with 0.8.1), then regenerate the committed HTML from the repository root:
+(tested with 0.10.1), then regenerate the committed HTML from the repository root:
 
 ```bash
 bash scripts/generate-architecture.sh
@@ -75,6 +75,7 @@ behavior such as installing a backup passphrase or resolving a site manifest.
 | CLI prompts and command composition | `crates/bonesdeploy/src/commands` |
 | SSH/Git/GPG integrations | `crates/bonesdeploy/src/infra` and `commands/secrets` |
 | Provisioning inventory and execution | `crates/bonesinfra/src/execution.rs` |
+| Phased concurrent provisioning plans | `crates/bonesinfra/src/provisioning/plan.rs` |
 | Framework package contract | `bonesdeploy-core::framework` |
 | Framework package selection and installation | `crates/bonesdeploy/src/assets/frameworks.rs` |
 | Installed framework interpretation | `crates/bonesinfra/src/frameworks/mod.rs` |
@@ -141,14 +142,41 @@ configured. BonesRemote remains responsible for release-time Compose commands.
 3. `TemplateResolver` resolves shared templates from committed
    `infra/templates/` and optional package templates from
    `infra/framework/templates/`, without permitting traversal.
-4. A focused provisioning module builds a typed `PreparedDeploy`.
-5. `ProvisioningRuntime` executes the plan through RustInfra and returns stable
-   operation accounting.
+4. A focused provisioning module builds a phased `ProvisioningPlan` of typed
+   `PreparedDeploy` chains.
+5. `ProvisioningRuntime` executes every phase through RustInfra and merges
+   stable operation accounting from each chain.
 
 Server setup also validates Debian 12+ or Ubuntu 24.04+ on x86_64 before
 mutation. Trust-boundary values such as project names, hosts, ports, domains,
 emails, framework booleans, versions, and internal ports are validated before
 they enter paths or commands.
+
+## Provisioning concurrency
+
+A `ProvisioningPlan` groups independent chains into ordered phases. Chains
+inside one phase run concurrently over separate SSH connections, while each
+chain keeps its operations in registration order. A phase starts only after
+every chain in the previous phase succeeded, so a failure lets in-flight chains
+finish but stops later phases.
+
+Server setup installs packages and the configuration that depends on them
+(firewall, fail2ban, unattended upgrades, BonesRemote, sudoers) in one chain
+while deploy identity, kernel-module, and SSH hardening operations run in
+another; a final etckeeper phase records both. Runtime setup runs the slow
+package or language-runtime install beside independent filesystem, systemd,
+nginx, and AppArmor configuration, and activates services only after both
+chains finish.
+
+Concurrency is bounded by host mutation contracts:
+
+- every APT operation stays in one chain because dpkg accepts a single writer;
+- systemd, AppArmor, and nginx validation/reload operations stay ordered within
+  one chain;
+- site activation and the final etckeeper record run after every earlier chain.
+
+Single-shot lifecycle plans (`ssl`, `tunnel`, helpers, deletion) remain one
+sequential chain.
 
 ## Manifest and deletion
 

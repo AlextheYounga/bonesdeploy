@@ -241,7 +241,8 @@ perform their config, pull, and image-build steps locally and upload the release
 tree and exact service images. There is no server-side application build or
 pull fallback. Docker is a local build dependency for native builds and a
 production runtime dependency only for Compose sites. BonesDeploy automatically
-pulls its pinned native builder image when it is not already installed.
+pulls its pinned native builder image at build time when it is not already
+installed; `site setup` does not prepare the local builder.
 
 For CI or AI agents, pick a runtime template and pass variables non-interactively:
 
@@ -328,8 +329,10 @@ Do not run server setup concurrently from multiple projects. It mutates shared
 host resources such as package indexes and security configuration.
 
 This applies native RustInfra provisioning for framework services, per-site
-nginx, AppArmor, systemd, and language runtimes. Shared privileged templates
-come from `infra/templates/`; optional package templates come from
+nginx, AppArmor, systemd, and language runtimes. Server and runtime setup run
+independent provisioning chains concurrently while keeping package installs,
+service activation, and the final etckeeper record ordered. Shared privileged
+templates come from `infra/templates/`; optional package templates come from
 `infra/framework/templates/`.
 
 Site setup and runtime provisioning do not install or start Cloudflare. To
