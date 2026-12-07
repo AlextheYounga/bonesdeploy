@@ -144,7 +144,7 @@ fn every_framework_has_a_build_environment_example() -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("{framework} is missing .env.build"))?;
         assert!(content.contains("Committed, non-secret"), "{framework} must include build environment header");
         assert!(
-            content.contains("Runtime versions are selected in bonesdeploy.toml"),
+            content.contains("Runtime versions are selected in bonesdeploy.json"),
             "{framework} must document runtime source"
         );
         assert!(!content.contains("NODE_VERSION="), "{framework} must not duplicate managed runtime configuration");
@@ -226,7 +226,7 @@ fn framework_answers_accept_boolean_template_settings() -> Result<()> {
     answers.insert("static".into(), serde_json::Value::Bool(true));
     let config: Runtime = serde_json::from_value(serde_json::Value::Object(answers))?;
     assert_eq!(config.extra.get("static").map(ToString::to_string).as_deref(), Some("true"));
-    assert!(toml::to_string(&config)?.contains("static = true"));
+    assert!(serde_json::to_string(&config)?.contains("\"static\":true"));
     Ok(())
 }
 

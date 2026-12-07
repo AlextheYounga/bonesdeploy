@@ -10,12 +10,10 @@ use bonesdeploy_core::config::{
     production_application_keys, validate_host, validate_runtime,
 };
 use tempfile::tempdir;
-use toml::de::Error;
-use toml::map::Map;
 
 #[test]
-fn omitted_nested_sections_keep_app_defaults() -> Result<(), Error> {
-    let app: App = toml::from_str("")?;
+fn omitted_nested_sections_keep_app_defaults() -> Result<()> {
+    let app: App = serde_json::from_str("{}")?;
     assert_eq!(app.ssh_user, "root");
     assert_eq!(app.port, "22");
     assert_eq!(app.branch, "main");
@@ -50,10 +48,8 @@ fn deploy_user_defaults_to_deploy() {
 
 #[test]
 fn removed_runtime_shared_configuration_is_rejected() {
-    let runtime = Runtime {
-        extra: BTreeMap::from([(String::from("shared"), toml::Value::Table(Map::new()))]),
-        ..Runtime::default()
-    };
+    let runtime =
+        Runtime { extra: BTreeMap::from([(String::from("shared"), serde_json::json!({}))]), ..Runtime::default() };
     assert!(validate_runtime(&runtime).is_err());
 }
 
@@ -71,16 +67,16 @@ fn build_timeout_of_zero_disables_the_timeout() {
 }
 
 #[test]
-fn build_timeout_parses_from_toml() -> Result<()> {
-    let config: Bones = toml::from_str("[build]\ntimeout_seconds = 120\n")?;
+fn build_timeout_parses_from_json() -> Result<()> {
+    let config: Bones = serde_json::from_str(r#"{"build":{"timeout_seconds":120}}"#)?;
     assert_eq!(build_timeout_seconds(&config), Some(120));
     Ok(())
 }
 
 #[test]
-fn toml_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
+fn json_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("bonesdeploy.toml");
+    let config_path = dir.path().join("bonesdeploy.json");
     let env_path = dir.path().join(".env");
     let mut expected = Bones::for_site("atlas");
     expected.ssh_user = "deploy".into();
@@ -90,7 +86,7 @@ fn toml_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     expected.domain = "atlas.example.com".into();
     expected.email = "ops@example.com".into();
     expected.runtime.template = "laravel".into();
-    expected.runtime.extra.insert("php_version".into(), toml::Value::String("8.5".into()));
+    expected.runtime.extra.insert("php_version".into(), serde_json::json!("8.5"));
     expected.build.timeout_seconds = 120;
     expected.backup.schedule = "30 3 * * 0".into();
     expected.backup.retention_days = 14;
@@ -99,12 +95,12 @@ fn toml_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     config::write_project_config(&expected, &config_path)?;
     config::write_local_environment(&expected, &env_path)?;
 
-    let toml = fs::read_to_string(&config_path)?;
-    assert!(toml.contains("project_name = \"atlas\""));
-    assert!(toml.contains("timeout_seconds = 120"));
-    assert!(!toml.contains("192.0.2.10"));
-    assert!(!toml.contains("ops@example.com"));
-    assert!(!toml.contains("secret-passphrase"));
+    let json = fs::read_to_string(&config_path)?;
+    assert!(json.contains("\"project_name\": \"atlas\""));
+    assert!(json.contains("\"timeout_seconds\": 120"));
+    assert!(!json.contains("192.0.2.10"));
+    assert!(!json.contains("ops@example.com"));
+    assert!(!json.contains("secret-passphrase"));
     let loaded = config::load(&config_path)?;
     assert_eq!(loaded.project_name, expected.project_name);
     assert_eq!(loaded.ssh_user, expected.ssh_user);
@@ -139,14 +135,14 @@ fn dotenv_preserves_application_text_and_config_like_names() -> Result<()> {
 #[test]
 fn dotenv_rejects_public_bonesdeploy_configuration() {
     let error = config::validate_dotenv("BONES_BRANCH=main\n").expect_err("public config must be rejected");
-    assert!(error.to_string().contains("bonesdeploy.toml"));
+    assert!(error.to_string().contains("bonesdeploy.json"));
 }
 
 #[test]
-fn toml_rejects_unknown_fields() -> Result<()> {
+fn json_rejects_unknown_fields() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("bonesdeploy.toml");
-    fs::write(&config_path, "[app]\nproject_name = \"atlas\"\ntypo = true\n")?;
+    let config_path = dir.path().join("bonesdeploy.json");
+    fs::write(&config_path, r#"{"app":{"project_name":"atlas","typo":true}}"#)?;
     fs::write(dir.path().join(".env"), "")?;
     let error = config::load(&config_path).expect_err("unknown app fields must be rejected");
     assert!(format!("{error:#}").contains("unknown field `typo`"));
@@ -156,7 +152,7 @@ fn toml_rejects_unknown_fields() -> Result<()> {
 #[test]
 fn load_requires_the_sibling_environment_file() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("bonesdeploy.toml");
+    let config_path = dir.path().join("bonesdeploy.json");
     config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
     assert!(config::load(&config_path).is_err());
     Ok(())

@@ -152,16 +152,10 @@ impl ServerContext {
     }
 }
 
-fn scalar_json(key: &str, value: &toml::Value) -> Result<Value> {
+fn scalar_json(key: &str, value: &Value) -> Result<Value> {
     match value {
-        toml::Value::String(value) => Ok(json!(value)),
-        toml::Value::Integer(value) => Ok(json!(value)),
-        toml::Value::Float(value) => serde_json::Number::from_f64(*value)
-            .map(Value::Number)
-            .ok_or_else(|| anyhow::anyhow!("invalid framework value `{key}`")),
-        toml::Value::Boolean(value) => Ok(json!(value)),
-        toml::Value::Datetime(value) => Ok(json!(value.to_string())),
-        toml::Value::Array(_) | toml::Value::Table(_) => {
+        Value::String(_) | Value::Number(_) | Value::Bool(_) => Ok(value.clone()),
+        Value::Null | Value::Array(_) | Value::Object(_) => {
             bail!("Runtime framework value `{key}` must be a scalar")
         }
     }

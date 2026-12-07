@@ -44,7 +44,7 @@ fn bootstrap_ssh_user_resolves_defaults_config_and_whitespace() {
 #[test]
 fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let path = temp.path().join("bonesdeploy.toml");
+    let path = temp.path().join("bonesdeploy.json");
     let env_path = temp.path().join(".env");
     let mut config = sample_config("phoenix");
     config.domain = String::from("app.example.com");
@@ -147,18 +147,16 @@ fn environment_examples_use_project_name_in_shared_paths() -> Result<()> {
 
 #[test]
 fn build_environments_use_selected_language_versions() -> Result<()> {
-    for (framework, key, version, expected, old) in
-        [("laravel", names::PHP_VERSION, "8.3", "PHP_VERSION=8.3", "PHP_VERSION=8.5")]
-    {
-        let runtime: Runtime = serde_json::from_value(Value::Object(
-            [(key.to_string(), Value::String(version.to_string()))].into_iter().collect(),
-        ))?;
-        let environment = Framework::parse(framework)?
-            .build_environment_example(&runtime)?
-            .ok_or_else(|| anyhow::anyhow!("missing build environment"))?;
-        assert!(environment.contains(expected));
-        assert!(!environment.contains(old));
-    }
+    let (framework, key, version, expected, old) =
+        ("laravel", names::PHP_VERSION, "8.3", "PHP_VERSION=8.3", "PHP_VERSION=8.5");
+    let runtime: Runtime = serde_json::from_value(Value::Object(
+        [(key.to_string(), Value::String(version.to_string()))].into_iter().collect(),
+    ))?;
+    let environment = Framework::parse(framework)?
+        .build_environment_example(&runtime)?
+        .ok_or_else(|| anyhow::anyhow!("missing build environment"))?;
+    assert!(environment.contains(expected));
+    assert!(!environment.contains(old));
 
     let rails = Framework::parse("rails")?
         .build_environment_example(&Runtime::default())?

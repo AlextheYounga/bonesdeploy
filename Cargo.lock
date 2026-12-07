@@ -283,7 +283,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "toml",
 ]
 
 [[package]]
@@ -302,7 +301,6 @@ dependencies = [
  "shlex",
  "tempfile",
  "tokio",
- "toml",
 ]
 
 [[package]]

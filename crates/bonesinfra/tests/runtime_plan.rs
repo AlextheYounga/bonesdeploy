@@ -261,7 +261,7 @@ fn selects_next_and_nuxt_static_or_server_plans_from_typed_config() -> Result<()
         for is_static in [true, false] {
             let project = tempfile::tempdir()?;
             let mut config = config(framework);
-            config.runtime.extra.insert(names::IS_STATIC.to_owned(), toml::Value::Boolean(is_static));
+            config.runtime.extra.insert(names::IS_STATIC.to_owned(), serde_json::json!(is_static));
             bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
             let context = ProvisioningContext::from_bones(&config)?;
             let runtime = ProvisioningRuntime::new(&context.server)?;
@@ -284,7 +284,7 @@ fn uses_generic_placeholder_without_framework_placeholder_processes() -> Result<
         let project = tempfile::tempdir()?;
         let mut config = config(framework);
         if matches!(framework, "next" | "nuxt") {
-            config.runtime.extra.insert(names::IS_STATIC.to_owned(), toml::Value::Boolean(false));
+            config.runtime.extra.insert(names::IS_STATIC.to_owned(), serde_json::json!(false));
         }
         bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
         let context = ProvisioningContext::from_bones(&config)?;
