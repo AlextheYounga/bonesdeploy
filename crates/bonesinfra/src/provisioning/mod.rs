@@ -2,6 +2,7 @@ mod backup;
 mod deletion;
 mod helpers;
 mod operations;
+mod plan;
 mod runtime;
 mod server;
 mod site;
@@ -10,6 +11,7 @@ mod tunnel;
 
 pub use deletion::{apply_site_delete, prepare_site_delete};
 pub use helpers::{apply_helpers, prepare_helpers};
+pub use plan::{ProvisioningChain, ProvisioningPlan};
 pub use runtime::{apply_runtime, prepare_runtime};
 pub use server::{apply_server_setup, prepare_server_setup};
 pub use site::{apply_site_setup, prepare_site_setup};

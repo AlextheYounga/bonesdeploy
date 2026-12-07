@@ -344,7 +344,8 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
   - Sends the artifact built from the configured local branch; production does not resolve a source branch.
 
 - **server setup**
-  - Calls native `bonesinfra::provisioning::apply_server_setup`, which builds and executes a RustInfra plan directly from `Bones`.
+  - Calls native `bonesinfra::provisioning::apply_server_setup`, which builds a phased RustInfra plan directly from `Bones`.
+  - Runs packages plus the configuration that depends on them (firewall, fail2ban, unattended upgrades, BonesRemote, sudoers) in one chain while deploy identity, kernel-module, and SSH hardening operations run in a second chain; the etckeeper record waits for both.
   - Provisions shared packages, hardening (including an sshd drop-in that disables password login for root), firewall, deploy identity, BonesRemote roots and binary, and sudoers.
   - Installs etckeeper and initializes `/etc` as a Git-backed etckeeper repository using package defaults.
   - Every successful mutating BonesInfra provisioning flow (server, site, services, runtime, SSL, helpers) ends with an etckeeper commit of its resulting `/etc` changes; read-only `manifest` and patch flows do not commit.
@@ -367,6 +368,7 @@ clearly because release binaries currently support only `x86_64` Debian/Ubuntu.
 - **site runtime**:
   - Reapplies the configured runtime settings from `bonesdeploy.toml` to the host and provisions the selected framework's runtime.
     - Calls native `bonesinfra::provisioning::apply_runtime` against the configured host as the configured `ssh_user`.
+  - Native server frameworks and Compose runtimes execute a phased plan: the slow package or language-runtime install runs beside independent filesystem, systemd, nginx, and AppArmor configuration, and service activation waits for both chains.
   - Native sites run project and framework provisioning. Compose sites configure Docker's official Debian/Ubuntu apt repository, install Docker Engine and the Compose plugin, render the generic Compose systemd unit, and optionally configure nginx for `runtime.compose_port`.
   - Configures per-site runtime assets: AppArmor profile, nginx router + per-site config + systemd service, and runs `bonesremote doctor`.
   - Does not install, configure, or start Cloudflare Quick Tunnels. Temporary public ingress is an explicit `site tunnel` lifecycle.

@@ -97,14 +97,17 @@ impl StatefulOperation for DockerRepository {
     }
 }
 
-pub(super) fn add(
+pub(super) fn add_install(host: &mut DeployHost<'_>, assets: &Assets) -> Result<(), DeployError> {
+    install_docker(host, &assets.docker_source)
+}
+
+pub(super) fn add_configuration(
     host: &mut DeployHost<'_>,
     context: &ProvisioningContext,
     data: &Map<String, Value>,
     assets: &Assets,
 ) -> Result<(), DeployError> {
     remove_stale_runtime(host, context)?;
-    install_docker(host, &assets.docker_source)?;
     if context.compose_port.is_some() {
         common::setup(host, context, data, &assets.common, true)?;
     } else {
@@ -138,12 +141,19 @@ pub(super) fn add(
         nginx.mode = FileMode::from_bits(0o640);
         template(host, "Deploy per-site app nginx config", nginx)?;
     }
-    if context.compose_port.is_some() {
-        common::finish(host, context, &assets.common)?;
-    } else {
-        common::enable_site_target(host, context)?;
-    }
     Ok(())
+}
+
+pub(super) fn finish(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    assets: &Assets,
+) -> Result<(), DeployError> {
+    if context.compose_port.is_some() {
+        common::finish(host, context, &assets.common)
+    } else {
+        common::enable_site_target(host, context)
+    }
 }
 
 fn install_docker(host: &mut DeployHost<'_>, docker_source: &Path) -> Result<(), DeployError> {

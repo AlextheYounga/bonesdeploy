@@ -325,8 +325,10 @@ Do not run server setup concurrently from multiple projects. It mutates shared
 host resources such as package indexes and security configuration.
 
 This applies native RustInfra provisioning for framework services, per-site
-nginx, AppArmor, systemd, and language runtimes. Shared privileged templates
-come from `infra/templates/`; optional package templates come from
+nginx, AppArmor, systemd, and language runtimes. Server and runtime setup run
+independent provisioning chains concurrently while keeping package installs,
+service activation, and the final etckeeper record ordered. Shared privileged
+templates come from `infra/templates/`; optional package templates come from
 `infra/framework/templates/`.
 
 Site setup and runtime provisioning do not install or start Cloudflare. To

@@ -37,14 +37,8 @@ fn site_setup_plan_registers_the_complete_base_site_sequence() -> Result<()> {
     let context = ProvisioningContext::from_bones(&config())?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
 
-    let deploy = prepare_site_setup(&context, &runtime, &TemplateResolver::new(project.path()))?;
-    let names = deploy
-        .plan()
-        .operations
-        .iter()
-        .filter_map(|operation| deploy.operation(&operation.id))
-        .map(|operation| operation.display_name().to_owned())
-        .collect::<Vec<_>>();
+    let plan = prepare_site_setup(&context, &runtime, &TemplateResolver::new(project.path()))?;
+    let names = plan.operation_names();
 
     assert_eq!(names.first().map(String::as_str), Some("Ensure runtime group exists"));
     assert!(names.iter().any(|name| name == "Seed placeholder index page"));
@@ -64,14 +58,8 @@ fn site_setup_plan_omits_backup_operations_when_unconfigured() -> Result<()> {
     let context = ProvisioningContext::from_bones(&config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
 
-    let deploy = prepare_site_setup(&context, &runtime, &TemplateResolver::new(project.path()))?;
-    let names = deploy
-        .plan()
-        .operations
-        .iter()
-        .filter_map(|operation| deploy.operation(&operation.id))
-        .map(|operation| operation.display_name().to_owned())
-        .collect::<Vec<_>>();
+    let plan = prepare_site_setup(&context, &runtime, &TemplateResolver::new(project.path()))?;
+    let names = plan.operation_names();
 
     assert!(!names.iter().any(|name| name == "Install root-only Borg passphrase file"));
     assert!(!names.iter().any(|name| name == "Install scheduled backup cron entry"));
