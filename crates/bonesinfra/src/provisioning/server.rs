@@ -24,7 +24,6 @@ use super::operations::{
 use crate::{ProvisioningReport, ProvisioningRuntime, ServerContext, TemplateResolver, reject_custom_provisioning};
 
 const BASE_PACKAGES: &[&str] = &[
-    "build-essential",
     "borgbackup",
     "ca-certificates",
     "fail2ban",

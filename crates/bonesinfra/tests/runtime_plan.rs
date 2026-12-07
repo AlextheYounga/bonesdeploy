@@ -101,6 +101,47 @@ fn provisions_unknown_service_framework_from_installed_definition() -> Result<()
 }
 
 #[test]
+fn framework_libraries_are_installed_before_the_managed_runtime_is_validated() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let config = config("rails");
+    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+    let definition = project.path().join("infra/framework/framework.ron");
+    let source = fs::read_to_string(&definition)?.replace(
+        "RubyVersion(version: \"ruby_version\")",
+        "RubyVersion(version: \"ruby_version\"), Apt(packages: [\"libpq5\"])",
+    );
+    fs::write(&definition, source)?;
+    let context = ProvisioningContext::from_bones(&config)?;
+    let runtime = ProvisioningRuntime::new(&context.server)?;
+    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
+    let libraries = operations.iter().position(|name| name == "Install framework apt packages");
+    let ruby = operations.iter().position(|name| name.starts_with("Install managed ruby "));
+    assert!(matches!((libraries, ruby), (Some(libraries), Some(ruby)) if libraries < ruby));
+    Ok(())
+}
+
+#[test]
+fn node_25_runtime_provisions_libatomic_before_installing_node() -> Result<()> {
+    for (version, needs_atomic) in [("24.19.0", false), ("25.9.0", true)] {
+        let project = tempfile::tempdir()?;
+        let mut config = config("sveltekit");
+        config.runtime.node_version = version.into();
+        bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+        let context = ProvisioningContext::from_bones(&config)?;
+        let runtime = ProvisioningRuntime::new(&context.server)?;
+        let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
+        let atomic = operations.iter().position(|name| name == "Install Node runtime library");
+        let node = operations.iter().position(|name| name == &format!("Install managed node {version}"));
+        assert_eq!(atomic.is_some(), needs_atomic);
+        assert!(node.is_some(), "Node runtime installation missing");
+        if let (Some(atomic), Some(node)) = (atomic, node) {
+            assert!(atomic < node, "Node library must be installed first");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn provisions_legacy_django_snapshots_from_the_framework_default() -> Result<()> {
     let project = tempfile::tempdir()?;
     let definition = project.path().join("infra/framework/framework.ron");
@@ -200,6 +241,34 @@ fn rejects_php_versions_that_could_escape_the_managed_runtime() -> Result<()> {
 
     assert!(format!("{error:#}").contains("numeric major.minor"));
     assert!(!project.path().join("pwned").exists());
+    Ok(())
+}
+
+#[test]
+fn php_framework_can_declare_extra_runtime_packages() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let definition = project.path().join("infra/framework/framework.ron");
+    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
+    fs::write(
+        &definition,
+        r#"Framework(
+    schema: 1,
+    id: "acme-php",
+    name: "Acme PHP",
+    defaults: (values: {"php_version": String("8.5")}),
+    variants: [(
+        web_root: "public",
+        install: [Php(version: "php_version", extensions: ["curl"], composer: false),
+                  Apt(packages: ["libpq5"])],
+        web: FastCgi(version: "php_version", template: None),
+    )],
+)"#,
+    )?;
+    let context = ProvisioningContext::from_bones(&config("acme-php"))?;
+    let frameworks::RuntimePlan::PhpFpm(plan) = frameworks::plan(&context, project.path())? else {
+        return Err(anyhow::anyhow!("expected PHP-FPM plan"));
+    };
+    assert_eq!(plan.packages, ["libpq5"]);
     Ok(())
 }
 

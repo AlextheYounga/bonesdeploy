@@ -52,6 +52,7 @@ pub struct PhpFpmPlan {
     pub version: String,
     pub extensions: Vec<String>,
     pub composer: bool,
+    pub packages: Vec<String>,
     pub nginx_template: Option<String>,
     pub shared_directories: Vec<String>,
     pub services: Vec<ProjectServicePlan>,

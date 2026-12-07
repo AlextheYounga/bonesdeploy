@@ -29,8 +29,8 @@ Framework(
         web_root: "public",
         install: [Php(
             version: "php_version",
-            extensions: ["bcmath", "curl", "gd", "intl", "mbstring", "mysql", "sqlite3", "xml", "zip"],
-            composer: true,
+            extensions: ["mbstring", "sqlite3", "xml"],
+            composer: false,
         )],
         web: FastCgi(version: "php_version", template: None),
         services: [(

@@ -46,8 +46,13 @@ pub fn plan(context: &ProvisioningContext, project_root: &Path) -> Result<Runtim
         Web::FastCgi { version, template } => {
             let version = values.string(version)?;
             validate_php_version(&version)?;
-            if variant.install.len() != 1 {
-                bail!("FastCGI runtime supports exactly one PHP installer");
+            if variant.install.iter().filter(|installer| matches!(installer, Installer::Php { .. })).count() != 1
+                || variant
+                    .install
+                    .iter()
+                    .any(|installer| !matches!(installer, Installer::Php { .. } | Installer::Apt { .. }))
+            {
+                bail!("FastCGI runtime supports one PHP installer and optional apt packages");
             }
             let installer = variant.install.iter().find_map(|installer| match installer {
                 Installer::Php { version: installer_version, extensions, composer }
@@ -67,6 +72,15 @@ pub fn plan(context: &ProvisioningContext, project_root: &Path) -> Result<Runtim
                 version,
                 extensions,
                 composer,
+                packages: variant
+                    .install
+                    .iter()
+                    .filter_map(|installer| match installer {
+                        Installer::Apt { packages } => Some(packages.iter().cloned()),
+                        _ => None,
+                    })
+                    .flatten()
+                    .collect(),
                 nginx_template: template.clone(),
                 shared_directories: framework.shared.iter().map(|directory| directory.path.clone()).collect(),
                 services,

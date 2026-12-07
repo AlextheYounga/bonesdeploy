@@ -16,19 +16,27 @@ pub(super) fn add(
     script: Option<&Path>,
 ) -> Result<(), DeployError> {
     if installers.iter().any(|installer| installer.managed_runtime().is_some()) {
-        let mut packages = PackagesInput::new([
-            "ca-certificates",
-            "curl",
-            "xz-utils",
-            "util-linux",
-            "libffi8",
-            "libyaml-0-2",
-            "libpq5",
-            "libsqlite3-0",
-            "libmariadb3",
-        ]);
+        let mut packages = PackagesInput::new(["ca-certificates", "curl", "util-linux"]);
         packages.update = true;
         host.add_stateful(Packages, packages, named("Install managed runtime libraries"))?;
+    }
+    if installers.iter().any(|installer| match installer {
+        RuntimeInstaller::Node { version } => {
+            let major = version.split('.').next().unwrap_or_default().trim_start_matches('0');
+            major.len() > 2 || major.parse::<u8>().is_ok_and(|major| major >= 25)
+        }
+        _ => false,
+    }) {
+        let mut packages = PackagesInput::new(["libatomic1"]);
+        packages.update = true;
+        host.add_stateful(Packages, packages, named("Install Node runtime library"))?;
+    }
+    for installer in installers {
+        if let RuntimeInstaller::Apt { packages } = installer {
+            let mut input = PackagesInput::new(packages.clone());
+            input.update = true;
+            host.add_stateful(Packages, input, named("Install framework apt packages"))?;
+        }
     }
     for installer in installers {
         if let Some((tool, version)) = installer.managed_runtime() {
@@ -59,10 +67,6 @@ pub(super) fn add(
                 &format!("Validate managed {tool} as runtime user"),
                 &format!("{} --version", escaped(&mise::site_binary(&context.paths.project_root, tool))?),
             )?;
-        } else if let RuntimeInstaller::Apt { packages } = installer {
-            let mut input = PackagesInput::new(packages.clone());
-            input.update = true;
-            host.add_stateful(Packages, input, named("Install framework apt packages"))?;
         }
     }
     Ok(())

@@ -275,12 +275,37 @@ examples under `infra/framework/`, and build or prepare scripts under
 - `frameworks/vue/`        → Vue (Node)
 - `frameworks/rails/`      → Rails (the production host's distribution Ruby + Puma)
 
-Django site setup installs distribution Python, virtualenv support, development headers, and native package build dependencies from the host's configured Debian or Ubuntu APT repositories. The legacy `python_version` setting is accepted but no longer selects an interpreter. The local build installs `requirements.txt` into `.python-packages` and packages release launchers under `.venv/bin`; remote prepare only validates the packaged application, runs migrations, and collects static files. Deployment does not require production package-index access, and incompatible artifacts fail before activation.
+Django site setup installs the exact `python_version` through mise and only the
+runtime libraries the definition declares in `Apt(packages: [...])`. The bundled
+definition declares none: the mise Python build bundles SQLite, FFI, and its
+standard extensions. The local build installs `requirements.txt` into
+`.python-packages` and packages release launchers under `.venv/bin`; remote
+prepare only validates the packaged application, runs migrations, and collects
+static files. Build-time headers and compilers come from the definition's
+`build_packages` and run only in the build container. Deployment does not
+require production package-index access, and incompatible artifacts fail before
+activation.
 
-Rails site setup installs Ruby, Bundler, development headers, and native gem build dependencies from the host's configured Debian or Ubuntu APT repositories. The exact `ruby_version` setting controls only the local build toolchain. The local build packages the production `vendor/bundle`; remote prepare checks that bundle and runs migrations without installing or compiling gems. Incompatible artifacts fail before activation, and deployment does not require production gem-source access.
+Rails site setup installs the exact `ruby_version` through mise and only the
+runtime libraries the definition declares; the bundled definition declares none
+because the mise Ruby build statically links SQLite, YAML, and FFI. The local
+build packages the production `vendor/bundle`; remote prepare checks that bundle
+and runs migrations without installing or compiling gems. Build-time headers and
+compilers come from `build_packages` and run only in the build container.
+Incompatible artifacts fail before activation, and deployment does not require
+production gem-source access.
 
 Packages declare typed framework settings, runtime shape, permissions, shared
-paths, services, and deployment assets. BonesInfra interprets the installed
+paths, services, and deployment assets. They also declare `build_packages`,
+`build_php_extensions`, and `build_corepack` for the local builder. Installed
+definitions written before those fields existed fall back to the built-in
+package's declarations, so an updated BonesDeploy keeps existing projects
+building. The pinned
+`buildpack-deps:bookworm-curl` builder installs the declared build packages
+before running scripts; Node 25+ also receives `libatomic1` in the builder and
+on native Node servers. Managed runtime installation needs `curl`, CA
+certificates, and `flock`; mise extracts the supported runtime archives without
+`xz-utils`. BonesInfra interprets the installed
 definition without framework-name dispatch; Rust continues to own privileged
 capabilities and system paths.
 

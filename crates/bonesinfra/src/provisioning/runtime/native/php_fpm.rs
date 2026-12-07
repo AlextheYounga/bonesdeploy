@@ -111,8 +111,9 @@ fn install_php(host: &mut DeployHost<'_>, plan: &PhpFpmPlan) -> Result<(), Deplo
         ". /etc/os-release; printf 'deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php %s main\\n' \"$VERSION_CODENAME\" > /etc/apt/sources.list.d/php.list",
     )?;
     let prefix = format!("php{}", plan.version);
-    let mut packages = vec![prefix.clone(), format!("{prefix}-cli"), format!("{prefix}-fpm")];
+    let mut packages = vec![format!("{prefix}-cli"), format!("{prefix}-fpm")];
     packages.extend(plan.extensions.iter().map(|extension| format!("{prefix}-{extension}")));
+    packages.extend(plan.packages.iter().cloned());
     if plan.composer {
         packages.push("composer".to_owned());
     }

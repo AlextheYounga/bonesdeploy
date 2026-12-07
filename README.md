@@ -239,6 +239,9 @@ tree and exact service images. There is no server-side application build or
 pull fallback. Docker is a local build dependency for native builds and a
 production runtime dependency only for Compose sites. BonesDeploy automatically
 pulls its pinned native builder image when it is not already installed.
+Build tools such as Composer and compilers run in the local builder rather than
+being installed as part of the standard server setup. The server still receives
+the runtime and libraries needed to run the application.
 
 For CI or AI agents, pick a runtime template and pass variables non-interactively:
 
@@ -272,6 +275,47 @@ Read them when something breaks.
 installed `infra/framework/framework.ron` is authoritative for native runtime
 selection. Edit and commit project-local package files when needed; use
 `bonesdeploy update` to refresh the managed shared template snapshot.
+
+For native proxy and PHP-FPM apps, declare required server libraries in the selected
+variant's `install` list. For example, a Django app with PostgreSQL can add
+`"libpq5"` to its `Apt(packages: [...])` declaration. The bundled Django and
+Rails definitions declare no extra runtime libraries because the mise-managed
+Python and Ruby builds bundle SQLite, YAML, and FFI. Add the libraries required
+by native dependencies (such as database client libraries) before provisioning.
+
+Django and Rails declare APT build packages in the definition's `build_packages`
+field. Django's default declares none because its dependencies install without
+compilation. Rails defaults to `build-essential` so native gems compile. An app
+using PostgreSQL or MySQL adds `libpq-dev` or `default-libmysqlclient-dev`
+(with `pkg-config` when its build needs it) to `build_packages` and declares the
+matching runtime library in the variant's `Apt(packages: [...])`. Laravel uses
+`build_packages` for general build tools and `build_php_extensions` for its
+build-time PHP extensions; change the latter independently of the PHP
+extensions in its runtime `Php` declaration. Other build scripts install their
+own dependencies. BonesDeploy installs the declared `build_packages` before
+build scripts run. The pinned `buildpack-deps:bookworm-curl` image provides the
+base tools and network support.
+
+The bundled defaults cover fresh demo applications. Declare what your app uses:
+- Laravel extensions dropped from the default (`mysql`, `pgsql`, `curl`, `zip`,
+  `intl`, `gd`, `bcmath`) in `build_php_extensions` and the runtime `Php`
+  extensions.
+- `build-essential` when a Django dependency builds from source, plus database
+  client headers as described above.
+- `build-essential` and `python3` for Node packages that compile with `node-gyp`.
+- `git` for Composer dependencies installed from version control.
+
+When Node 25 or later is selected, BonesDeploy also installs `libatomic1`
+where that Node runtime is used: in the builder and, for native Node services,
+on the server.
+Node builds enable Corepack by default; set `build_corepack: false` in the
+framework definition if the app and its build scripts use neither pnpm nor Yarn.
+
+Existing framework snapshots are not rewritten automatically. Missing build
+inputs fall back to the built-in package so older snapshots keep building, but
+runtime libraries are taken from the installed definition: declare what your app
+needs before re-provisioning. Provisioning does not uninstall packages already
+present on a host.
 
 To initialize from a package on disk, pass its directory:
 
