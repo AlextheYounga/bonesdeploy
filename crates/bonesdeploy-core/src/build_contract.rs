@@ -117,11 +117,11 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
             let selected = if runtime_key == "node_version" {
                 Some(cfg.runtime.node_version.as_str())
             } else {
-                cfg.runtime.extra.get(runtime_key).and_then(toml::Value::as_str)
+                cfg.runtime.extra.get(runtime_key).and_then(serde_json::Value::as_str)
             };
             if !value.is_empty() && selected != Some(value.as_str()) {
                 bail!(
-                    ".env.build `{key}` conflicts with runtime.{runtime_key}; select the version in bonesdeploy.toml and remove this override"
+                    ".env.build `{key}` conflicts with runtime.{runtime_key}; select the version in bonesdeploy.json and remove this override"
                 );
             }
             continue;

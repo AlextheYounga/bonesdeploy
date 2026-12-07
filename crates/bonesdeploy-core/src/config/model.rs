@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::paths;
 
 pub const PROJECT_SETUP_ERROR: &str =
-    "bonesdeploy.toml, root .env, and infra/ are required. Run `bonesdeploy init` first.";
+    "bonesdeploy.json, root .env, and infra/ are required. Run `bonesdeploy init` first.";
 pub const RUNTIME_PYTHON_VERSION: &str = "python_version";
 pub const RUNTIME_RUBY_VERSION: &str = "ruby_version";
 pub const BACKUP_SCHEDULE_DEFAULT: &str = "0 0 * * *";
@@ -177,13 +177,13 @@ pub struct Runtime {
     #[serde(default = "default_node_version")]
     pub node_version: String,
     #[serde(default)]
-    pub permissions: Option<toml::Value>,
+    pub permissions: Option<serde_json::Value>,
     #[serde(default)]
     pub compose_port: Option<u16>,
     #[serde(default = "default_compose_wait_timeout")]
     pub compose_wait_timeout: u16,
     #[serde(flatten)]
-    pub extra: BTreeMap<String, toml::Value>,
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for Runtime {

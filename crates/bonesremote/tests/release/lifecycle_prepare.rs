@@ -129,15 +129,18 @@ fn django_prepare_template_uses_packaged_dependencies_before_django_commands() -
 }
 
 #[test]
-fn rails_prepare_template_uses_the_packaged_bundle_before_migrations() -> Result<()> {
+fn rails_prepare_template_validates_the_managed_ruby_before_the_packaged_bundle() -> Result<()> {
     let template = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../bonesdeploy-core/frameworks/rails/infra/deployment/prepare/01_prepare_rails.sh"),
     )?;
 
-    let check = template.find("/usr/bin/bundle check").context("missing packaged bundle check")?;
+    let runtime = template.find("validate_runtime").context("missing managed Ruby validation")?;
+    let check = template.find("\"$SITE_RUBY\" .bundle/bin/bundle check").context("missing packaged bundle check")?;
     let migration_skip = template.find("BONES_RAILS_SKIP_MIGRATIONS").context("missing migration skip setting")?;
-    let migrate = template.find("/usr/bin/bundle exec rails db:migrate").context("missing Rails migration")?;
+    let migrate =
+        template.find("\"$SITE_RUBY\" .bundle/bin/bundle exec rails db:migrate").context("missing Rails migration")?;
+    assert!(runtime < check);
     assert!(check < migration_skip);
     assert!(check < migrate);
     assert!(!template.contains("bundle install"));

@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 
 mod common;
 
-use common::RecordingConnector;
+use common::{RecordingConnector, run_plan};
 
 #[tokio::test]
 async fn server_setup_file_modes_render_as_chmod_permission_digits() -> Result<()> {
@@ -40,14 +40,13 @@ async fn server_setup_file_modes_render_as_chmod_permission_digits() -> Result<(
     config.host = "server.example.com".into();
     let server = ServerContext::from_bones(&config)?;
     let provisioning = ProvisioningRuntime::new(&server)?;
-    let deploy = prepare_server_setup(&server, &provisioning, &TemplateResolver::new(project.path()), "1.2.3")?;
+    let plan = prepare_server_setup(&server, &provisioning, &TemplateResolver::new(project.path()), "1.2.3")?;
     let connector = Arc::new(RecordingConnector::default());
     let selected: Arc<dyn Connector> = connector.clone();
     let runtime = DeployRuntime::new([(server.host.clone(), selected)].into_iter().collect())
         .with_reporter(Arc::new(NullReporter));
-    let mut state = State::new(provisioning.inventory().clone(), Config::default());
 
-    runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+    run_plan(&plan, &runtime, provisioning.inventory()).await?;
 
     let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
     assert!(
@@ -78,7 +77,7 @@ async fn runtime_router_enables_tls_only_with_both_certificate_links() -> Result
         )?;
         let context = ProvisioningContext::from_bones(&config)?;
         let provisioning = ProvisioningRuntime::new(&context.server)?;
-        let deploy = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
+        let plan = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
         let mut connector = RecordingConnector::default();
         if certificate_present {
             connector.links.push(paths::ssl_certificate_path(&context.domain));
@@ -89,8 +88,7 @@ async fn runtime_router_enables_tls_only_with_both_certificate_links() -> Result
         let connector = Arc::new(connector);
         let selected: Arc<dyn Connector> = connector.clone();
         let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect());
-        let mut state = State::new(provisioning.inventory().clone(), Config::default());
-        runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+        run_plan(&plan, &runtime, provisioning.inventory()).await?;
         let uploads = connector.uploads.lock().unwrap_or_else(|e| e.into_inner());
         let (_, contents) = uploads
             .iter()
@@ -121,9 +119,8 @@ async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<(
         let selected: Arc<dyn Connector> = connector.clone();
         let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect())
             .with_reporter(Arc::new(NullReporter));
-        let mut state = State::new(provisioning.inventory().clone(), Config::default());
-        let deploy = prepare_runtime(&context, &provisioning, &templates)?;
-        runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+        let plan = prepare_runtime(&context, &provisioning, &templates)?;
+        run_plan(&plan, &runtime, provisioning.inventory()).await?;
         if port.is_some() {
             let tunnel = prepare_tunnel_start(&context, &provisioning, &templates)?;
             let mut state = State::new(provisioning.inventory().clone(), Config::default());
@@ -177,13 +174,12 @@ async fn runtime_user_validation_includes_system_administration_binaries_in_path
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
     let provisioning = ProvisioningRuntime::new(&context.server)?;
-    let deploy = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
+    let plan = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
     let connector = Arc::new(RecordingConnector::default());
     let selected: Arc<dyn Connector> = connector.clone();
     let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect());
-    let mut state = State::new(provisioning.inventory().clone(), Config::default());
 
-    runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+    run_plan(&plan, &runtime, provisioning.inventory()).await?;
 
     let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
     let validation = commands
@@ -216,12 +212,11 @@ async fn site_setup_uploads_the_backup_passphrase_without_putting_it_in_shell_co
     config.backup.passphrase = "a secret that must not be shell text".into();
     let context = ProvisioningContext::from_bones(&config)?;
     let provisioning = ProvisioningRuntime::new(&context.server)?;
-    let deploy = prepare_site_setup(&context, &provisioning, &TemplateResolver::new(project.path()))?;
+    let plan = prepare_site_setup(&context, &provisioning, &TemplateResolver::new(project.path()))?;
     let connector = Arc::new(RecordingConnector::default());
     let selected: Arc<dyn Connector> = connector.clone();
     let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect());
-    let mut state = State::new(provisioning.inventory().clone(), Config::default());
-    runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+    run_plan(&plan, &runtime, provisioning.inventory()).await?;
     {
         let uploads = connector.uploads.lock().unwrap_or_else(|e| e.into_inner());
         assert!(uploads.iter().any(|(path, content)| path == &context.paths.backup_passphrase_file
@@ -245,8 +240,7 @@ async fn site_setup_uploads_the_backup_passphrase_without_putting_it_in_shell_co
     });
     let selected: Arc<dyn Connector> = connector.clone();
     let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect());
-    let mut state = State::new(provisioning.inventory().clone(), Config::default());
-    runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+    run_plan(&plan, &runtime, provisioning.inventory()).await?;
     let uploads = connector.uploads.lock().unwrap_or_else(|e| e.into_inner());
     assert!(
         !uploads.iter().any(|(path, _)| path == &context.paths.backup_passphrase_file),

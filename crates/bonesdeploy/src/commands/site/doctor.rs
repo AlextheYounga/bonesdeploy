@@ -13,11 +13,28 @@ use crate::config;
 use crate::infra::{self, git, ssh};
 use crate::ui::output;
 
-pub async fn run(local_only: bool, verbose: bool) -> Result<()> {
-    run_with_pending(local_only, verbose).await.map(|_| ())
+#[derive(Clone, Copy)]
+enum Scope {
+    /// Local and remote checks.
+    All,
+    /// Local checks only.
+    Local,
+    /// Remote checks without local build-toolchain probes.
+    AfterSetup,
 }
 
-pub(super) async fn run_with_pending(local_only: bool, verbose: bool) -> Result<bool> {
+pub async fn run(local_only: bool, verbose: bool) -> Result<()> {
+    let scope = if local_only { Scope::Local } else { Scope::All };
+    run_with_pending(scope, verbose).await.map(|_| ())
+}
+
+/// Verifies the provisioned site after setup, leaving local Docker and builder
+/// preparation to the just-in-time build.
+pub(super) async fn run_after_setup(verbose: bool) -> Result<bool> {
+    run_with_pending(Scope::AfterSetup, verbose).await
+}
+
+async fn run_with_pending(scope: Scope, verbose: bool) -> Result<bool> {
     println!("{} Checking deployment...", console::style("bonesdeploy site doctor").bold());
 
     let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE)).ok();
@@ -31,7 +48,7 @@ pub(super) async fn run_with_pending(local_only: bool, verbose: bool) -> Result<
         Some(String::from("rename it with a numeric prefix, like 01_build.sh")),
     );
 
-    if cfg.is_some() {
+    if cfg.is_some() && !matches!(scope, Scope::AfterSetup) {
         issues += print_check(
             "local Docker",
             check_local_docker(),
@@ -60,7 +77,7 @@ pub(super) async fn run_with_pending(local_only: bool, verbose: bool) -> Result<
     issues +=
         print_check("deploy branch", local_branch_issue, cfg.as_ref().map(|c| format!("git checkout -b {}", c.branch)));
 
-    if !local_only {
+    if !matches!(scope, Scope::Local) {
         let (remote_issues, remote_pending) = check_remote(cfg.as_ref(), verbose).await;
         issues += remote_issues;
         pending |= remote_pending;
@@ -150,7 +167,7 @@ fn check_local_layout() -> Option<String> {
 
     let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
     if !config_file.is_file() {
-        return Some(String::from("Missing bonesdeploy.toml; run `bonesdeploy init`"));
+        return Some(String::from("Missing bonesdeploy.json; run `bonesdeploy init`"));
     }
 
     if let Err(error) = config::load(config_file) {

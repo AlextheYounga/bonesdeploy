@@ -14,13 +14,14 @@ use rustinfra::operations::apt::{Packages, PackagesInput};
 use rustinfra::operations::files::{DirectoryInput, TemplateInput};
 use rustinfra::operations::server::{ScriptTemplate, ScriptTemplateInput, User, UserInput};
 use rustinfra::operations::systemd::ServiceInput;
-use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
+use rustinfra::operations::{DeployError, DeployHost};
 use rustinfra::operations::{StatefulOperation, StatefulOperationFuture};
 use serde_json::{Map, Value, json};
 
 use super::operations::{
     directory as add_directory, named, service as register_service, shell, template as register_template,
 };
+use crate::provisioning::{ProvisioningChain, ProvisioningPlan};
 use crate::{ProvisioningReport, ProvisioningRuntime, ServerContext, TemplateResolver, reject_custom_provisioning};
 
 const BASE_PACKAGES: &[&str] = &[
@@ -63,6 +64,9 @@ struct ServerTemplates {
 
 /// Prepares the complete server baseline without connecting to the host.
 ///
+/// The package install and the independent configuration operations run as
+/// concurrent chains; the final etckeeper record waits for both.
+///
 /// # Errors
 /// Returns an error for missing templates or an invalid operation graph.
 pub fn prepare_server_setup(
@@ -70,7 +74,7 @@ pub fn prepare_server_setup(
     runtime: &ProvisioningRuntime,
     templates: &TemplateResolver,
     bonesremote_version: &str,
-) -> Result<PreparedDeploy> {
+) -> Result<ProvisioningPlan> {
     let templates = ServerTemplates {
         disable_algif: templates.resolve("shared/modprobe/disable-algif.conf.j2")?,
         fail2ban: templates.resolve("shared/fail2ban/jail.local.j2")?,
@@ -82,36 +86,54 @@ pub fn prepare_server_setup(
         sudoers: templates.resolve("shared/sudoers/bonesdeploy.j2")?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
-    runtime.prepare(|host| {
-        host.add_stateful(SupportedHost, (), named("Validate supported production host"))?;
-        add_packages(host)?;
-        shell(host, "Initialize etckeeper in /etc", "etckeeper init")?;
-        add_service(host, "Ensure apparmor service is enabled and started", "apparmor")?;
-        register_template(
-            host,
-            "Disable the vulnerable algif_aead module",
-            template_input(
-                &templates.disable_algif,
-                "/etc/modprobe.d/disable-algif.conf",
-                Map::new(),
-                None,
-            ),
-        )?;
-        shell(
-            host,
-            "Unload the vulnerable algif_aead module",
-            "if ! systemd-detect-virt --container --quiet && grep -q '^algif_aead ' /proc/modules; then rmmod algif_aead; fi",
-        )?;
-        add_firewall(host, server.port)?;
-        add_fail2ban(host, server.port, &templates.fail2ban)?;
-        add_unattended_upgrades(host, &templates)?;
-        add_deploy_user(host, server, &templates.authorized_keys)?;
-        add_sshd_hardening(host, &templates.sshd)?;
-        add_bonesremote(host, &templates.install_bonesremote, bonesremote_version)?;
-        add_sudoers(host, &templates.sudoers)?;
-        add_etckeeper_record(host, &templates.etckeeper_record)?;
-        Ok(())
-    })
+    let packages = runtime.prepare(|host| add_packages_chain(host, server, bonesremote_version, &templates))?;
+    let configuration = runtime.prepare(|host| add_configuration_chain(host, server, &templates))?;
+    let record = runtime.prepare(|host| add_etckeeper_record(host, &templates.etckeeper_record))?;
+    Ok(ProvisioningPlan::new()
+        .phase(vec![
+            ProvisioningChain::new("packages", packages),
+            ProvisioningChain::new("configuration", configuration),
+        ])
+        .phase(vec![ProvisioningChain::new("record", record)]))
+}
+
+fn add_packages_chain(
+    host: &mut DeployHost<'_>,
+    server: &ServerContext,
+    bonesremote_version: &str,
+    templates: &ServerTemplates,
+) -> Result<(), DeployError> {
+    host.add_stateful(SupportedHost, (), named("Validate supported production host"))?;
+    add_packages(host)?;
+    shell(host, "Initialize etckeeper in /etc", "etckeeper init")?;
+    add_service(host, "Ensure apparmor service is enabled and started", "apparmor")?;
+    add_firewall(host, server.port)?;
+    add_fail2ban(host, server.port, &templates.fail2ban)?;
+    add_unattended_upgrades(host, templates)?;
+    add_bonesremote(host, &templates.install_bonesremote, bonesremote_version)?;
+    add_sudoers(host, &templates.sudoers)?;
+    Ok(())
+}
+
+fn add_configuration_chain(
+    host: &mut DeployHost<'_>,
+    server: &ServerContext,
+    templates: &ServerTemplates,
+) -> Result<(), DeployError> {
+    host.add_stateful(SupportedHost, (), named("Validate supported production host"))?;
+    register_template(
+        host,
+        "Disable the vulnerable algif_aead module",
+        template_input(&templates.disable_algif, "/etc/modprobe.d/disable-algif.conf", Map::new(), None),
+    )?;
+    shell(
+        host,
+        "Unload the vulnerable algif_aead module",
+        "if ! systemd-detect-virt --container --quiet && grep -q '^algif_aead ' /proc/modules; then rmmod algif_aead; fi",
+    )?;
+    add_deploy_user(host, server, &templates.authorized_keys)?;
+    add_sshd_hardening(host, &templates.sshd)?;
+    Ok(())
 }
 
 #[derive(Clone, Copy)]
@@ -170,8 +192,8 @@ pub async fn apply_server_setup(
     reject_custom_provisioning(project_root)?;
     let server = ServerContext::from_bones(config)?;
     let runtime = ProvisioningRuntime::new(&server)?;
-    let deploy = prepare_server_setup(&server, &runtime, &TemplateResolver::new(project_root), bonesremote_version)?;
-    runtime.execute(&deploy).await
+    let plan = prepare_server_setup(&server, &runtime, &TemplateResolver::new(project_root), bonesremote_version)?;
+    runtime.execute_plan(plan).await
 }
 
 fn add_packages(host: &mut DeployHost<'_>) -> Result<(), DeployError> {

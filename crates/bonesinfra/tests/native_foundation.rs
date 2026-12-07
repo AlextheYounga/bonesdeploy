@@ -16,7 +16,7 @@ fn config() -> Bones {
     config.email = "ops@example.com".to_owned();
     config.runtime.template = "laravel".to_owned();
     config.runtime.backend = RuntimeBackend::Native;
-    config.runtime.extra.insert(names::PHP_VERSION.to_owned(), toml::Value::String("8.4".to_owned()));
+    config.runtime.extra.insert(names::PHP_VERSION.to_owned(), serde_json::json!("8.4"));
     config
 }
 
@@ -50,7 +50,7 @@ fn templates_resolve_only_from_the_project_snapshot() -> Result<()> {
 #[test]
 fn context_rejects_non_scalar_framework_values() -> Result<()> {
     let mut config = config();
-    config.runtime.extra.insert("bad".to_owned(), toml::Value::Array(Vec::new()));
+    config.runtime.extra.insert("bad".to_owned(), serde_json::json!([]));
 
     let Err(error) = ProvisioningContext::from_bones(&config) else {
         return Err(anyhow::anyhow!("arrays entered template data"));

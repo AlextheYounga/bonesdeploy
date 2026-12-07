@@ -40,14 +40,8 @@ fn server_setup_plan_covers_the_baseline_and_finishes_with_etckeeper() -> Result
     let server = ServerContext::from_bones(&config)?;
     let runtime = ProvisioningRuntime::new(&server)?;
 
-    let deploy = prepare_server_setup(&server, &runtime, &TemplateResolver::new(project.path()), "1.2.3")?;
-    let names = deploy
-        .plan()
-        .operations
-        .iter()
-        .filter_map(|operation| deploy.operation(&operation.id))
-        .map(|operation| operation.display_name().to_owned())
-        .collect::<Vec<_>>();
+    let plan = prepare_server_setup(&server, &runtime, &TemplateResolver::new(project.path()), "1.2.3")?;
+    let names = plan.operation_names();
 
     assert_eq!(names.first().map(String::as_str), Some("Validate supported production host"));
     assert!(names.iter().any(|name| name == "Install setup apt packages"));
@@ -63,5 +57,11 @@ fn server_setup_plan_covers_the_baseline_and_finishes_with_etckeeper() -> Result
         assert!(names.iter().any(|name| name == expected), "missing {expected}");
     }
     assert_eq!(names.last().map(String::as_str), Some(names::ETCKEEPER_RECORD_OPERATION));
+
+    let phases = plan.phases();
+    assert_eq!(phases.len(), 2, "server setup should have parallel setup and a final record phase");
+    assert_eq!(phases[0].len(), 2, "package and configuration chains should run concurrently");
+    assert_eq!(phases[1].len(), 1, "the etckeeper record must wait for both chains");
+    assert_eq!(phases[1][0].deploy().plan().operations.len(), 1);
     Ok(())
 }

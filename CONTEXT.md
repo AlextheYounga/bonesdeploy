@@ -86,7 +86,7 @@ deployment is running.
 
 ## Bones Scaffolding
 ```
-bonesdeploy.toml          # committed, non-secret BonesDeploy configuration
+bonesdeploy.json          # committed, non-secret BonesDeploy configuration
 .env                      # gitignored application environment + four local BONES_* values
 .env.build                # committed, non-secret build inputs
 infra/secrets/.env.gpg    # encrypted production application environment
@@ -102,10 +102,10 @@ BonesInfra is a native Rust provisioning library under `crates/bonesinfra/src/`.
 
 ### Project Configuration and Environment
 Rust is the sole parser of project configuration. Committed, non-secret settings
-live in `bonesdeploy.toml`; the gitignored root `.env` stores application values
+live in `bonesdeploy.json`; the gitignored root `.env` stores application values
 plus four local `BONES_*` values: host, domain, email, and Borg passphrase.
 
-- `bonesdeploy.toml` owns project identity, SSH user and port, deployment branch,
+- `bonesdeploy.json` owns project identity, SSH user and port, deployment branch,
   framework and runtime settings, build limits, and backup schedule/retention.
 - `LocalEnvironment` preserves application-owned `.env` content and overlays
   `BONES_HOST`, `BONES_DOMAIN`, `BONES_EMAIL`, and `BONES_BORG_PASSPHRASE`.
@@ -175,7 +175,7 @@ BonesRemote control-plane configuration.
 `bonesdeploy update` calls the native `bonesinfra::patches` boundary after each local or remote binary update. Rust owns version gates, safe local migrations, remote RustInfra marker operations, and per-project/per-scope completion markers. Completed patches are recorded per project and scope, so interrupted updates retry safely without rerunning successful patches. Local markers use the project data directory; remote markers use `/var/lib/bonesdeploy/patches/<site>/`. `--skip-local` and `--skip-remote` also skip their respective patches.
 
 ### Scheduled Backups
-Newly initialized projects get one encrypted Borg repository per site at `/var/lib/bonesdeploy/backups/<site>.borg` (`repokey-blake2`). `bonesdeploy init` generates `BONES_BORG_PASSPHRASE` in `.env`; schedule and retention live in `bonesdeploy.toml`. Re-initializing preserves both. Server setup installs Borg. Site provisioning writes the passphrase to the root-only `/root/.config/bonesremote/sites/<site>/.borg_passphrase` (mode `0600`), creates the repository, and renders `/etc/cron.d/bonesdeploy-<site>-backup` from the configured schedule.
+Newly initialized projects get one encrypted Borg repository per site at `/var/lib/bonesdeploy/backups/<site>.borg` (`repokey-blake2`). `bonesdeploy init` generates `BONES_BORG_PASSPHRASE` in `.env`; schedule and retention live in `bonesdeploy.json`. Re-initializing preserves both. Server setup installs Borg. Site provisioning writes the passphrase to the root-only `/root/.config/bonesremote/sites/<site>/.borg_passphrase` (mode `0600`), creates the repository, and renders `/etc/cron.d/bonesdeploy-<site>-backup` from the configured schedule.
 
 The cron entry runs `bonesremote backup run --site <site> --keep-days <retention>` as root, piped to journald through `systemd-cat`; there is no user-facing backup command and no other trigger. Each run archives only the site's `shared/` directory under the site lock as `<site>_<YYYYMMDD_HHMMSS>` (UTC), then prunes archives older than the configured retention (default 30 days). Projects without a passphrase (initialized before this feature) keep their previous behavior. Backups are local to the deployment server: external replication, restoration workflows, and database dumps are the user's responsibility and are not automated.
 
@@ -320,18 +320,18 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 
 ### BonesDeploy CLI Commands
 - **init**:
-  - Loads `bonesdeploy.toml` plus root `.env`, or collects user input via prompts.
+  - Loads `bonesdeploy.json` plus root `.env`, or collects user input via prompts.
   - Validates the project name, host, SSH port, and Git branch before writing project configuration or scaffolding.
-  - For fresh init, waits until prompts complete before writing `bonesdeploy.toml`, root `.env`, committed `.env.build`, and `infra/`.
+  - For fresh init, waits until prompts complete before writing `bonesdeploy.json`, root `.env`, committed `.env.build`, and `infra/`.
   - Updates `.gitignore` to keep `.env` local while leaving `.env.build` trackable.
   - Prints next-step guidance to run `bonesdeploy server setup --yes` and `bonesdeploy site setup --yes` before first deploy.
-  - Saves public settings to `bonesdeploy.toml` and host, domain, email, and backup passphrase to root `.env`.
+  - Saves public settings to `bonesdeploy.json` and host, domain, email, and backup passphrase to root `.env`.
   - Framework selection and questions come from the built-in or local package's `infra/framework/framework.ron`. BonesDeploy installs package assets under `infra/framework/` and `infra/deployment/`, plus managed shared BonesInfra templates under `infra/templates/`.
-  - `--template <name>` selects a built-in package and `--template <directory>` selects a local package. `--framework-var <key=value>` (repeated) overrides package variables; answers are validated against the package's question schema before writing `bonesdeploy.toml`.
+  - `--template <name>` selects a built-in package and `--template <directory>` selects a local package. `--framework-var <key=value>` (repeated) overrides package variables; answers are validated against the package's question schema before writing `bonesdeploy.json`.
 
 - **doctor**
   - Root `bonesdeploy doctor` runs both `server doctor` and `site doctor`, reporting both failures when necessary.
-  - `bonesdeploy site doctor --local` checks `bonesdeploy.toml`, local root `.env`, `infra/`, and numbered deployment scripts.
+  - `bonesdeploy site doctor --local` checks `bonesdeploy.json`, local root `.env`, `infra/`, and numbered deployment scripts.
    - Site remote checks open a privileged SSH session, synchronize the narrow backend-specific control-plane snapshot to `/srv/conf/<site>/bones.json`, then run `bonesremote doctor --site <project>`.
     - `bonesremote doctor --site <project>` requires root and reads the synchronized `/srv/conf/<project>/bones.json` snapshot for the runtime backend and Docker ingress port (missing snapshot is reported as pending with guidance). It checks AppArmor availability, imported control-plane state under `/root/.config/bonesremote/sites/<project>/`, runtime user/group constraints, `shared/` and `releases/` layout, and `<project>-nginx.service`. Docker daemon and image checks run only when the synchronized descriptor declares the Docker backend — never inferred from `/run/<site>`.
     - The security audit is read-only and fail-closed. It verifies site identity isolation (unique UIDs/GIDs, no login shells, no cross-site group membership, deploy not in runtime groups), runtime sudo absence, privileged configuration root-control (recursively inspecting systemd, sudoers, nginx, AppArmor, and BonesRemote state plus their parent chains without following symlink targets), and release activation (current must be a valid symlink resolving inside the site's releases directory; active release roots and activation parents must be immutable to the runtime identity). `bonesremote doctor --site <project> --exhaustive` additionally inspects every entry in that active release for permission drift; this can take time on large releases. BonesInfra renders and validates the deploy-user sudoers policy during provisioning rather than probing with fabricated commands during doctor. POSIX ACLs on protected paths are detected through extended attributes and reported as UNVERIFIED. Supplementary groups are collected through `id -G`. Required evidence that cannot be collected is reported as UNVERIFIED and causes doctor to fail.
@@ -369,7 +369,8 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
   - Sends the artifact built from the configured local branch; production does not resolve a source branch.
 
 - **server setup**
-  - Calls native `bonesinfra::provisioning::apply_server_setup`, which builds and executes a RustInfra plan directly from `Bones`.
+  - Calls native `bonesinfra::provisioning::apply_server_setup`, which builds a phased RustInfra plan directly from `Bones`.
+  - Runs packages plus the configuration that depends on them (firewall, fail2ban, unattended upgrades, BonesRemote, sudoers) in one chain while deploy identity, kernel-module, and SSH hardening operations run in a second chain; the etckeeper record waits for both.
   - Provisions shared packages, hardening (including an sshd drop-in that disables password login for root), firewall, deploy identity, BonesRemote roots and binary, and sudoers.
   - Installs etckeeper and initializes `/etc` as a Git-backed etckeeper repository using package defaults.
   - Every successful mutating BonesInfra provisioning flow (server, site, services, runtime, SSL, helpers) ends with an etckeeper commit of its resulting `/etc` changes; read-only `manifest` and patch flows do not commit.
@@ -378,6 +379,7 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 - **site setup**
   - Verifies server readiness before any site mutation.
   - Runs site base, runtime, and site doctor in that order.
+  - The local builder image is prepared just in time at deploy/build time, not during site setup.
   - Site base creates site identities, paths, root-owned control-plane state, and a placeholder release.
   - For projects with a configured Borg passphrase, site base also provisions the scheduled backup: root-only passphrase file, encrypted repository, and the `/etc/cron.d` schedule entry. Borg itself is installed during server setup.
    - Does not push Git or secrets, configure SSL, or deploy a release.
@@ -390,8 +392,9 @@ downloads the matching static `x86_64` `bonesremote` asset. ARM hosts fail
 clearly because release binaries currently support only `x86_64` Debian/Ubuntu.
 
 - **site runtime**:
-  - Reapplies the configured runtime settings from `bonesdeploy.toml` to the host and provisions the selected framework's runtime.
+  - Reapplies the configured runtime settings from `bonesdeploy.json` to the host and provisions the selected framework's runtime.
     - Calls native `bonesinfra::provisioning::apply_runtime` against the configured host as the configured `ssh_user`.
+  - Native server frameworks and Compose runtimes execute a phased plan: the slow package or language-runtime install runs beside independent filesystem, systemd, nginx, and AppArmor configuration, and service activation waits for both chains.
   - Native sites run project and framework provisioning. Compose sites configure Docker's official Debian/Ubuntu apt repository, install Docker Engine and the Compose plugin, render the generic Compose systemd unit, and optionally configure nginx for `runtime.compose_port`.
   - Configures per-site runtime assets: AppArmor profile, nginx router + per-site config + systemd service, and runs `bonesremote doctor`.
   - Does not install, configure, or start Cloudflare Quick Tunnels. Temporary public ingress is an explicit `site tunnel` lifecycle.

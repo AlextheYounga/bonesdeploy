@@ -81,6 +81,8 @@ declares Python `3.14.0`). PHP/FPM and Compose runtime handling are unchanged.
   cron provisioning.
 - `provisioning/operations.rs`: shared named operation registration, shell
   registration, and argument quoting.
+- `provisioning/plan.rs`: ordered phases of independent provisioning chains;
+  chains in one phase run concurrently and operation accounting is merged.
 - `provisioning/runtime/`: native framework and Compose orchestration, language
   runtimes, AppArmor, nginx, systemd targets/services, placeholders, and
   validation.
@@ -99,9 +101,12 @@ permission bits, such as `FileMode::from_bits(0o700)`. Raw integers are not
 accepted.
 
 Public provisioning APIs use `prepare_*` for offline plan construction and
-`apply_*` for execution. Shared path composition belongs to
-`bonesdeploy-core::paths`; cross-process config/resource names belong to
-`bonesdeploy-core::names`.
+`apply_*` for execution. Setup plans are phased `ProvisioningPlan`s: independent
+chains (for example package installation and file/service configuration) run
+concurrently, while a later phase waits for every chain in the previous phase.
+Single-shot lifecycle plans stay one sequential chain. Shared path composition
+belongs to `bonesdeploy-core::paths`; cross-process config/resource names belong
+to `bonesdeploy-core::names`.
 
 ### Manifest
 

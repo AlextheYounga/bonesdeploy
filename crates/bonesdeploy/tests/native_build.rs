@@ -36,7 +36,8 @@ fn native_builder_reuses_one_root_container_and_restores_mount_ownership() -> Re
     let commands = fs::read_to_string(docker_log)?;
     assert!(!commands.contains("--user"), "build command must retain container root: {commands}");
     assert_eq!(commands.lines().filter(|line| line.starts_with("run --detach ")).count(), 1, "{commands}");
-    assert_eq!(commands.lines().filter(|line| line.starts_with("exec -i ")).count(), 2, "{commands}");
+    // The bootstrap plus both fixture build scripts run in that one container.
+    assert_eq!(commands.lines().filter(|line| line.starts_with("exec -i ")).count(), 3, "{commands}");
     assert!(commands.contains("find -P /workspace/source /workspace/cache -exec chown -h"));
     assert!(commands.lines().any(|line| line.starts_with("rm --force bonesdeploy-build-")), "{commands}");
     Ok(())

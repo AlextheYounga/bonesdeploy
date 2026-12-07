@@ -13,12 +13,12 @@ fn docker_remote_deployment_config_contains_only_consumed_values() -> Result<()>
     bones.runtime.web_root = "public".to_string();
     bones.runtime.template = "rails".to_string();
     bones.runtime.node_version = "22.0.0".to_string();
-    bones.runtime.permissions = Some(toml::Value::String("ignored".to_string()));
+    bones.runtime.permissions = Some(serde_json::json!("ignored"));
     bones.runtime.compose_port = Some(8080);
     bones.runtime.compose_wait_timeout = 240;
-    bones.runtime.extra.insert(RUNTIME_PYTHON_VERSION.to_string(), toml::Value::String("3.14".to_string()));
-    bones.runtime.extra.insert(RUNTIME_RUBY_VERSION.to_string(), toml::Value::String("3.4.8".to_string()));
-    bones.runtime.extra.insert("workers".to_string(), toml::Value::Integer(3));
+    bones.runtime.extra.insert(RUNTIME_PYTHON_VERSION.to_string(), serde_json::json!("3.14"));
+    bones.runtime.extra.insert(RUNTIME_RUBY_VERSION.to_string(), serde_json::json!("3.4.8"));
+    bones.runtime.extra.insert("workers".to_string(), serde_json::json!(3));
     bones.build.timeout_seconds = 120;
     bones.host = "example.com".to_string();
     bones.ssh_user = "root".to_string();
@@ -51,9 +51,9 @@ fn native_remote_deployment_config_contains_only_consumed_values() -> Result<()>
     bones.runtime.node_version = "22.0.0".to_string();
     bones.runtime.compose_port = Some(8080);
     bones.runtime.compose_wait_timeout = 240;
-    bones.runtime.extra.insert(RUNTIME_PYTHON_VERSION.to_string(), toml::Value::String("3.14".to_string()));
-    bones.runtime.extra.insert(RUNTIME_RUBY_VERSION.to_string(), toml::Value::String("3.4.8".to_string()));
-    bones.runtime.extra.insert("workers".to_string(), toml::Value::Integer(3));
+    bones.runtime.extra.insert(RUNTIME_PYTHON_VERSION.to_string(), serde_json::json!("3.14"));
+    bones.runtime.extra.insert(RUNTIME_RUBY_VERSION.to_string(), serde_json::json!("3.4.8"));
+    bones.runtime.extra.insert("workers".to_string(), serde_json::json!(3));
 
     let descriptor = RemoteDeploymentConfig::from_bones(&bones);
 
@@ -92,8 +92,8 @@ fn remote_deployment_config_into_site_config_derives_identity_from_site() {
     let mut bones = Bones::for_site("original");
     bones.releases_keep = 2;
     bones.runtime.web_root = "build".to_string();
-    bones.runtime.extra.insert(RUNTIME_RUBY_VERSION.to_string(), toml::Value::String("3.4.8".to_string()));
-    bones.runtime.extra.insert(RUNTIME_PYTHON_VERSION.to_string(), toml::Value::String("3.14".to_string()));
+    bones.runtime.extra.insert(RUNTIME_RUBY_VERSION.to_string(), serde_json::json!("3.4.8"));
+    bones.runtime.extra.insert(RUNTIME_PYTHON_VERSION.to_string(), serde_json::json!("3.14"));
 
     let descriptor = RemoteDeploymentConfig::from_bones(&bones);
     let site_config = descriptor.into_site_config("target-site");

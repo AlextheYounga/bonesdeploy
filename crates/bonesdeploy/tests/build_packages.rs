@@ -5,6 +5,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 use bonesdeploy::assets::frameworks::FrameworkPackage;
+use bonesdeploy_core::build_contract;
 use bonesdeploy_core::config::Bones;
 
 #[test]
@@ -159,7 +160,7 @@ fn declare_build_packages(definition: &Path, package: &str) -> Result<()> {
 fn build_environment(framework: &str, project: &Path) -> Result<Vec<(String, String)>> {
     let mut config = Bones::for_site("atlas");
     config.runtime.template = framework.into();
-    bonesdeploy_core::build_contract::environment(&config, project)
+    build_contract::environment(&config, project)
 }
 
 fn declared<'a>(environment: &'a [(String, String)], key: &str) -> Result<&'a str> {

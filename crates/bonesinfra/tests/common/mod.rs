@@ -4,11 +4,25 @@ use std::fs;
 use std::path::Path;
 use std::sync::Mutex;
 
-use rustinfra::api::{RsyncCommand, StringCommand};
+use anyhow::Result;
+use bonesinfra::provisioning::ProvisioningPlan;
+use rustinfra::api::{Config, Inventory, RsyncCommand, State, StringCommand};
 use rustinfra::connectors::{
     CommandOutput, CommandResult, Connector, ConnectorError, ConnectorFuture, ConnectorTransferFuture,
     FileTransferOptions, LocalConnector, RunOptions,
 };
+use rustinfra::operations::{DeployRuntime, ExecutionStrategy};
+
+/// Runs every deployment chain in a provisioning plan against one inventory.
+pub async fn run_plan(plan: &ProvisioningPlan, runtime: &DeployRuntime, inventory: &Inventory) -> Result<()> {
+    for phase in plan.phases() {
+        for chain in phase {
+            let mut state = State::new(inventory.clone(), Config::default());
+            runtime.execute(&mut state, chain.deploy(), ExecutionStrategy::Lockstep).await?;
+        }
+    }
+    Ok(())
+}
 
 #[derive(Default)]
 pub struct RecordingConnector {

@@ -10,10 +10,11 @@ use rustinfra::operations::{
 };
 use serde_json::json;
 
-use crate::ServerContext;
+use crate::{ServerContext, provisioning::ProvisioningPlan};
 
 /// Native RustInfra inventory and execution boundary for a single BonesDeploy
 /// target host.
+#[derive(Clone)]
 pub struct ProvisioningRuntime {
     inventory: Inventory,
     config: Config,
@@ -71,6 +72,21 @@ impl ProvisioningRuntime {
     pub fn inventory(&self) -> &Inventory {
         &self.inventory
     }
+
+    /// Executes a phased plan, running each phase's chains concurrently over
+    /// independent connections.
+    ///
+    /// # Errors
+    /// Returns the first chain failure, annotated with its chain name, after
+    /// every chain in the failing phase has finished.
+    pub async fn execute_plan(&self, plan: ProvisioningPlan) -> Result<ProvisioningReport> {
+        let runtime = self.clone();
+        plan.execute_with(move |_, deploy| {
+            let runtime = runtime.clone();
+            async move { runtime.execute(&deploy).await }
+        })
+        .await
+    }
 }
 
 /// Stable BonesInfra-facing execution report, independent of RustInfra's
@@ -88,6 +104,22 @@ impl ProvisioningReport {
             .map(|host| HostProvisioningReport::new(host.name(), state.host_results(host.name()).copied()))
             .collect();
         Self { hosts }
+    }
+
+    /// Adds another chain's accounting for the same host.
+    pub(crate) fn merge(&mut self, other: Self) {
+        for other_host in other.hosts {
+            match self.hosts.iter_mut().find(|host| host.host == other_host.host) {
+                Some(host) => {
+                    host.operations += other_host.operations;
+                    host.successful_operations += other_host.successful_operations;
+                    host.error_operations += other_host.error_operations;
+                    host.ignored_error_operations += other_host.ignored_error_operations;
+                    host.partial_operations += other_host.partial_operations;
+                }
+                None => self.hosts.push(other_host),
+            }
+        }
     }
 }
 

@@ -6,13 +6,12 @@ use bonesdeploy_core::config::Bones;
 use bonesinfra::frameworks::{self, RuntimePlan};
 use bonesinfra::provisioning::prepare_runtime;
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
-use rustinfra::api::{Config, State};
 use rustinfra::connectors::Connector;
-use rustinfra::operations::{DeployRuntime, ExecutionStrategy, NullReporter};
+use rustinfra::operations::{DeployRuntime, NullReporter};
 
 mod common;
 
-use common::RecordingConnector;
+use common::{RecordingConnector, run_plan};
 
 #[tokio::test]
 async fn laravel_provisioning_installs_php_without_server_composer() -> Result<()> {
@@ -26,14 +25,13 @@ async fn laravel_provisioning_installs_php_without_server_composer() -> Result<(
     fs::write(&definition, source.replacen("        )],", "        ), Apt(packages: [\"libpq5\"])],", 1))?;
     let context = ProvisioningContext::from_bones(&config)?;
     let provisioning = ProvisioningRuntime::new(&context.server)?;
-    let deploy = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
+    let plan = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
     let connector = Arc::new(RecordingConnector::default());
     let selected: Arc<dyn Connector> = connector.clone();
     let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect())
         .with_reporter(Arc::new(NullReporter));
-    let mut state = State::new(provisioning.inventory().clone(), Config::default());
 
-    runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+    run_plan(&plan, &runtime, provisioning.inventory()).await?;
 
     let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
     assert!(commands.iter().any(|command| command.contains("php8.5-fpm")), "PHP-FPM must still be installed");
@@ -72,13 +70,12 @@ async fn runtime_provisioning_installs_only_libraries_the_app_declares() -> Resu
         }
         let context = ProvisioningContext::from_bones(&config)?;
         let provisioning = ProvisioningRuntime::new(&context.server)?;
-        let deploy = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
+        let plan = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
         let connector = Arc::new(RecordingConnector::default());
         let selected: Arc<dyn Connector> = connector.clone();
         let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect())
             .with_reporter(Arc::new(NullReporter));
-        let mut state = State::new(provisioning.inventory().clone(), Config::default());
-        runtime.execute(&mut state, &deploy, ExecutionStrategy::Lockstep).await?;
+        run_plan(&plan, &runtime, provisioning.inventory()).await?;
         let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
         if postgres {
             assert!(commands.iter().any(|command| command.contains("libpq5")), "declared library omitted");

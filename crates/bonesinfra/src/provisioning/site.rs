@@ -7,11 +7,12 @@ use bonesdeploy_core::config::Bones;
 use rustinfra::api::FileMode;
 use rustinfra::operations::files::{DirectoryInput, File, FileInput, TemplateInput};
 use rustinfra::operations::server::{Group, GroupInput, User, UserInput};
-use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
+use rustinfra::operations::{DeployError, DeployHost};
 use serde_json::{Map, Value, json};
 
 use super::backup;
 use super::operations::{directory, escaped, named, shell, template as register_template};
+use crate::provisioning::ProvisioningPlan;
 use crate::{
     ProvisioningContext, ProvisioningReport, ProvisioningRuntime, TemplateResolver, reject_custom_provisioning,
 };
@@ -31,14 +32,14 @@ pub fn prepare_site_setup(
     context: &ProvisioningContext,
     runtime: &ProvisioningRuntime,
     templates: &TemplateResolver,
-) -> Result<PreparedDeploy> {
+) -> Result<ProvisioningPlan> {
     let templates = SiteTemplates {
         placeholder: templates.resolve(names::INDEX_TEMPLATE)?,
         backup_cron: templates.resolve("shared/cron/backup.cron.j2")?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
     let template_data = context.template_data()?;
-    runtime.prepare(|host| {
+    let deploy = runtime.prepare(|host| {
         add_identities(host, context)?;
         add_directories(host, context)?;
         add_placeholder(host, context, &templates.placeholder, &template_data)?;
@@ -47,7 +48,8 @@ pub fn prepare_site_setup(
         }
         add_etckeeper_record(host, &templates.etckeeper_record, "BonesInfra site setup")?;
         Ok(())
-    })
+    })?;
+    Ok(ProvisioningPlan::single("site", deploy))
 }
 
 /// Provisions the base site directly through the Rust BonesInfra library.
@@ -59,8 +61,8 @@ pub async fn apply_site_setup(config: &Bones, project_root: &Path) -> Result<Pro
     reject_custom_provisioning(project_root)?;
     let context = ProvisioningContext::from_bones(config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
-    let deploy = prepare_site_setup(&context, &runtime, &TemplateResolver::new(project_root))?;
-    runtime.execute(&deploy).await
+    let plan = prepare_site_setup(&context, &runtime, &TemplateResolver::new(project_root))?;
+    runtime.execute_plan(plan).await
 }
 
 fn add_identities(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {

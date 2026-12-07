@@ -28,12 +28,12 @@ struct ProjectRuntime {
     web_root: String,
     node_version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    permissions: Option<toml::Value>,
+    permissions: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     compose_port: Option<u16>,
     compose_wait_timeout: u16,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    extra: BTreeMap<String, toml::Value>,
+    extra: BTreeMap<String, serde_json::Value>,
 }
 
 impl Default for ProjectRuntime {
@@ -182,7 +182,7 @@ pub fn load(path: &Path) -> Result<Bones> {
 pub fn load_local(path: &Path) -> Result<LoadedLocal> {
     let content = fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
     let project: ProjectConfig =
-        toml::from_str(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
+        serde_json::from_str(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
     let mut config = project.into_bones();
     let env_path = path.parent().unwrap_or_else(|| Path::new(".")).join(paths::DOT_ENV);
     let applications = load_sensitive_environment(&mut config, &env_path)?;
@@ -202,12 +202,13 @@ pub fn load_local(path: &Path) -> Result<LoadedLocal> {
     Ok(LoadedLocal { environment: config, applications })
 }
 
-/// Atomically writes the non-sensitive portion of project configuration as TOML.
+/// Atomically writes the non-sensitive portion of project configuration as JSON.
 ///
 /// # Errors
 /// Returns an error when serialization or writing fails.
 pub fn write_project_config(config: &Bones, path: &Path) -> Result<()> {
-    let content = toml::to_string_pretty(&ProjectConfig::from(config))
+    let mut content = serde_json::to_string_pretty(&ProjectConfig::from(config))
         .context("Failed to serialize BonesDeploy project configuration")?;
+    content.push('\n');
     atomic_write(path, content.as_bytes())
 }

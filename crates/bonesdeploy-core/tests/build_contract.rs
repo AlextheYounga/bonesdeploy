@@ -61,8 +61,8 @@ fn environment_projection_excludes_sensitive_and_controlled_values() -> Result<(
 fn environment_uses_exact_configured_runtime_versions_and_rejects_build_overrides() -> Result<()> {
     let dir = tempdir()?;
     let mut config = Bones::for_site("atlas");
-    config.runtime.extra.insert("python_version".to_owned(), toml::Value::String("3.14.0".to_owned()));
-    config.runtime.extra.insert("ruby_version".to_owned(), toml::Value::String("3.4.8".to_owned()));
+    config.runtime.extra.insert("python_version".to_owned(), serde_json::json!("3.14.0"));
+    config.runtime.extra.insert("ruby_version".to_owned(), serde_json::json!("3.4.8"));
 
     let values = build_contract::environment(&config, dir.path())?;
     for (name, version) in [("NODE_VERSION", "24.19.0"), ("PYTHON_VERSION", "3.14.0"), ("RUBY_VERSION", "3.4.8")] {
