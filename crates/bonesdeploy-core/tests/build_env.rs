@@ -34,7 +34,7 @@ fn skips_comments_and_blank_lines() -> Result<()> {
 
 #[test]
 fn default_content_explains_runtime_versions_are_project_configuration() {
-    assert!(build_env::default_content().contains("Runtime versions are selected in bonesdeploy.toml"));
+    assert!(build_env::default_content().contains("Runtime versions are selected in bonesdeploy.json"));
     assert!(!build_env::default_content().contains("NODE_VERSION="));
 }
 

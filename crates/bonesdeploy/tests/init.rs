@@ -93,7 +93,7 @@ fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() ->
     ])?;
 
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(fs::read_to_string(env.repo().join("bonesdeploy.toml"))?.contains("backend = \"docker\""));
+    assert!(fs::read_to_string(env.repo().join("bonesdeploy.json"))?.contains("\"backend\": \"docker\""));
     assert!(!env.repo().join("infra/framework").exists());
 
     Ok(())
@@ -154,8 +154,8 @@ fn initializes_angular_static_framework_package() -> Result<()> {
         .iter()
         .all(|path| repo.join(path).is_file())
     );
-    let config = fs::read_to_string(repo.join("bonesdeploy.toml"))?;
-    assert!(config.contains("template = \"angular\"") && config.contains("web_root = \"dist/browser\""));
+    let config = fs::read_to_string(repo.join("bonesdeploy.json"))?;
+    assert!(config.contains("\"template\": \"angular\"") && config.contains("\"web_root\": \"dist/browser\""));
     let environment = fs::read_to_string(repo.join(".env"))?;
     assert!(environment.contains("NODE_ENV=production\n"));
     Ok(())
@@ -200,7 +200,7 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
             .all(|path| env.repo().join(path).is_file())
             && fs::metadata(env.repo().join("infra/deployment/build/01_build.sh"))?.permissions().mode() & 0o111 != 0
     );
-    assert!(fs::read_to_string(env.repo().join("bonesdeploy.toml"))?.contains("template = \"acme\""));
+    assert!(fs::read_to_string(env.repo().join("bonesdeploy.json"))?.contains("\"template\": \"acme\""));
     assert!(
         fs::read_to_string(env.repo().join(".env"))?.contains("APP_NAME=atlas")
             && fs::read_to_string(env.repo().join(".env.build"))?.contains("PUBLIC_ACME=yes")
@@ -314,10 +314,10 @@ fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let passphrase = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     init_success(&env)?;
 
-    let config_path = env.repo().join("bonesdeploy.toml");
+    let config_path = env.repo().join("bonesdeploy.json");
     let config = fs::read_to_string(&config_path)?
-        .replace("schedule = \"0 0 * * *\"", "schedule = \"30 3 * * 0\"")
-        .replace("retention_days = 30", "retention_days = 14");
+        .replace("\"schedule\": \"0 0 * * *\"", "\"schedule\": \"30 3 * * 0\"")
+        .replace("\"retention_days\": 30", "\"retention_days\": 14");
     fs::write(&config_path, config)?;
     let env_path = env.repo().join(".env");
     let dotenv = fs::read_to_string(&env_path)?;
@@ -332,8 +332,8 @@ fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let dotenv = fs::read_to_string(&env_path)?;
     assert!(dotenv.contains(&format!("BONES_BORG_PASSPHRASE={passphrase}\n")), "{dotenv}");
     let config = fs::read_to_string(&config_path)?;
-    assert!(config.contains("retention_days = 14"), "{config}");
-    assert!(config.contains("schedule = \"30 3 * * 0\""), "{config}");
+    assert!(config.contains("\"retention_days\": 14"), "{config}");
+    assert!(config.contains("\"schedule\": \"30 3 * * 0\""), "{config}");
     Ok(())
 }
 

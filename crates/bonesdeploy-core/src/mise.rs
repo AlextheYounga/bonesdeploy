@@ -11,7 +11,7 @@ pub const INSTALLS: &str = "/opt/bonesdeploy/mise/data/installs";
 pub fn validate_version(version: &str) -> Result<()> {
     let parts = version.split('.').collect::<Vec<_>>();
     if parts.len() != 3 || parts.iter().any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit())) {
-        bail!("Runtime version must be an exact X.Y.Z version, got '{version}'; update bonesdeploy.toml");
+        bail!("Runtime version must be an exact X.Y.Z version, got '{version}'; update bonesdeploy.json");
     }
     Ok(())
 }

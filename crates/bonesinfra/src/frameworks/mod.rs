@@ -32,7 +32,7 @@ pub fn plan(context: &ProvisioningContext, project_root: &Path) -> Result<Runtim
     let framework = Framework::from_ron(&source)?;
     if !context.framework.is_empty() && context.framework != framework.id {
         bail!(
-            "bonesdeploy.toml selects framework {} but {} declares {}",
+            "bonesdeploy.json selects framework {} but {} declares {}",
             context.framework,
             definition.display(),
             framework.id
@@ -176,7 +176,7 @@ fn runtime_installers(variant: &Variant, values: &Values<'_>) -> Result<Vec<Runt
                 } else {
                     built_in::default_version(&values.context.framework, "python_version")?
                         .with_context(|| {
-                            "framework definition installs Python without a version; set runtime.python_version in bonesdeploy.toml"
+                            "framework definition installs Python without a version; set runtime.python_version in bonesdeploy.json"
                         })?
                 };
                 mise::validate_version(&version)?;
