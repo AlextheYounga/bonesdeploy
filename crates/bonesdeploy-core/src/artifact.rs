@@ -6,6 +6,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::build_contract::TargetPlatform;
+use crate::config::RuntimeBackend;
 use crate::config::validate_site_name;
 
 pub const ARTIFACT_PROTOCOL_VERSION: u16 = 2;
@@ -61,6 +62,20 @@ pub fn compose_override_contents(images: &[ComposeImage]) -> String {
 pub enum ArtifactKind {
     NativeTree,
     ComposeImages { images: Vec<ComposeImage> },
+}
+
+impl ArtifactKind {
+    /// Whether this artifact carries the payload the configured backend deploys.
+    ///
+    /// `ComposeImages` carries image metadata, so this compares the artifact
+    /// variant rather than the whole value.
+    #[must_use]
+    pub fn matches_backend(&self, backend: RuntimeBackend) -> bool {
+        matches!(
+            (self, backend),
+            (Self::NativeTree, RuntimeBackend::Native) | (Self::ComposeImages { .. }, RuntimeBackend::Docker)
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

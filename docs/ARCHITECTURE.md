@@ -71,6 +71,7 @@ behavior such as installing a backup passphrase or resolving a site manifest.
 | Responsibility | Canonical owner |
 | --- | --- |
 | Project configuration and validation | `bonesdeploy-core::config` |
+| Runtime backend predicates and artifact/backend compatibility | `bonesdeploy-core` (`RuntimeBackend`, `ArtifactKind::matches_backend`) |
 | Product-owned filesystem layout | `bonesdeploy-core::paths::DeploymentPaths` |
 | CLI prompts and command composition | `crates/bonesdeploy/src/commands` |
 | SSH/Git/GPG integrations | `crates/bonesdeploy/src/infra` and `commands/secrets` |

@@ -1,8 +1,7 @@
 use std::io::Read;
 
 use anyhow::{Result, bail};
-use bonesdeploy_core::artifact::{ArtifactKind, ArtifactManifest, read_manifest};
-use bonesdeploy_core::config::RuntimeBackend;
+use bonesdeploy_core::artifact::{ArtifactManifest, read_manifest};
 
 use crate::release::SiteMutation;
 
@@ -16,11 +15,7 @@ pub fn receive<R: Read>(site: &str, input: &mut R) -> Result<(SiteMutation, Arti
     if manifest.site != site {
         bail!("artifact site does not match deploy site");
     }
-    if !matches!(
-        (&manifest.kind, mutation.config().runtime.backend),
-        (ArtifactKind::NativeTree, RuntimeBackend::Native)
-            | (ArtifactKind::ComposeImages { .. }, RuntimeBackend::Docker)
-    ) {
+    if !manifest.kind.matches_backend(mutation.config().runtime.backend) {
         bail!("artifact kind does not match the configured runtime backend");
     }
     Ok((mutation, manifest))

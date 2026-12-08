@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail};
-use bonesdeploy_core::config::{RuntimeBackend, validate_site_name};
+use bonesdeploy_core::config::validate_site_name;
 use bonesdeploy_core::paths;
 
 use super::command;
@@ -16,7 +16,7 @@ pub(crate) fn start(site: &str) -> Result<()> {
     validate_site_name(site)?;
     let project_root = paths::default_project_root_for(site);
     let config = control_plane::load(site)?;
-    if config.runtime.backend != RuntimeBackend::Docker {
+    if !config.runtime.backend.is_docker() {
         bail!("Docker runtime service cannot start for native site {site}");
     }
     let wait_timeout = u64::from(config.runtime.compose_wait_timeout);

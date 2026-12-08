@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use anyhow::Result;
-use bonesdeploy_core::config::{Bones, RuntimeBackend};
+use bonesdeploy_core::config::Bones;
 
 use crate::frameworks;
 use crate::provisioning::{ProvisioningChain, ProvisioningPlan};
@@ -28,7 +28,7 @@ pub fn prepare_runtime(
     runtime: &ProvisioningRuntime,
     templates: &TemplateResolver,
 ) -> Result<ProvisioningPlan> {
-    if context.backend == RuntimeBackend::Docker {
+    if context.backend.is_docker() {
         let assets = compose::Assets::resolve(templates)?;
         let template_data = context.template_data()?;
         let docker = runtime.prepare(|host| compose::add_install(host, &assets))?;

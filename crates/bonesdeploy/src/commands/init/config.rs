@@ -166,18 +166,10 @@ fn resolve_port(args: &super::Args, existing_config: Option<&config::Bones>) -> 
 }
 
 fn resolve_runtime_backend(args: &super::Args, existing_config: Option<&config::Bones>) -> Result<RuntimeBackend> {
-    let value = args
-        .runtime_backend
-        .as_deref()
-        .or_else(|| {
-            existing_config.map(|cfg| match cfg.runtime.backend {
-                RuntimeBackend::Native => "native",
-                RuntimeBackend::Docker => "docker",
-            })
-        })
-        .unwrap_or("native");
-
-    parse_runtime_backend(value)
+    match args.runtime_backend.as_deref() {
+        Some(value) => parse_runtime_backend(value),
+        None => Ok(existing_config.map_or(RuntimeBackend::Native, |cfg| cfg.runtime.backend)),
+    }
 }
 
 fn parse_runtime_backend(value: &str) -> Result<RuntimeBackend> {

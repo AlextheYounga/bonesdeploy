@@ -204,12 +204,39 @@ impl Default for Runtime {
     }
 }
 
+impl Runtime {
+    /// Whether the Compose stack serves its own ingress.
+    #[must_use]
+    pub fn compose_owns_ingress(&self) -> bool {
+        self.backend.compose_owns_ingress(self.compose_port)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuntimeBackend {
     #[default]
     Native,
     Docker,
+}
+
+impl RuntimeBackend {
+    #[must_use]
+    pub fn is_native(self) -> bool {
+        self == Self::Native
+    }
+
+    #[must_use]
+    pub fn is_docker(self) -> bool {
+        self == Self::Docker
+    }
+
+    /// Whether the Compose stack serves its own ingress, leaving no per-site
+    /// nginx layer for BonesDeploy to provision.
+    #[must_use]
+    pub fn compose_owns_ingress(self, compose_port: Option<u16>) -> bool {
+        self.is_docker() && compose_port.is_none()
+    }
 }
 
 #[must_use]

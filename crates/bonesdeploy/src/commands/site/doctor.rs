@@ -2,11 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
-use bonesdeploy_core::{
-    build_contract::TARGET_PLATFORM_NAME,
-    config::{RuntimeBackend, is_numbered_shell_script},
-    paths,
-};
+use bonesdeploy_core::{build_contract::TARGET_PLATFORM_NAME, config::is_numbered_shell_script, paths};
 
 use crate::build::native;
 use crate::config;
@@ -54,7 +50,7 @@ async fn run_with_pending(scope: Scope, verbose: bool) -> Result<bool> {
             check_local_docker(),
             Some(String::from("install and start Docker with Linux containers enabled")),
         );
-        if cfg.as_ref().is_some_and(|config| config.runtime.backend == RuntimeBackend::Native) {
+        if cfg.as_ref().is_some_and(|config| config.runtime.backend.is_native()) {
             issues += print_check(
                 "local builder image",
                 check_local_builder_image(),

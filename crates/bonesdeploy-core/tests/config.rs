@@ -6,7 +6,7 @@ use std::fs;
 use anyhow::Result;
 use bonesdeploy_core::config::BUILD_TIMEOUT_SECONDS_DEFAULT;
 use bonesdeploy_core::config::{
-    self, App, Bones, Build, Runtime, build_timeout_seconds, default_deploy_user, parse_port,
+    self, App, Bones, Build, Runtime, RuntimeBackend, build_timeout_seconds, default_deploy_user, parse_port,
     production_application_keys, validate_host, validate_runtime,
 };
 use bonesdeploy_core::framework::{self, FrameworkValue};
@@ -168,4 +168,18 @@ fn load_requires_the_sibling_environment_file() -> Result<()> {
     config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
     assert!(config::load(&config_path).is_err());
     Ok(())
+}
+
+#[test]
+fn compose_owns_ingress_only_for_docker_without_a_published_port() {
+    assert!(!Runtime::default().compose_owns_ingress());
+
+    let native_with_port = Runtime { compose_port: Some(8080), ..Runtime::default() };
+    assert!(!native_with_port.compose_owns_ingress());
+
+    let docker_without_port = Runtime { backend: RuntimeBackend::Docker, ..Runtime::default() };
+    assert!(docker_without_port.compose_owns_ingress());
+
+    let docker_with_port = Runtime { backend: RuntimeBackend::Docker, compose_port: Some(8080), ..Runtime::default() };
+    assert!(!docker_with_port.compose_owns_ingress());
 }
