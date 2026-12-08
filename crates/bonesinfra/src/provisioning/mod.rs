@@ -9,7 +9,7 @@ mod site;
 mod ssl;
 mod tunnel;
 
-pub use deletion::{apply_site_delete, prepare_site_delete};
+pub use deletion::{apply_obsolete_cleanup, apply_site_delete, prepare_site_delete};
 pub use helpers::{apply_helpers, prepare_helpers};
 pub use plan::{ProvisioningChain, ProvisioningPlan};
 pub use runtime::{apply_runtime, prepare_runtime};

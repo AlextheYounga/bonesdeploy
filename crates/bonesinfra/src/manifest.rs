@@ -12,12 +12,14 @@ use crate::ProvisioningContext;
 
 mod declarations;
 mod inspection;
+mod obsolete;
 
 pub use declarations::{Artifact, ManagedService, declarations};
 pub use inspection::{
     ArtifactState, ComposeReport, ComposeService, ManifestReport, ManifestStrategy, ResolvedArtifact, ResolvedService,
     inspect,
 };
+pub use obsolete::{OBSOLETE_OWNER, RemoteEntry, inspect_obsolete, obsolete_deletion_plan};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -217,6 +219,9 @@ fn derived_system_path(context: &ProvisioningContext, path: &Path) -> Result<boo
             return Ok(true);
         }
     }
+    if project_nginx_entry(context, path) {
+        return Ok(true);
+    }
     let project = regex::escape(&context.project_name);
     let php_pool = Regex::new(&format!(r"^/etc/php/[0-9]+(?:\.[0-9]+)?/fpm/pool\.d/{project}\.conf$"))?;
     let php_socket = Regex::new(&format!(r"^/run/php/php[0-9]+(?:\.[0-9]+)?-fpm-{project}\.sock$"))?;
@@ -230,6 +235,22 @@ fn derived_system_path(context: &ProvisioningContext, path: &Path) -> Result<boo
 
 fn within(path: &Path, root: &Path) -> bool {
     path == root || path.starts_with(root)
+}
+
+/// Project-derived nginx entries in the shared site directories. The exact
+/// declared paths are already permitted by name; this also covers leftovers
+/// whose project-derived names the current declarations no longer contain.
+fn project_nginx_entry(context: &ProvisioningContext, path: &Path) -> bool {
+    let parent = path.parent();
+    if parent != Some(Path::new(paths::ETC_NGINX_SITES_AVAILABLE))
+        && parent != Some(Path::new(paths::ETC_NGINX_SITES_ENABLED))
+    {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    name == format!("{}.conf", context.project_name) || name.starts_with(&format!("{}-", context.project_name))
 }
 
 fn deletion_artifact(name: &str, path: &str, kind: ArtifactKind, owner: &str) -> DeletionArtifact {
