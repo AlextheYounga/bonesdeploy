@@ -587,6 +587,39 @@ from any point. After success the previous generation is gone, so this command
 is not a rollback mechanism. Use `bonesdeploy rollback` for application
 releases.
 
+A site with an application service runs the switch behind maintenance mode, so
+visitors see the maintenance page instead of a gateway error. A static site has
+no application to hide and runs the switch without it.
+
+## Site Maintenance Mode
+
+Serve a maintenance page to every visitor without changing the site:
+
+```sh
+bonesdeploy site maintenance on
+bonesdeploy site maintenance off
+bonesdeploy site maintenance status
+```
+
+The page is served by the site's own nginx process, not the shared host router,
+so a broken maintenance page cannot affect other sites on the server. Turning
+maintenance mode on or off only creates or removes
+`/srv/conf/<site>/maintenance/enabled`; the rendered nginx configuration checks
+that marker on every request, so no service reload or restart is involved. The
+ACME challenge location keeps working, so certificates can still renew.
+
+While maintenance mode is on, the site returns `503` with a `Retry-After`
+header and the page at `/srv/conf/<site>/maintenance/index.html`. The
+application keeps running underneath; `off` immediately serves it again.
+Sites whose nginx configuration predates maintenance mode report that they need
+`bonesdeploy update` and `bonesdeploy site runtime` before they can use it.
+Compose stacks that own their own ingress (no `runtime.compose_port`) cannot use
+maintenance mode.
+
+`bonesdeploy site rebuild` turns maintenance mode on for the switch and back
+off after the runtime is applied, leaving a site that was already in
+maintenance alone.
+
 ## Export Shared Data
 
 Download the configured site's complete remote `shared/` directory as a ZIP:

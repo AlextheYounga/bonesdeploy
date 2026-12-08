@@ -401,7 +401,6 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 
 `bonesdeploy update` resolves the latest published GitHub release, validates that
 its `v<version>` tag matches both package manifests, clones that exact tag for
-its `v<version>` tag matches both package manifests, clones that exact tag for
 the local managed-template refresh, installs the matching crates.io
 `bonesdeploy`, and downloads the matching static `x86_64` `bonesremote` asset.
 It does not apply patches or mutate remote project infrastructure. ARM hosts
@@ -424,7 +423,15 @@ Debian/Ubuntu.
   - The switch holds the site's release deployment lock from BonesRemote (`/root/.config/bonesremote/sites/.<site>.deployment.lock`) through `flock` on a dedicated SSH channel, then reapplies the runtime and restarts native or Compose services through `apply_runtime`. Closing the channel releases the lock, so a crashed CLI cannot strand it.
   - Verification runs site doctor and a second manifest inspection; a previously present artifact or running managed service that disappeared fails the command with rerun guidance and the no-rollback contract.
   - Cleanup discovers project-derived systemd units, their requirement links, and files inside managed configuration paths that current declarations no longer contain, then removes them through a revalidated secret-free deletion plan. Shared data, backup repositories and passphrases, TLS material, Docker volumes, and the current release are retained.
+  - A site with an application service switches behind maintenance mode: the mode is enabled under the deployment lock before `apply_runtime` and disabled after it succeeds. A static site, a site already in maintenance mode, or a site whose nginx config predates maintenance mode switches without it. A failure during `apply_runtime` leaves maintenance mode on so visitors see the page rather than a gateway error.
   - The previous runtime generation is not restored after the switch; rerunning `bonesdeploy site rebuild` converges forward. Application releases roll back with `bonesdeploy rollback`.
+
+- **site maintenance**
+  - `on [--yes]` renders `/srv/conf/<site>/maintenance/index.html` and creates the `/srv/conf/<site>/maintenance/enabled` marker; `off` removes only the marker; `status` reports the marker and whether the installed nginx configuration supports it.
+  - The per-site nginx configuration returns `503` with `Retry-After: 300` and the maintenance page whenever the marker exists, so toggling involves no service reload or restart and the application keeps running underneath. The ACME challenge location is untouched.
+  - Served by the site's own nginx process, so a broken maintenance page cannot affect other sites; the shared host router only forwards to the site socket.
+  - Requires BonesDeploy-managed ingress. A site whose nginx configuration predates maintenance mode is refused with guidance to run `bonesdeploy update` and `bonesdeploy site runtime`; Compose stacks without `runtime.compose_port` are unsupported.
+  - Maintenance state is owned by this command and is protected from `site rebuild` cleanup.
 
 - **site ssl**
   - Calls native `bonesinfra::provisioning::apply_ssl` and executes the RustInfra plan as root.

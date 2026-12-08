@@ -124,6 +124,14 @@ bonesdeploy site tunnel status
 bonesdeploy site tunnel stop --yes
 ```
 
+Planned downtime for a site (visitors see a maintenance page, the app keeps
+running underneath):
+
+```text
+bonesdeploy site maintenance on --yes
+bonesdeploy site maintenance off
+```
+
 ## Inspecting state
 
 ```text

@@ -88,6 +88,8 @@ declares Python `3.14.0`). PHP/FPM and Compose runtime handling are unchanged.
 - `provisioning/ssl.rs`: Certbot webroot issuance and staged TLS router update.
 - `provisioning/tunnel.rs`: explicit Cloudflared install/start/stop lifecycle,
   independent of the normal site target.
+- `provisioning/maintenance.rs`: renders the site maintenance page and toggles
+  the marker that the per-site nginx configuration checks per request.
 - `provisioning/deletion.rs`: validated service-first teardown.
 
 Every mutating plan uses RustInfra operations and finishes with etckeeper where

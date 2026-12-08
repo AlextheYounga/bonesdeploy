@@ -52,6 +52,9 @@ multiple projects.
 `bonesdeploy site releases [kill <release>]`
 `bonesdeploy site runtime [--yes]`
 `bonesdeploy site rebuild [--yes]`
+`bonesdeploy site maintenance on [--yes]`
+`bonesdeploy site maintenance off`
+`bonesdeploy site maintenance status`
 `bonesdeploy site ssl [--yes] [--domain <d>] [--email <e>]`
 
 Site commands operate on one project. Run `site setup` once per project after
@@ -68,7 +71,13 @@ and rolls back the previous tree if service verification fails.
 updates, holding the site deployment lock for the switch, verifying the site
 before cleanup, and then removing project-derived leftovers the current manifest
 no longer declares. It preserves shared data, databases, Docker volumes, TLS, and
-backups, and it does not deploy an application release.
+backups, and it does not deploy an application release. A site with an
+application service switches behind maintenance mode.
+`site maintenance on|off|status` serves or stops serving the maintenance page
+from the site's own nginx process. Toggling only creates or removes
+`/srv/conf/<site>/maintenance/enabled`, so nothing reloads or restarts and the
+application keeps running underneath. Sites whose nginx config predates this
+feature must run `bonesdeploy update` and `site runtime` first.
 `site tunnel` explicitly manages an optional ephemeral Cloudflare preview. Site
 setup and runtime do not install or start it.
 
