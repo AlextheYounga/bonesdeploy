@@ -295,7 +295,6 @@
 ## `crates/bonesinfra/tests/project_core.rs`
 - docker materialization removes every framework path. (docker_materialization_removes_every_framework_path)
 - invalid framework is rejected before framework paths are removed. (invalid_framework_is_rejected_before_framework_paths_are_removed)
-- materialization removes the obsolete framework directory. (materialization_removes_the_obsolete_framework_directory)
 - native materialization keeps only the selected framework paths. (native_materialization_keeps_only_the_selected_framework_paths)
 - rematerialization restores newly selected paths and preserves project files. (rematerialization_restores_newly_selected_paths_and_preserves_project_files)
 
