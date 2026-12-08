@@ -14,6 +14,12 @@ pub mod source;
 pub use artifact::PackagedArtifact;
 pub use local_lock::LocalBuildLock;
 
+/// Names a temporary build environment file with the project and source
+/// revision, keeping the random suffix that distinguishes concurrent builds.
+pub(crate) fn environment_file_prefix(backend: &str, config: &Bones, revision: &str) -> String {
+    format!("bonesdeploy-{backend}-env-{}-{revision}-", config.project_name)
+}
+
 /// Produces the configured committed revision's uploadable build artifact.
 pub fn package(config: &Bones) -> Result<PackagedArtifact> {
     let _lock = LocalBuildLock::acquire(&config.project_name)?;
@@ -45,4 +51,19 @@ fn native_build_scripts(config: &Bones, source: &Path) -> Result<Option<(PathBuf
         );
     }
     Ok(scripts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::environment_file_prefix;
+
+    #[test]
+    fn environment_file_prefix_identifies_project_and_source_revision() {
+        let config = bonesdeploy_core::config::Bones::for_site("atlas");
+
+        assert_eq!(
+            environment_file_prefix("build", &config, "0123456789abcdef"),
+            "bonesdeploy-build-env-atlas-0123456789abcdef-"
+        );
+    }
 }

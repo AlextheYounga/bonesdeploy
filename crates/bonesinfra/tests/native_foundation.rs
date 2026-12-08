@@ -36,14 +36,14 @@ fn context_is_derived_directly_from_bones() -> Result<()> {
 #[test]
 fn templates_resolve_only_from_the_project_snapshot() -> Result<()> {
     let project = tempfile::tempdir()?;
-    let template = project.path().join("infra/templates/shared/nginx/site.conf.j2");
+    let template = project.path().join("infra/templates/nginx/site.conf.j2");
     fs::create_dir_all(template.parent().ok_or_else(|| anyhow::anyhow!("template has no parent"))?)?;
     fs::write(&template, "server {}\n")?;
     let resolver = TemplateResolver::new(project.path());
 
-    assert_eq!(resolver.resolve("shared/nginx/site.conf.j2")?, template.canonicalize()?);
+    assert_eq!(resolver.resolve("nginx/site.conf.j2")?, template.canonicalize()?);
     assert!(resolver.resolve("../custom/runtime.py").is_err());
-    assert!(resolver.resolve("shared/nginx/missing.j2").is_err());
+    assert!(resolver.resolve("nginx/missing.j2").is_err());
     Ok(())
 }
 

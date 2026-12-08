@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::fs::{self, OpenOptions};
 use std::io::ErrorKind;
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::str::from_utf8;
@@ -23,7 +24,8 @@ const OVERRIDE_FILES: [&str; 2] = ["compose.override.yaml", "compose.override.ym
 pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> Result<Vec<ComposeImage>> {
     reserve_artifact_paths(context.path())?;
     let files = ComposeFiles::discover(context.path())?;
-    let environment = write_environment_file(&build_contract::environment(config, context.path())?)?;
+    let environment =
+        write_environment_file(&build_contract::environment(config, context.path())?, config, &context.revision)?;
     let compose = ComposeCommand {
         docker,
         project_directory: context.path(),
@@ -233,8 +235,10 @@ fn persist_no_clobber(source: &Path, destination: &Path) -> Result<()> {
         .with_context(|| format!("Failed to persist Compose image archive without replacing {}", destination.display()))
 }
 
-fn write_environment_file(environment: &[(String, String)]) -> Result<NamedTempFile> {
-    let mut file = tempfile::Builder::new().prefix("bonesdeploy-compose-env-").tempfile()?;
+fn write_environment_file(environment: &[(String, String)], config: &Bones, revision: &str) -> Result<NamedTempFile> {
+    let mut file =
+        tempfile::Builder::new().prefix(&super::environment_file_prefix("compose", config, revision)).tempfile()?;
+    fs::set_permissions(file.path(), fs::Permissions::from_mode(0o600))?;
     for (key, value) in environment {
         writeln!(file, "{key}={value}")?;
     }

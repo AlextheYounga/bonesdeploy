@@ -24,23 +24,18 @@ pub use templates::TemplateResolver;
 #[folder = "templates/"]
 struct TemplateAsset;
 
-const PREVIOUS_FRAMEWORK_PATH: &str = "infra/.framework";
-
-/// Replaces the managed shared template snapshot and ensures a built-in
-/// framework definition exists when the project has not installed one.
-/// Secrets, deployment inputs, and installed framework packages are untouched.
+/// Replaces the managed project template snapshot. Secrets, deployment inputs,
+/// and installed framework packages are untouched.
 ///
 /// # Errors
-/// Fails for existing custom provisioning, an unknown framework, or filesystem
-/// errors while atomically replacing the managed template directory.
+/// Fails for existing custom provisioning or filesystem errors while
+/// atomically replacing the managed template directory.
 pub fn materialize_project_artifacts(project_root: &Path, _runtime: &Runtime) -> Result<PathBuf> {
     reject_custom_provisioning(project_root)?;
     let infra = project_root.join(paths::LOCAL_INFRA_DIR);
     fs::create_dir_all(&infra).with_context(|| format!("Failed to create {}", infra.display()))?;
-    remove_project_wheels(&infra)?;
     let templates = project_root.join(paths::LOCAL_INFRA_TEMPLATES_DIR);
     replace_templates(&templates)?;
-    remove_path(&project_root.join(PREVIOUS_FRAMEWORK_PATH))?;
     Ok(templates)
 }
 
@@ -94,20 +89,6 @@ fn replace_directory(destination: &Path, staging: tempfile::TempDir) -> Result<(
         return Err(error).with_context(|| format!("Failed to replace {}", destination.display()));
     }
     remove_path(&previous)
-}
-
-fn remove_project_wheels(infra: &Path) -> Result<()> {
-    for entry in fs::read_dir(infra)? {
-        let path = entry?.path();
-        if path
-            .file_name()
-            .is_some_and(|name| name == "bonesinfra.whl" || name.to_string_lossy().starts_with("bonesinfra-"))
-            && path.extension().is_some_and(|extension| extension == "whl")
-        {
-            remove_path(&path)?;
-        }
-    }
-    Ok(())
 }
 
 fn remove_path(path: &Path) -> Result<()> {

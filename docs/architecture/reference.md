@@ -38,10 +38,10 @@ There is no provisioning request JSON or child process.
   definition.
 - `execution.rs`: RustInfra inventory construction, SSH execution, live
   terminal/plain-text reporting, and stable provisioning reports.
-- `templates.rs`: traversal-safe resolution against project-local shared and
+- `templates.rs`: traversal-safe resolution against project-local managed and
   package template roots.
-- `lib.rs`: embedded shared template snapshot materialization, built-in
-  definition fallback, and safe rejection of legacy `infra/custom/`.
+- `lib.rs`: embedded managed template snapshot materialization,
+  built-in definition fallback, and safe rejection of legacy `infra/custom/`.
 
 ### Frameworks
 
@@ -122,15 +122,14 @@ the current configuration before execution.
 
 ### Templates
 
-- `templates/shared/`: shared Linux templates/scripts.
+- `templates/`: managed Linux templates and scripts.
 - `bonesdeploy-core/frameworks/<name>/`: built-in definitions, environment examples,
   optional package templates, and deployment scripts.
 
-Materialization copies shared sources to `infra/templates/` atomically and
+Materialization copies the embedded sources to `infra/templates/` atomically and
 installs framework package files under `infra/framework/` and
-`infra/deployment/`. It also removes legacy project wheel files. No
-Python-based BonesInfra process, wheel, pip environment, or subprocess
-participates in provisioning. Framework applications may still use
+`infra/deployment/`. No Python-based BonesInfra process, wheel, pip environment,
+or subprocess participates in provisioning. Framework applications may still use
 distribution Python or another framework runtime.
 
 ## `bonesremote`
