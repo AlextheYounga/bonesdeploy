@@ -83,8 +83,8 @@ fn build_report(site: &str) -> Report {
 }
 
 fn compose_status(site: &str, project_root: &Path) -> Option<ComposeReport> {
-    let descriptor = control_plane::load(site).ok()?;
-    if descriptor.runtime.backend() != RuntimeBackend::Docker {
+    let config = control_plane::load(site).ok()?;
+    if config.runtime.backend != RuntimeBackend::Docker {
         return None;
     }
 

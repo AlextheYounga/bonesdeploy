@@ -1,12 +1,12 @@
 //! Configuration module: canonical model, local environment grammar, build
-//! environment parsing, validation, variable vocabulary, and typed transports
-//! shared by the BonesDeploy, BonesInfra, and BonesRemote boundaries.
+//! environment parsing, validation, variable vocabulary, and the synchronized
+//! project file shared by the BonesDeploy, BonesInfra, and BonesRemote
+//! boundaries.
 
 mod file;
 mod local_env;
 mod model;
 mod project;
-mod transport;
 
 pub mod build_env;
 pub mod validation;
@@ -22,8 +22,7 @@ pub use model::{
     default_deploy_user, default_node_version, parse_port, runtime_group_for, runtime_user_for, validate_host,
     validate_runtime,
 };
-pub use project::{load, load_local, write_project_config};
-pub use transport::{RemoteDeploymentConfig, RemoteRuntime};
+pub use project::{load, load_local, parse_project, to_ron, write_project_config};
 pub use validation::{
     is_numbered_shell_script, validate_domain, validate_email, validate_project_name, validate_site_name,
 };

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use bonesdeploy_core::config::RemoteDeploymentConfig;
+use bonesdeploy_core::config::{Bones, RuntimeBackend};
 use bonesdeploy_core::{config, paths};
 
 use crate::control_plane;
@@ -29,16 +29,16 @@ pub fn check(site: &str, issues: &mut Vec<String>, pending: &mut Vec<String>, wa
         return;
     }
 
-    // Without the synchronized descriptor, runtime checks would be fabricated from the site name.
-    let descriptor = match control_plane::load(site) {
-        Ok(descriptor) => descriptor,
+    // Without the synchronized config, runtime checks would be fabricated from the site name.
+    let site_config = match control_plane::load(site) {
+        Ok(site_config) => site_config,
         Err(error) => {
             pending.push(error.to_string());
             return;
         }
     };
 
-    if docker_checks_required(&descriptor) {
+    if docker_checks_required(&site_config) {
         warnings.push(String::from(
             "Compose uses trusted privileged project input and does not provide native runtime guarantees for images, users, mounts, capabilities, namespaces, networks, or published ports; BonesDeploy does not add a Docker socket mount.",
         ));
@@ -76,15 +76,15 @@ pub fn check(site: &str, issues: &mut Vec<String>, pending: &mut Vec<String>, wa
 
     services::check_target(site, issues);
 
-    if docker_checks_required(&descriptor) {
+    if docker_checks_required(&site_config) {
         let mut findings = ComposeFindings { issues, pending, warnings };
-        check_docker_runtime(site, Path::new(&project_root), descriptor.runtime.compose_port(), &mut findings);
+        check_docker_runtime(site, Path::new(&project_root), site_config.runtime.compose_port, &mut findings);
     }
 }
 
 #[must_use]
-pub fn docker_checks_required(descriptor: &RemoteDeploymentConfig) -> bool {
-    descriptor.runtime.backend() == config::RuntimeBackend::Docker
+pub fn docker_checks_required(config: &Bones) -> bool {
+    config.runtime.backend == RuntimeBackend::Docker
 }
 
 fn check_docker_runtime(

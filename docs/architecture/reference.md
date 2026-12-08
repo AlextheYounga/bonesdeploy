@@ -8,8 +8,8 @@ This is the concrete map of the four Rust components. See
 - `config/model.rs`: canonical `Bones`, `Runtime`, `Backup`, build settings,
   runtime backend, defaults, and validation.
 - `config/local_env.rs`: sole parser/writer for the project `.env`.
-- `config/transport.rs`: the narrow backend-specific descriptor synchronized
-  to BonesRemote. Provisioning does not use this transport.
+- `config/project.rs`: parses, validates, and serializes the committed
+  `config.ron` shared with BonesRemote.
 - `paths.rs` and `paths/deployment.rs`: shared constants and the complete typed
   server-side `DeploymentPaths` representation.
 
@@ -137,7 +137,7 @@ distribution Python or another framework runtime.
 
 ## `bonesremote`
 
-- `control_plane.rs`: reads the narrow synchronized runtime descriptor.
+- `control_plane.rs`: parses the synchronized `config.ron` snapshot.
 - `release/`: staging, artifact verification, sealing, activation, rollback,
   pruning, persisted state, and locking.
 - `runtime/`: native systemd and Compose deployment-time control.
@@ -192,7 +192,7 @@ site delete
 ```text
 bonesdeploy deploy
   → local build and artifact
-  → sync narrow control-plane descriptor
+  → sync config.ron as the control-plane snapshot
   → sudo -n bonesremote deploy --site <site>
   → BonesRemote locked release lifecycle
 ```

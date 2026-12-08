@@ -18,8 +18,8 @@ use crate::release::state::{self, DeploymentLock, DeploymentRecord};
 ///
 /// Site identity, paths, users, and systemd targets are always derived from
 /// `--site` via `Bones::for_site(site)`. Runtime settings (branch, web root,
-/// build timeouts, etc.) are supplied by the deploy descriptor for deploy
-/// operations and left at defaults for other commands.
+/// build timeouts, etc.) are supplied by the synchronized `config.ron` for
+/// deploy operations and left at defaults for other commands.
 pub struct SiteMutation {
     site: String,
     config: Bones,
@@ -36,10 +36,10 @@ impl SiteMutation {
         Ok(Self::new(site, config, _lock))
     }
 
-    /// Loads the synchronized descriptor only after holding the site lock.
+    /// Loads the synchronized snapshot only after holding the site lock.
     pub(crate) fn acquire_for_deploy(site: &str) -> Result<Self> {
         let mut mutation = Self::acquire(site)?;
-        mutation.config = control_plane::load(site)?.into_site_config(site);
+        mutation.config = control_plane::load(site)?;
         Ok(mutation)
     }
 

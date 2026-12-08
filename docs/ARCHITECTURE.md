@@ -46,7 +46,7 @@ bonesdeploy ──SSH exact commands──> bonesremote
 ```
 
 - `bonesdeploy-core` owns the vocabulary shared by every Rust component:
-  `Bones`, validation, remote deployment descriptors, and `DeploymentPaths`.
+  `Bones`, validation, the synchronized `config.ron`, and `DeploymentPaths`.
 - `bonesdeploy` owns user interaction and orchestration. Provisioning command
   handlers are thin: load `Bones`, call a typed BonesInfra entry point, and
   present the result.
