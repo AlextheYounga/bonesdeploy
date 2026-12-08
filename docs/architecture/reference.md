@@ -19,8 +19,7 @@ This is the concrete map of the four Rust components. See
 - `commands/server/`: server setup, helpers, and server doctor orchestration.
 - `commands/site/`: site setup, runtime, manifest, deletion, SSL, Quick Tunnel,
   status, doctor, import, export, and releases.
-- `commands/update/`: binary updates, template refresh, and native
-  version-gated patch calls.
+- `commands/update/`: binary updates and local template refresh.
 - `infra/ssh.rs`: local-to-server SSH transport for BonesRemote and read-only
   command integrations. It is not used to recreate provisioning operations.
 - `infra/git.rs`: local source provenance and Git operations.
@@ -121,9 +120,8 @@ relative paths, parent traversal, retained Borg data, unrelated system paths,
 and non-project service units. A persisted plan is always revalidated against
 the current configuration before execution.
 
-### Patches and templates
+### Templates
 
-- `patches.rs`: semantic-version-gated local migration and remote markers.
 - `templates/shared/`: shared Linux templates/scripts.
 - `bonesdeploy-core/frameworks/<name>/`: built-in definitions, environment examples,
   optional package templates, and deployment scripts.

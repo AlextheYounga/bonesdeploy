@@ -83,7 +83,6 @@ behavior such as installing a backup passphrase or resolving a site manifest.
 | Shared operation registration and quoting | `crates/bonesinfra/src/provisioning/operations.rs` |
 | Cross-process config/resource names | `crates/bonesdeploy-core/src/names.rs` |
 | Manifest declarations, inspection, deletion safety | `crates/bonesinfra/src/manifest/` |
-| Version-gated infrastructure migrations | `crates/bonesinfra/src/patches.rs` |
 | Release lifecycle and site mutation locks | `crates/bonesremote/src/release` |
 | Managed template sources | `crates/bonesinfra/templates/` |
 | Project-authoritative template snapshot | `infra/templates/` |

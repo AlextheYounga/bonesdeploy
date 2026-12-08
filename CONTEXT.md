@@ -173,8 +173,8 @@ push` atomically replaces that file without reading or merging another
 environment file. The remote environment is application runtime data, not
 BonesRemote control-plane configuration.
 
-### Update Patches
-`bonesdeploy update` calls the native `bonesinfra::patches` boundary after each local or remote binary update. Rust owns version gates, safe local migrations, remote RustInfra marker operations, and per-project/per-scope completion markers. Completed patches are recorded per project and scope, so interrupted updates retry safely without rerunning successful patches. Local markers use the project data directory; remote markers use `/var/lib/bonesdeploy/patches/<site>/`. `--skip-local` and `--skip-remote` also skip their respective patches.
+### Update
+`bonesdeploy update` updates only the two binaries and the local managed templates. It installs the matching crates.io `bonesdeploy` when the workstation CLI is older, downloads the matching static `bonesremote` binary to the server when the runner is older, and refreshes `infra/templates/` locally. It applies no local or remote patches. The `infra/` refresh is a local Git change the operator reviews and commits; remote changes reach a server through `site setup` and `site runtime`, not through `update`. `--skip-local` and `--skip-remote` skip the corresponding binary update and, for local, the template refresh.
 
 ### Scheduled Backups
 Newly initialized projects get one encrypted Borg repository per site at `/var/lib/bonesdeploy/backups/<site>.borg` (`repokey-blake2`). `bonesdeploy init` generates `BONES_BORG_PASSPHRASE` in `.env`; schedule and retention live in `config.ron`. Re-initializing preserves both. Server setup installs Borg. Site provisioning writes the passphrase to the root-only `/root/.config/bonesremote/sites/<site>/.borg_passphrase` (mode `0600`), creates the repository, and renders `/etc/cron.d/bonesdeploy-<site>-backup` from the configured schedule.
@@ -375,7 +375,7 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
   - Runs packages plus the configuration that depends on them (firewall, fail2ban, unattended upgrades, BonesRemote, sudoers) in one chain while deploy identity, kernel-module, and SSH hardening operations run in a second chain; the etckeeper record waits for both.
   - Provisions shared packages, hardening (including an sshd drop-in that disables password login for root), firewall, deploy identity, BonesRemote roots and binary, and sudoers.
   - Installs etckeeper and initializes `/etc` as a Git-backed etckeeper repository using package defaults.
-  - Every successful mutating BonesInfra provisioning flow (server, site, services, runtime, SSL, helpers) ends with an etckeeper commit of its resulting `/etc` changes; read-only `manifest` and patch flows do not commit.
+  - Every successful mutating BonesInfra provisioning flow (server, site, services, runtime, SSL, helpers) ends with an etckeeper commit of its resulting `/etc` changes; read-only `manifest` flows do not commit.
   - Does not read project runtime, service, framework, DNS, or release settings.
 
 - **site setup**
@@ -389,9 +389,9 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 
 `bonesdeploy update` resolves the latest published GitHub release, validates that
 its `v<version>` tag matches both package manifests, clones that exact tag for
-patches and scaffold updates, installs the matching crates.io `bonesdeploy`, and
-downloads the matching static `x86_64` `bonesremote` asset. ARM hosts fail
-clearly because release binaries currently support only `x86_64` Debian/Ubuntu.
+scaffold refreshes, installs the matching crates.io `bonesdeploy`, and downloads
+the matching static `x86_64` `bonesremote` asset. ARM hosts fail clearly because
+release binaries currently support only `x86_64` Debian/Ubuntu.
 
 - **site runtime**:
   - Reapplies the configured runtime settings from `config.ron` to the host and provisions the selected framework's runtime.
