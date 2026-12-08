@@ -17,9 +17,7 @@ pub async fn run(yes: bool) -> Result<()> {
     // Site-scoped gate: this command concerns only this site, so it checks the
     // site-scoped remote doctor (which includes the host baseline) instead of
     // auditing other sites on the server.
-    super::doctor::run_after_setup(false).await.context(
-        "This site's remote baseline is not ready. Resolve the reported doctor findings, then rerun `bonesdeploy site setup --yes`.",
-    )?;
+    super::doctor::run_after_setup(false).await.context("Site readiness check failed")?;
     println!("Provisioning site base...");
     let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     apply_site_setup(&cfg, Path::new(".")).await?;

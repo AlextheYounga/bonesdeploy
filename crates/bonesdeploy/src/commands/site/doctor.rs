@@ -105,11 +105,9 @@ async fn check_remote(cfg: Option<&config::Bones>, verbose: bool) -> (usize, boo
             );
             if remote_ssh_issue.is_none() {
                 let (remote_issue, pending) = check_remote_doctor(cfg, verbose).await;
-                // A remote failure carries its own findings and remediation,
-                // so the wrapper stays quiet; only a pending state points at
-                // the setup command that finishes provisioning.
-                let next = remote_issue.is_none().then(|| output::run_command("bonesdeploy site setup --yes"));
-                issues += print_check("remote doctor", remote_issue, next);
+                // Remote failures carry their own findings and remediation;
+                // do not add a generic command that may be wrong for the cause.
+                issues += print_check("remote doctor", remote_issue, None);
                 return (issues, pending);
             }
             (issues, false)

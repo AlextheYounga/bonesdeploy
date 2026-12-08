@@ -83,7 +83,7 @@ fn site_setup_stops_at_missing_server_baseline() -> Result<()> {
     let output = env.run(&["site", "setup", "--yes"])?;
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("This site's remote baseline is not ready"), "unexpected stderr: {stderr}");
-    assert!(stderr.contains("rerun `bonesdeploy site setup --yes`"), "unexpected stderr: {stderr}");
+    assert!(stderr.contains("Site readiness check failed"), "unexpected stderr: {stderr}");
+    assert!(!stderr.contains("rerun `bonesdeploy site setup --yes`"), "unexpected stderr: {stderr}");
     Ok(())
 }
