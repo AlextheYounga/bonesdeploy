@@ -35,6 +35,7 @@ pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> R
         deployment: &deployment_dir,
         cache: &cache,
         config,
+        revision: &context.revision,
         environment: &environment,
         ownership,
     };
@@ -153,6 +154,7 @@ struct ContainerStart<'a> {
     deployment: &'a Path,
     cache: &'a Path,
     config: &'a Bones,
+    revision: &'a str,
     environment: &'a [(String, String)],
     ownership: MountOwnership,
 }
@@ -213,7 +215,7 @@ struct BuildContainer<'a> {
 
 impl<'a> BuildContainer<'a> {
     fn start(input: &ContainerStart<'_>, docker: &'a DockerClient) -> Result<Self> {
-        let environment_file = write_environment_file(input.environment)?;
+        let environment_file = write_environment_file(input.environment, input.config, input.revision)?;
         let name = unique_container_name(&input.config.project_name);
         let mut command = create_command(input, docker, &name, environment_file.path())?;
         command.current_dir(input.source);
@@ -292,9 +294,9 @@ impl Drop for BuildContainer<'_> {
     }
 }
 
-fn write_environment_file(environment: &[(String, String)]) -> Result<NamedTempFile> {
+fn write_environment_file(environment: &[(String, String)], config: &Bones, revision: &str) -> Result<NamedTempFile> {
     let mut file = tempfile::Builder::new()
-        .prefix("bonesdeploy-build-env-")
+        .prefix(&super::environment_file_prefix("build", config, revision))
         .tempfile()
         .context("Failed to create protected build environment file")?;
     fs::set_permissions(file.path(), PermissionsExt::from_mode(0o600))?;
