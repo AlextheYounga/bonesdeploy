@@ -14,7 +14,7 @@ fn rebuild_stops_before_the_maintenance_window_when_the_server_is_unreachable() 
 
     assert!(!output.status.success(), "an unreachable host must stop rebuild before provisioning");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("Server baseline is not ready"), "{stderr}");
+    assert!(stderr.contains("This site's remote baseline is not ready"), "{stderr}");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.contains("Applying runtime"), "rebuild must not reach the switch: {stdout}");
     Ok(())

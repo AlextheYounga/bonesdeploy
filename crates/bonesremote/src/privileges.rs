@@ -11,5 +11,7 @@ pub fn ensure_root(command_name: &str) -> Result<()> {
         return Ok(());
     }
 
-    bail!("{command_name} must be run as root (sudo)")
+    bail!(
+        "{command_name} requires root authority; run the corresponding `bonesdeploy` command, which invokes it under the provisioned sudo policy"
+    )
 }

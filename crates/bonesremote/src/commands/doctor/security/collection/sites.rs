@@ -6,11 +6,16 @@ use std::path::PathBuf;
 use bonesdeploy_core::config;
 use bonesdeploy_core::paths;
 
-use crate::commands::doctor::security::types::{Account, Site};
-use crate::control_plane;
-
 use super::accounts::collect_identity_groups;
+use crate::commands::doctor::security::types::{Account, Site};
 
+/// Collects the runtime identity of every imported site.
+///
+/// The inventory is derived from the BonesRemote state directories and the
+/// account databases alone. A site whose control-plane snapshot is missing or
+/// in a previous format is still a site with an identity to audit; its
+/// snapshot state belongs to that site's own doctor checks, not to the shared
+/// inventory, so one stale site can never fail another site's doctor.
 pub(crate) fn collect_sites(accounts: &BTreeMap<String, Account>) -> Result<Vec<Site>, String> {
     let root = paths::bonesremote_sites_root();
     let entries = match fs::read_dir(&root) {
@@ -25,7 +30,6 @@ pub(crate) fn collect_sites(accounts: &BTreeMap<String, Account>) -> Result<Vec<
             continue;
         }
         let name = entry.file_name().to_string_lossy().to_string();
-        control_plane::load(&name).map_err(|error| error.to_string())?;
         sites.push(site_from_name(name, accounts)?);
     }
     Ok(sites)

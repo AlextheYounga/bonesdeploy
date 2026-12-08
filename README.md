@@ -462,9 +462,11 @@ bonesdeploy site doctor --local
 ```
 
 `doctor` reports green healthy checks, yellow pending operational work, and red
-failures that need attention. Site setup and deployment do not require a first
-Git push. For agents and scripts, use the stable machine-readable next-step
-guide:
+failures that need attention. `site doctor` and every site-scoped command
+concern only the site you run them from: one site's state can never fail
+another site's doctor, and no remediation asks you to act as root on the
+server. Site setup and deployment do not require a first Git push. For agents
+and scripts, use the stable machine-readable next-step guide:
 
 ```sh
 bonesdeploy skill next --format json
@@ -556,10 +558,12 @@ parallel site.
 
 Phases:
 
-1. Preflight, with no downtime: server readiness, local project checks, a
-   warning for uncommitted Git changes, a best-effort remote BonesRemote version
-   check, and a read-only manifest inspection captured as the before state. The
-   command asks for confirmation unless `--yes` is supplied.
+1. Preflight, with no downtime: local project checks, a site-scoped remote
+   doctor (snapshot synchronization plus site and host-baseline checks, scoped
+   so other sites on the server cannot fail it), a warning for uncommitted Git
+   changes, a best-effort remote BonesRemote version check, and a read-only
+   manifest inspection captured as the before state. The command asks for
+   confirmation unless `--yes` is supplied.
 2. Prepare, with the site still serving: site base provisioning reapplies
    users, directories, the placeholder release, the backup schedule, and
    etckeeper state.

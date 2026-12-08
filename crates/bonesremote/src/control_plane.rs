@@ -108,12 +108,12 @@ pub fn load(site: &str) -> Result<Bones> {
         Err(error) if error.kind() == ErrorKind::NotFound => {
             if path.with_file_name(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT).is_file() {
                 bail!(
-                    "Previous control-plane snapshot is unsupported — run bonesdeploy site doctor locally or redeploy to synchronize {}",
+                    "site '{site}' still uses the previous control-plane snapshot — run `bonesdeploy site doctor` from that project or redeploy it to synchronize {}",
                     paths::CONTROL_PLANE_CONFIG_FILE
                 );
             }
             bail!(
-                "Site configuration synchronized copy missing {} — run bonesdeploy site doctor locally or redeploy to synchronize",
+                "site '{site}' has no synchronized configuration at {} — run `bonesdeploy site doctor` from that project or redeploy",
                 path.display()
             )
         }

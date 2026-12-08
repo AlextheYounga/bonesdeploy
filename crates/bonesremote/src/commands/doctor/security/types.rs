@@ -107,7 +107,7 @@ pub fn unverified(rule: &'static str, observed: String) -> Finding {
     Finding {
         rule,
         observed,
-        remediation: "Fix read-only inspection access and rerun doctor as root.".to_string(),
+        remediation: "Resolve the reported condition and rerun doctor.".to_string(),
         status: Status::Unverified,
     }
 }

@@ -21,9 +21,9 @@ pub fn run(site: Option<&str>, exhaustive: bool) -> Result<()> {
 
     system::check_supported_distribution(&mut issues);
     apparmor::check_support(&mut issues);
-    if site.is_none() {
-        baseline::check(&mut issues);
-    }
+    // The server baseline is host-wide, but every site depends on it, so it is
+    // part of both the server-wide and the site-scoped doctor.
+    baseline::check(&mut issues);
 
     if exhaustive {
         println!("  {} Exhaustively scanning the active release for permission drift.", ui::pending_marker());

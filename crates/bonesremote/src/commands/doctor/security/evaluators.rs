@@ -14,12 +14,12 @@ const RUNTIME_SUDO_RULE: Rule = Rule {
 
 const PRIVILEGED_PATH_RULE: Rule = Rule {
     name: "Privileged configuration is root-controlled",
-    remediation: "Restore root ownership and remove effective write access from the reported path.",
+    remediation: "Reprovision the affected paths with `bonesdeploy server setup --yes` (host paths) or `bonesdeploy site setup --yes` (site paths), then rerun doctor.",
 };
 
 const RELEASE_WRITE_RULE: Rule = Rule {
     name: "Release activation is root-controlled",
-    remediation: "Seal releases as root and restore root control of activation directories.",
+    remediation: "Redeploy with `bonesdeploy deploy` to reseal the release, then rerun doctor.",
 };
 
 const IDENTITY_RULE: Rule = Rule {
@@ -27,46 +27,104 @@ const IDENTITY_RULE: Rule = Rule {
     remediation: "Assign distinct UIDs and primary GIDs; remove cross-site and deploy-group membership.",
 };
 
-pub fn evaluate_identities(sites: &[Site], deploy: &Account) -> Finding {
+/// One identity-isolation violation with the sites it implicates, so a
+/// site-scoped audit fails only when its own site is involved.
+struct IdentityViolation {
+    sites: Vec<String>,
+    message: String,
+}
+
+/// Evaluates identity isolation across every imported site.
+///
+/// `scope` restricts the verdict to one site: violations that do not implicate
+/// that site are evidence for the evaluation but never fail it. `None` reports
+/// every violation, which is the server-baseline behavior.
+pub fn evaluate_identities(sites: &[Site], deploy: &Account, scope: Option<&str>) -> Finding {
+    let violations = identity_violations(sites, deploy);
+    let relevant: Vec<&IdentityViolation> = match scope {
+        None => violations.iter().collect(),
+        Some(site) => violations.iter().filter(|v| v.sites.iter().any(|name| name == site)).collect(),
+    };
+    if relevant.is_empty() {
+        let observed = match scope {
+            None => format!("{} imported site(s) have distinct required identities", sites.len()),
+            Some(site) => format!("site {site} has distinct required identities"),
+        };
+        return finding(Status::Pass, IDENTITY_RULE, observed);
+    }
+    let observed = relevant.iter().map(|violation| violation.message.as_str()).collect::<Vec<_>>().join("; ");
+    finding(Status::Fail, IDENTITY_RULE, observed)
+}
+
+fn identity_violations(sites: &[Site], deploy: &Account) -> Vec<IdentityViolation> {
     let mut runtime_user_ids = BTreeSet::new();
     let mut runtime_primary_groups = BTreeSet::new();
+    let mut violations = Vec::new();
     for site in sites {
-        if !runtime_user_ids.insert(site.runtime.uid) || !runtime_primary_groups.insert(site.runtime.gid) {
-            return finding(
-                Status::Fail,
-                IDENTITY_RULE,
-                format!("{} reuses another site's runtime UID or primary GID", site.name),
-            );
+        let uid_conflict = !runtime_user_ids.insert(site.runtime.uid);
+        let gid_conflict = !runtime_primary_groups.insert(site.runtime.gid);
+        if uid_conflict {
+            let others = sharing_sites(sites, site, |other| other.runtime.uid == site.runtime.uid);
+            violations.push(IdentityViolation {
+                sites: others.involved,
+                message: format!("site {} and {} share the runtime UID {}", site.name, others.named, site.runtime.uid),
+            });
+        }
+        if gid_conflict {
+            let others = sharing_sites(sites, site, |other| other.runtime.gid == site.runtime.gid);
+            violations.push(IdentityViolation {
+                sites: others.involved,
+                message: format!(
+                    "site {} and {} share the runtime primary GID {}",
+                    site.name, others.named, site.runtime.gid
+                ),
+            });
         }
         if has_login_shell(&site.runtime.shell) {
-            return finding(
-                Status::Fail,
-                IDENTITY_RULE,
-                format!("runtime user {} has login shell {}", site.runtime.name, site.runtime.shell),
-            );
+            violations.push(IdentityViolation {
+                sites: vec![site.name.clone()],
+                message: format!("runtime user {} has login shell {}", site.runtime.name, site.runtime.shell),
+            });
         }
         if deploy.groups.contains(&site.runtime.gid) {
-            return finding(
-                Status::Fail,
-                IDENTITY_RULE,
-                format!("deploy user {} belongs to runtime group for {}", deploy.name, site.name),
-            );
+            violations.push(IdentityViolation {
+                sites: vec![site.name.clone()],
+                message: format!("deploy user {} belongs to runtime group for {}", deploy.name, site.name),
+            });
         }
         for other in sites {
             if site.name != other.name && accounts_share_identity_group(site, other) {
-                return finding(
-                    Status::Fail,
-                    IDENTITY_RULE,
-                    format!("{} account belongs to an identity group for {}", site.name, other.name),
-                );
+                violations.push(IdentityViolation {
+                    sites: vec![site.name.clone(), other.name.clone()],
+                    message: format!("{} account belongs to an identity group for {}", site.name, other.name),
+                });
             }
         }
     }
-    finding(Status::Pass, IDENTITY_RULE, format!("{} imported site(s) have distinct required identities", sites.len()))
+    violations
 }
 
 fn accounts_share_identity_group(site: &Site, other: &Site) -> bool {
     site.runtime.groups.contains(&other.runtime.gid)
+}
+
+/// Names the sites that share an identity property with `site`, for the
+/// violation message and for site-scoped filtering.
+fn sharing_sites(sites: &[Site], site: &Site, shares: impl Fn(&Site) -> bool) -> SharingSites {
+    let mut involved = vec![site.name.clone()];
+    let mut named = Vec::new();
+    for other in sites {
+        if other.name != site.name && shares(other) {
+            named.push(format!("site {}", other.name));
+            involved.push(other.name.clone());
+        }
+    }
+    SharingSites { involved, named: named.join(", ") }
+}
+
+struct SharingSites {
+    involved: Vec<String>,
+    named: String,
 }
 
 pub fn evaluate_runtime_sudo(evidence: &SudoEvidence) -> Finding {

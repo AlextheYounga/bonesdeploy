@@ -9,7 +9,6 @@ use bonesinfra::provisioning::{
     apply_maintenance_disable, apply_maintenance_enable, apply_obsolete_cleanup, apply_runtime, apply_site_setup,
 };
 
-use crate::commands::server;
 use crate::config;
 use crate::infra;
 use crate::ui::output;
@@ -26,7 +25,13 @@ mod preflight;
 /// proven healthy. Rerunning the command converges forward from any phase.
 pub async fn run(yes: bool) -> Result<()> {
     preflight::check_local_project()?;
-    server::doctor(false).await.context("Server baseline is not ready.\n\nNext: bonesdeploy server setup --yes")?;
+    // Site-scoped gate: this rebuild concerns only this site, so the check
+    // synchronizes this project's snapshot and runs the site-scoped remote
+    // doctor (which includes the host baseline) instead of auditing other
+    // sites on the server.
+    super::doctor::run_after_setup(false).await.context(
+        "This site's remote baseline is not ready. Resolve the reported doctor findings, then rerun `bonesdeploy site rebuild`.",
+    )?;
     let config = config::load(Path::new(paths::CONFIG_FILE))?;
     preflight::warn_about_uncommitted_changes();
     preflight::warn_about_remote_version(&config).await;

@@ -81,8 +81,8 @@ pub fn audit(site_name: Option<&str>, exhaustive: bool) -> Report {
         Err(error) => return Report { findings: vec![unverified("Site identity isolation", error)] },
     };
 
-    let mut findings = vec![evaluate_identities(&sites, &deploy)];
-    findings.extend(sites.iter().map(|site| {
+    let mut findings = vec![evaluate_identities(&sites, &deploy, site_name)];
+    findings.extend(sites.iter().filter(|site| site_name.is_none_or(|name| site.name == name)).map(|site| {
         let evidence = collect_sudo_policy(&site.runtime.name);
         evaluate_runtime_sudo(&evidence)
     }));

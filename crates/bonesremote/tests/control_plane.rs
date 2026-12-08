@@ -60,7 +60,10 @@ fn previous_snapshot_is_reported_until_configuration_is_synchronized() -> Result
     let Err(error) = load("atlas") else {
         anyhow::bail!("previous snapshot was loaded");
     };
-    assert!(error.to_string().contains("Previous control-plane snapshot"), "{error:#}");
+    let message = error.to_string();
+    assert!(message.contains("site 'atlas' still uses the previous control-plane snapshot"), "{message}");
+    assert!(message.contains("bonesdeploy site doctor"), "{message}");
+    assert!(!message.contains("as root"), "{message}");
 
     store("atlas", &config_ron("atlas")?)?;
     assert!(!previous.exists());
