@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "bonesdeploy"
-version = "2.0.8"
+version = "2.0.9"
 dependencies = [
  "anyhow",
  "bonesdeploy-core",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "bonesdeploy-core"
-version = "2.0.8"
+version = "2.0.9"
 dependencies = [
  "anyhow",
  "ron",
@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "bonesinfra"
-version = "2.0.8"
+version = "2.0.9"
 dependencies = [
  "anyhow",
  "bonesdeploy-core",
@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "bonesremote"
-version = "2.0.8"
+version = "2.0.9"
 dependencies = [
  "anyhow",
  "bonesdeploy-core",
