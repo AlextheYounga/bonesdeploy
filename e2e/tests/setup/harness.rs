@@ -186,6 +186,11 @@ impl Harness {
         project.bonesdeploy(&self.session, &self.artifacts.bonesdeploy, &["deploy"])
     }
 
+    #[allow(dead_code, reason = "used by the rebuild scenario binary")]
+    pub fn rebuild(&self, project: &SampleProject) -> Result<()> {
+        project.bonesdeploy(&self.session, &self.artifacts.bonesdeploy, &["site", "rebuild", "--yes"])
+    }
+
     pub fn commit(&self, project: &SampleProject, message: &str) -> Result<()> {
         project.commit(&self.session, message)
     }

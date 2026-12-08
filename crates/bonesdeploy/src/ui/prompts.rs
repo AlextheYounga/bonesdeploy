@@ -170,6 +170,18 @@ pub fn confirm_site_runtime() -> Result<bool> {
     confirm_prompt("Apply runtime setup?", "Runtime setup installs app services for this project.")
 }
 
+pub fn confirm_site_rebuild(project_name: &str) -> Result<bool> {
+    println!();
+    println!("Rebuilding {project_name} reapplies its remote runtime files during a short maintenance window.");
+    println!(
+        "It preserves shared data, databases, Docker volumes, TLS, and backups, but the previous runtime configuration cannot be restored."
+    );
+    confirm_prompt(
+        "Rebuild this site now?",
+        "If the switch is interrupted, rerun `bonesdeploy site rebuild` to converge forward.",
+    )
+}
+
 pub fn confirm_site_tunnel_start() -> Result<bool> {
     confirm_prompt(
         "Start a Cloudflare Quick Tunnel?",

@@ -215,6 +215,12 @@ pub enum SiteCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Rebuild this project's runtime in place after tool or template updates
+    Rebuild {
+        /// Skip the maintenance-window confirmation prompt
+        #[arg(long)]
+        yes: bool,
+    },
     /// Obtain and configure SSL certificates with certbot
     Ssl {
         /// Skip SSL confirmation prompts

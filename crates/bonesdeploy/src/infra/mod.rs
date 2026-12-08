@@ -33,3 +33,15 @@ pub fn shared_install_environment_command(site: &str) -> String {
 pub fn remove_site_command(site: &str) -> String {
     format!("sudo -n bonesremote remove-site --site {}", ssh::shell_quote(site))
 }
+
+/// Best-effort probe of the installed remote BonesRemote version.
+///
+/// Returns `None` when the host is unreachable, the project is not configured,
+/// or BonesRemote does not report a version. Callers warn; they must not fail
+/// a local command because the probe was unavailable.
+pub async fn remote_version(config: &Bones) -> Option<String> {
+    let transport = ssh::SshTransport::connect(config).await.ok()?;
+    let output = transport.run_cmd("bonesremote version").await.ok();
+    let _ = transport.close().await;
+    output.as_deref().map(str::trim).and_then(|line| line.strip_prefix("bonesremote ")).map(str::to_owned)
+}

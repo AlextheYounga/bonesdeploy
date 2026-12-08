@@ -91,6 +91,7 @@ async fn dispatch_site(command: &SiteCommand) -> Result<()> {
         }
         SiteCommand::Releases { command } => dispatch_releases(command.as_ref()).await,
         SiteCommand::Runtime { yes } => site::runtime(*yes).await,
+        SiteCommand::Rebuild { yes } => site::rebuild(*yes).await,
         SiteCommand::Ssl { yes, domain, email } => site::ssl(*yes, domain.clone(), email.clone()).await,
     }
 }
