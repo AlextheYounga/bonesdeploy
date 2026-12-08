@@ -7,7 +7,6 @@ use bonesdeploy_core::paths;
 use crate::config;
 use crate::infra::ssh;
 use bonesdeploy_core::config::parse_port;
-use bonesinfra::patches::apply_remote;
 
 pub(super) fn current_local_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
@@ -73,8 +72,6 @@ pub(super) async fn update_remote_from_release(current_version: &str, target_ver
         .await?;
 
     transport.close().await?;
-
-    apply_remote(&cfg, Path::new("."), target_version).await?;
 
     Ok(())
 }
