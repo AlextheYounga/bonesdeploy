@@ -96,3 +96,15 @@ pub fn commit_initial(path: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// Updates the generated RON config to use the local SSH fixture's login user.
+pub fn set_ssh_user(config: &Path, username: &str) -> Result<()> {
+    let contents = fs::read_to_string(config)?;
+    let matches = contents.matches("ssh_user: \"root\"").count();
+    if matches != 1 {
+        bail!("expected one default ssh_user in {}, found {matches}", config.display());
+    }
+    let updated = contents.replace("ssh_user: \"root\"", &format!("ssh_user: \"{username}\""));
+    fs::write(config, updated)?;
+    Ok(())
+}

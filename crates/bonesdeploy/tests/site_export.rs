@@ -8,7 +8,7 @@ use std::process::Command;
 use anyhow::{Result, ensure};
 use bonesdeploy::infra::ssh::shell_quote;
 use bonesdeploy_core::paths;
-use common::{TestEnv, ssh::SshFixture};
+use common::{TestEnv, set_ssh_user, ssh::SshFixture};
 
 #[test]
 fn export_refuses_an_existing_archive_without_modifying_it() -> Result<()> {
@@ -66,9 +66,7 @@ fn export_publishes_privately_and_preserves_destination_created_during_transfer(
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let config = env.repo().join(paths::CONFIG_FILE);
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
-    let contents =
-        fs::read_to_string(&config)?.replace("\"ssh_user\": \"root\"", &format!("\"ssh_user\": \"{username}\""));
-    fs::write(config, contents)?;
+    set_ssh_user(&config, &username)?;
 
     let output = fixture.run(&env, &["site", "export", "--output", "complete.zip"])?;
     ensure!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));

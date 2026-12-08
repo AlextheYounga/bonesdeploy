@@ -7,7 +7,7 @@ use anyhow::{Result, ensure};
 use bonesdeploy::cli::args::Cli;
 use bonesdeploy::infra::ssh::shell_quote;
 use clap::Parser;
-use common::{TestEnv, ssh::SshFixture};
+use common::{TestEnv, set_ssh_user, ssh::SshFixture};
 use serde_json::Value;
 
 use bonesdeploy_core::paths;
@@ -86,10 +86,7 @@ fn readiness_guides_site_ssl_and_ready_states_from_remote_checks() -> Result<()>
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
     let config = env.repo().join(paths::CONFIG_FILE);
-    fs::write(
-        &config,
-        fs::read_to_string(&config)?.replace("\"ssh_user\": \"root\"", &format!("\"ssh_user\": \"{username}\"")),
-    )?;
+    set_ssh_user(&config, &username)?;
     let dotenv = env.repo().join(paths::DOT_ENV);
     let original = fs::read_to_string(&dotenv)?;
     let with_domain = original.replace("BONES_DOMAIN=", "BONES_DOMAIN=atlas.example.com");
