@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::Result;
-use bonesdeploy_core::config::RuntimeBackend;
 use bonesdeploy_core::paths;
 
 use super::ArtifactKind;
@@ -36,7 +35,7 @@ pub fn declarations(
 ) -> Result<(Vec<Artifact>, Vec<ManagedService>, String)> {
     let mut artifacts = common_artifacts(context);
     let mut services = Vec::new();
-    if context.backend == RuntimeBackend::Docker {
+    if context.backend.is_docker() {
         artifacts.extend([
             artifact("Compose runtime service", context.paths.systemd_service("compose"), ArtifactKind::File, "docker"),
             artifact(
@@ -81,7 +80,7 @@ fn common_artifacts(context: &ProvisioningContext) -> Vec<Artifact> {
 }
 
 fn add_nginx(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>, services: &mut Vec<ManagedService>) {
-    if context.backend == RuntimeBackend::Docker && context.compose_port.is_none() {
+    if context.compose_owns_ingress() {
         return;
     }
     let p = &context.paths;

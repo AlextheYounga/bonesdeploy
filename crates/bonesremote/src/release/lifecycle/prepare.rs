@@ -5,7 +5,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 
 use anyhow::{Context, Result, bail};
-use bonesdeploy_core::config::{RuntimeBackend, is_numbered_shell_script, runtime_user_for, variables};
+use bonesdeploy_core::config::{is_numbered_shell_script, runtime_user_for, variables};
 use bonesdeploy_core::paths;
 
 use crate::privileges;
@@ -25,7 +25,7 @@ pub fn run(mutation: &SiteMutation, snapshot: &super::DeploymentSnapshot) -> Res
     privileges::ensure_root("bonesremote release prepare")?;
 
     let cfg = &snapshot.config;
-    if cfg.runtime.backend == RuntimeBackend::Docker {
+    if cfg.runtime.backend.is_docker() {
         println!("Compose deployment; skipping numbered prepare scripts.");
         return Ok(());
     }

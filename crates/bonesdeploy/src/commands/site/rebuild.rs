@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use bonesdeploy_core::config::RuntimeBackend;
 use bonesdeploy_core::paths;
 use bonesinfra::ProvisioningContext;
 use bonesinfra::frameworks::{RuntimePlan, plan};
@@ -169,7 +168,7 @@ impl MaintenanceWindow {
 
 fn serves_application(config: &config::Bones) -> Result<bool> {
     let context = ProvisioningContext::from_bones(config)?;
-    if context.backend == RuntimeBackend::Docker {
+    if context.backend.is_docker() {
         return Ok(true);
     }
     Ok(!matches!(plan(&context, Path::new("."))?, RuntimePlan::Static { .. }))

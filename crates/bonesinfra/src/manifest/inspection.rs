@@ -144,7 +144,7 @@ impl StatefulOperation for ManifestInspection {
             let facts = FactExecutor::new(connector, options);
             let entries = inspect_artifacts(&facts, &input.artifacts).await?;
             let managed_services = inspect_services(&facts, &input.services).await?;
-            let compose = if input.context.backend == RuntimeBackend::Docker {
+            let compose = if input.context.backend.is_docker() {
                 Some(inspect_compose(&facts, &input.context).await?)
             } else {
                 None

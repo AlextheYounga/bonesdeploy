@@ -103,6 +103,12 @@ impl ProvisioningContext {
         })
     }
 
+    /// Whether the Compose stack serves its own ingress.
+    #[must_use]
+    pub fn compose_owns_ingress(&self) -> bool {
+        self.backend.compose_owns_ingress(self.compose_port)
+    }
+
     /// Flat template data used by project-local MiniJinja templates.
     /// # Errors
     /// Returns an error if the typed path model cannot be projected to JSON.
@@ -117,10 +123,7 @@ impl ProvisioningContext {
             (names::DEPLOY_USER.to_owned(), json!(paths::DEPLOY_USER)),
             ("runtime_user".to_owned(), json!(self.runtime_user)),
             ("runtime_group".to_owned(), json!(self.runtime_group)),
-            (
-                "compose_managed_ingress".to_owned(),
-                json!(self.backend == RuntimeBackend::Docker && self.compose_port.is_some()),
-            ),
+            ("compose_managed_ingress".to_owned(), json!(self.backend.is_docker() && self.compose_port.is_some())),
             (
                 "runtime_backend".to_owned(),
                 json!(match self.backend {

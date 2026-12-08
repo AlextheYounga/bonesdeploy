@@ -4,6 +4,7 @@ use anyhow::Result;
 use bonesdeploy_core::artifact::{
     self, ArtifactKind, ArtifactManifest, ComposeImage, MAX_ARTIFACT_PAYLOAD_BYTES, MAX_COMPOSE_IMAGES,
 };
+use bonesdeploy_core::config::RuntimeBackend;
 
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 const IMAGE_ID: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -174,5 +175,19 @@ fn manifest_frame_rejects_truncation_and_oversized_header() -> Result<()> {
 
     let oversized = (65_536_u32 + 1).to_be_bytes();
     assert!(artifact::decode_manifest(&oversized).is_err());
+    Ok(())
+}
+
+#[test]
+fn artifact_kind_matches_only_its_runtime_backend() -> Result<()> {
+    assert!(ArtifactKind::NativeTree.matches_backend(RuntimeBackend::Native));
+    assert!(!ArtifactKind::NativeTree.matches_backend(RuntimeBackend::Docker));
+
+    let compose = compose_manifest()?;
+    assert!(compose.kind.matches_backend(RuntimeBackend::Docker));
+    assert!(!compose.kind.matches_backend(RuntimeBackend::Native));
+
+    // The comparison is at the variant level; image metadata does not change the answer.
+    assert!(ArtifactKind::ComposeImages { images: Vec::new() }.matches_backend(RuntimeBackend::Docker));
     Ok(())
 }

@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use bonesdeploy_core::config::{Bones, RuntimeBackend};
+use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::{config, paths};
 
 use crate::control_plane;
@@ -84,7 +84,7 @@ pub fn check(site: &str, issues: &mut Vec<String>, pending: &mut Vec<String>, wa
 
 #[must_use]
 pub fn docker_checks_required(config: &Bones) -> bool {
-    config.runtime.backend == RuntimeBackend::Docker
+    config.runtime.backend.is_docker()
 }
 
 fn check_docker_runtime(

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::Result;
-use bonesdeploy_core::config::{RuntimeBackend, validate_site_name};
+use bonesdeploy_core::config::validate_site_name;
 use bonesdeploy_core::names;
 use bonesdeploy_core::paths;
 use serde::Serialize;
@@ -84,7 +84,7 @@ fn build_report(site: &str) -> Report {
 
 fn compose_status(site: &str, project_root: &Path) -> Option<ComposeReport> {
     let config = control_plane::load(site).ok()?;
-    if config.runtime.backend != RuntimeBackend::Docker {
+    if !config.runtime.backend.is_docker() {
         return None;
     }
 

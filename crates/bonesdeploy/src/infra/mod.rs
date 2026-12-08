@@ -3,7 +3,7 @@ pub mod progress;
 pub mod ssh;
 
 use anyhow::Result;
-use bonesdeploy_core::config::{self, Bones, RuntimeBackend};
+use bonesdeploy_core::config::{self, Bones};
 
 /// Publishes the committed project configuration as the remote control-plane
 /// snapshot. Only `config.ron` content is sent; machine-local `.env` values
@@ -64,7 +64,7 @@ pub struct MaintenanceProbe {
 /// Returns an error when the host is unreachable or either check cannot run.
 pub async fn maintenance_probe(config: &Bones) -> Result<MaintenanceProbe> {
     let context = bonesinfra::ProvisioningContext::from_bones(config)?;
-    let managed_ingress = !(context.backend == RuntimeBackend::Docker && context.compose_port.is_none());
+    let managed_ingress = !config.runtime.compose_owns_ingress();
     let transport = ssh::SshTransport::connect(config).await?;
     let enabled =
         probe_command(&transport, &format!("test -e {}", ssh::shell_quote(&context.paths.maintenance_flag))).await?;
