@@ -134,7 +134,7 @@ Materialization copies the embedded sources to `infra/templates/` atomically and
 installs framework package files under `infra/framework/` and
 `infra/deployment/`. No Python-based BonesInfra process, wheel, pip environment,
 or subprocess participates in provisioning. Framework applications may still use
-distribution Python or another framework runtime.
+managed Python or another framework runtime.
 
 ## `bonesremote`
 
