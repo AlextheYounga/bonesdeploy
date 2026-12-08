@@ -30,6 +30,19 @@ fn init_distinguishes_fresh_and_prepared_host_setup_commands() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn init_requires_root_config_to_be_moved_into_infra() -> Result<()> {
+    let env = TestEnv::new()?;
+    fs::write(env.repo().join("config.ron"), "Config()")?;
+
+    let output = env.run(INIT_ARGS)?;
+
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Repository-root config.ron is no longer supported"));
+    assert!(!env.repo().join("infra/config.ron").exists());
+    Ok(())
+}
+
 fn assert_project_infra(repo: &Path) -> Result<()> {
     let infra = repo.join("infra");
     assert!(!fs::read_dir(&infra)?.any(|entry| {
@@ -60,7 +73,7 @@ fn materializes_base_bones_assets() -> Result<()> {
     assert!(!repo.join(".bones").exists());
     assert!(!repo.join("bones.toml").exists());
 
-    let config = fs::read_to_string(repo.join("config.ron"))?;
+    let config = fs::read_to_string(repo.join("infra/config.ron"))?;
     assert!(config.starts_with("Config("));
     assert!(config.contains("deployment:"));
 
@@ -114,7 +127,7 @@ fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() ->
     ])?;
 
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(fs::read_to_string(env.repo().join("config.ron"))?.contains("backend: docker"));
+    assert!(fs::read_to_string(env.repo().join("infra/config.ron"))?.contains("backend: docker"));
     assert!(!env.repo().join("infra/framework").exists());
 
     Ok(())
@@ -141,7 +154,7 @@ fn initializes_laravel_framework_package() -> Result<()> {
         ["deployment/functions.sh"].iter().all(|path| infra.join(path).is_file()),
         "{framework} package is incomplete"
     );
-    assert!(fs::read_to_string(env.repo().join("config.ron"))?.contains("id: \"laravel\""));
+    assert!(fs::read_to_string(env.repo().join("infra/config.ron"))?.contains("id: \"laravel\""));
     let dotenv = fs::read_to_string(env.repo().join(".env"))?;
     assert!(dotenv.contains("APP_URL=\n") && dotenv.contains("DB_CONNECTION=sqlite\n"));
     assert!(!infra.join("custom").exists() && !env.repo().join(".bones").exists());
@@ -170,7 +183,7 @@ fn initializes_angular_static_framework_package() -> Result<()> {
             .iter()
             .all(|path| repo.join(path).is_file())
     );
-    let config = fs::read_to_string(repo.join("config.ron"))?;
+    let config = fs::read_to_string(repo.join("infra/config.ron"))?;
     assert!(config.contains("id: \"angular\"") && config.contains("web_root: \"dist/browser\""));
     let environment = fs::read_to_string(repo.join(".env"))?;
     assert!(environment.contains("NODE_ENV=production\n"));
@@ -216,7 +229,7 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
             .all(|path| env.repo().join(path).is_file())
             && fs::metadata(env.repo().join("infra/deployment/build/01_build.sh"))?.permissions().mode() & 0o111 != 0
     );
-    let config = fs::read_to_string(env.repo().join("config.ron"))?;
+    let config = fs::read_to_string(env.repo().join("infra/config.ron"))?;
     assert!(config.contains("id: \"acme\""));
     assert!(!config.contains("build_env:"));
     assert!(
@@ -330,7 +343,7 @@ fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let passphrase = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     init_success(&env)?;
 
-    let config_path = env.repo().join("config.ron");
+    let config_path = env.repo().join("infra/config.ron");
     let config = fs::read_to_string(&config_path)?
         .replace("schedule: \"0 0 * * *\"", "schedule: \"30 3 * * 0\"")
         .replace("retention_days: 30", "retention_days: 14");

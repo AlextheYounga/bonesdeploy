@@ -76,7 +76,7 @@ mount. Named volumes persist across rollback, but their data is not rolled back.
 - `bonesdeploy secrets push` — atomically replace remote `shared/.env` with the decrypted complete `.env`.
 
 Never commit plaintext secrets. Never put secret values in `.env`. Use
-`deployment.build.env` in `config.ron` for committed public build values; use `shared/.env` for runtime
+`deployment.build.env` in `infra/config.ron` for committed public build values; use `shared/.env` for runtime
 secrets via `bonesdeploy secrets push`.
 
 ## What this tool will not do

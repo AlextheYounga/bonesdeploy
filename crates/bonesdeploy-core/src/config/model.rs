@@ -11,7 +11,8 @@ use crate::framework::Framework;
 use crate::names::{PYTHON_VERSION, RUBY_VERSION};
 use crate::paths;
 
-pub const PROJECT_SETUP_ERROR: &str = "config.ron, root .env, and infra/ are required. Run `bonesdeploy init` first.";
+pub const PROJECT_SETUP_ERROR: &str =
+    "infra/config.ron, root .env, and infra/ are required. Run `bonesdeploy init` first.";
 pub const RUNTIME_PYTHON_VERSION: &str = PYTHON_VERSION;
 pub const RUNTIME_RUBY_VERSION: &str = RUBY_VERSION;
 pub const BACKUP_SCHEDULE_DEFAULT: &str = "0 0 * * *";

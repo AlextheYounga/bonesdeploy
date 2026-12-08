@@ -47,13 +47,17 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
         anyhow::bail!("Old .bones layout detected. Run `bonesdeploy update` first.");
     }
 
+    if Path::new("config.ron").exists() {
+        anyhow::bail!(
+            "Repository-root config.ron is no longer supported. Keep project configuration in infra/config.ron and remove the root config.ron."
+        );
+    }
+
     let infra_dir = Path::new(paths::LOCAL_INFRA_DIR);
     let is_fresh = !infra_dir.exists();
     if !is_fresh {
         if !Path::new(paths::CONFIG_FILE).is_file() {
-            anyhow::bail!(
-                "Existing infra/ has no config.ron. Previous project layouts are unsupported; create config.ron before initializing."
-            );
+            anyhow::bail!("Existing infra/ has no infra/config.ron. Create it before initializing.");
         }
         println!("Using existing infra/ configuration.");
     }

@@ -35,7 +35,7 @@ impl SampleProject {
     }
 
     pub fn assert_infrastructure(&self, template: &str) -> Result<()> {
-        for path in [".env", "config.ron", "infra/secrets/.env.gpg"] {
+        for path in [".env", "infra/config.ron", "infra/secrets/.env.gpg"] {
             if !self.dir.join(path).is_file() {
                 bail!("{template} fixture is missing generated {path}");
             }
@@ -58,7 +58,7 @@ impl SampleProject {
     }
 
     pub fn pin_node_version(&self, version: &str) -> Result<()> {
-        let path = self.dir.join("config.ron");
+        let path = self.dir.join("infra/config.ron");
         let mut project = config::load(&path)?;
         let Some(framework) = project.framework.as_mut() else {
             bail!("config.ron has no framework definition in {}", self.dir.display());

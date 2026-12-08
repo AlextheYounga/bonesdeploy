@@ -114,7 +114,7 @@ GPG-encrypted `.env` under `infra/secrets/`. `init` bootstraps. `edit`
 decrypts, opens `$EDITOR`, re-encrypts on save. `push` atomically replaces
 remote `shared/.env` with the decrypted complete environment. Runtime secrets
 come from `shared/.env`; build-time public values come from
-`deployment.build.env` in `config.ron`.
+`deployment.build.env` in `infra/config.ron`.
 
 ## update
 

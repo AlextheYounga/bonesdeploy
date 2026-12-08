@@ -46,7 +46,7 @@ bonesdeploy ──SSH exact commands──> bonesremote
 ```
 
 - `bonesdeploy-core` owns the vocabulary shared by every Rust component:
-  `Bones`, validation, the synchronized `config.ron`, and `DeploymentPaths`.
+  `Bones`, validation, the synchronized server snapshot, and `DeploymentPaths`.
 - `bonesdeploy` owns user interaction and orchestration. Provisioning command
   handlers are thin: load `Bones`, call a typed BonesInfra entry point, and
   present the result.
@@ -101,7 +101,7 @@ infra/
 
 BonesDeploy embeds managed privileged templates from `crates/bonesinfra/templates/`
 and atomically refreshes `infra/templates/`. The framework definition and
-selected answers live in root `config.ron`; package templates are installed
+selected answers live in `infra/config.ron`; package templates are installed
 under `infra/framework/` and resolved only within that directory.
 
 `infra/custom/` is temporarily unsupported. New projects do not create it. Any
@@ -116,7 +116,7 @@ embedded by the shared core crate and included in published Cargo packages.
 Local packages selected with `bonesdeploy init --template <directory>` have the
 same layout and contract. Their source `infra/framework/framework.ron` declares
 variants, installers, web shape, services, permissions, shared directories,
-and build capabilities; init embeds that definition in `config.ron` alongside
+and build capabilities; init embeds that definition in `infra/config.ron` alongside
 the selected answers. The shared interpreter in `bonesinfra/src/frameworks/mod.rs`
 resolves those facts into runtime plans without matching framework identifiers.
 

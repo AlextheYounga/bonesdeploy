@@ -83,7 +83,7 @@ fn readiness_guides_site_ssl_and_ready_states_from_remote_checks() -> Result<()>
     ])?;
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
-    let config = env.repo().join("config.ron");
+    let config = env.repo().join("infra/config.ron");
     fs::write(
         &config,
         fs::read_to_string(&config)?.replace("\"ssh_user\": \"root\"", &format!("\"ssh_user\": \"{username}\"")),

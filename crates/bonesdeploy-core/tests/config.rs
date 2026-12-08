@@ -77,7 +77,8 @@ fn build_timeout_parses_from_ron() -> Result<()> {
 #[test]
 fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("config.ron");
+    fs::create_dir(dir.path().join("infra"))?;
+    let config_path = dir.path().join("infra/config.ron");
     let env_path = dir.path().join(".env");
     let mut expected = Bones::for_site("atlas");
     expected.ssh_user = "deploy".into();

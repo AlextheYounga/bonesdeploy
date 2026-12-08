@@ -49,7 +49,7 @@ pub fn snapshot_path(site: &str) -> PathBuf {
     if let Err(error) = config::validate_site_name(site) {
         panic!("invalid site name for snapshot path: {error}");
     }
-    resolved_conf_root().join(site).join(paths::CONFIG_FILE)
+    resolved_conf_root().join(site).join(paths::CONTROL_PLANE_CONFIG_FILE)
 }
 
 /// Parses a synchronized snapshot, refusing configuration for another site so
@@ -109,7 +109,7 @@ pub fn load(site: &str) -> Result<Bones> {
             if path.with_file_name(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT).is_file() {
                 bail!(
                     "Previous control-plane snapshot is unsupported — run bonesdeploy site doctor locally or redeploy to synchronize {}",
-                    paths::CONFIG_FILE
+                    paths::CONTROL_PLANE_CONFIG_FILE
                 );
             }
             bail!(

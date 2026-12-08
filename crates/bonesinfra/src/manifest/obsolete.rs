@@ -183,7 +183,7 @@ fn protected_paths(context: &ProvisioningContext, project_root: &Path) -> Result
         // snapshot are written by BonesRemote and are not part of the
         // provisioning manifest. The old snapshot is the daemon's signal to
         // demand a redeploy, so cleanup must never erase it.
-        Path::new(&context.paths.conf_root).join(paths::CONFIG_FILE).display().to_string(),
+        Path::new(&context.paths.conf_root).join(paths::CONTROL_PLANE_CONFIG_FILE).display().to_string(),
         Path::new(&context.paths.conf_root).join(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT).display().to_string(),
         // Maintenance state is owned by `site maintenance`, not by the
         // provisioning declarations, so cleanup must never remove it.

@@ -232,7 +232,7 @@ impl Config {
 }
 
 /// Loads committed project configuration and overlays local sensitive values
-/// from the sibling `.env` file.
+/// from the project-root `.env` file.
 ///
 /// # Errors
 /// Returns an error when either file cannot be read or contains invalid values.
@@ -248,7 +248,7 @@ pub fn load_local(path: &Path) -> Result<LoadedLocal> {
     let content = fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
     reject_previous_layout_files(path)?;
     let mut config = parse_project(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
-    let env_path = path.parent().unwrap_or_else(|| Path::new(".")).join(paths::DOT_ENV);
+    let env_path = project_root(path).join(paths::DOT_ENV);
     let applications = load_sensitive_environment(&mut config, &env_path)?;
     validate_host(&config.host)?;
     if !config.domain.is_empty() {
@@ -286,7 +286,7 @@ pub fn parse_project(content: &str) -> Result<Bones> {
 }
 
 fn reject_previous_layout_files(config_path: &Path) -> Result<()> {
-    let root = config_path.parent().unwrap_or_else(|| Path::new("."));
+    let root = project_root(config_path);
     for (previous_file, replacement) in [
         ("bonesdeploy.json", "config.ron"),
         (".env.build", "deployment.build.env in config.ron"),
@@ -299,6 +299,15 @@ fn reject_previous_layout_files(config_path: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn project_root(config_path: &Path) -> &Path {
+    let parent = config_path.parent().unwrap_or_else(|| Path::new("."));
+    if parent.file_name().is_some_and(|name| name == paths::LOCAL_INFRA_DIR) {
+        parent.parent().unwrap_or_else(|| Path::new("."))
+    } else {
+        parent
+    }
 }
 
 /// Serializes the committed portion of project configuration as `config.ron`.

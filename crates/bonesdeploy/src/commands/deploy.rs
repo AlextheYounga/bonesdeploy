@@ -109,7 +109,7 @@ impl DeployOperations for ProductionDeployOperations {
 }
 
 pub fn local_bones_load_error() -> String {
-    format!("Failed to load root {}", paths::CONFIG_FILE)
+    format!("Failed to load {}", paths::CONFIG_FILE)
 }
 
 pub async fn run() -> Result<()> {

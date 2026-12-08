@@ -167,7 +167,7 @@ fn check_local_layout() -> Option<String> {
 
     let config_file = Path::new(paths::CONFIG_FILE);
     if !config_file.is_file() {
-        return Some(String::from("Missing config.ron; run `bonesdeploy init`"));
+        return Some(String::from("Missing infra/config.ron; run `bonesdeploy init`"));
     }
 
     if let Err(error) = config::load(config_file) {
