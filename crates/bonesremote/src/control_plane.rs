@@ -13,9 +13,6 @@ use crate::release::SiteMutation;
 
 use std::thread_local;
 
-/// Snapshot filename used before the control plane stored `config.ron`.
-const PREVIOUS_SNAPSHOT_FILE: &str = "bones.json";
-
 thread_local! {
     static CONF_ROOT_OVERRIDE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
@@ -109,7 +106,7 @@ pub fn load(site: &str) -> Result<Bones> {
     let content = match fs::read_to_string(&path) {
         Ok(content) => content,
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if path.with_file_name(PREVIOUS_SNAPSHOT_FILE).is_file() {
+            if path.with_file_name(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT).is_file() {
                 bail!(
                     "Previous control-plane snapshot is unsupported — run bonesdeploy site doctor locally or redeploy to synchronize {}",
                     paths::CONFIG_FILE
@@ -126,7 +123,7 @@ pub fn load(site: &str) -> Result<Bones> {
 }
 
 fn remove_previous_snapshot(site: &str) -> Result<()> {
-    let previous = resolved_conf_root().join(site).join(PREVIOUS_SNAPSHOT_FILE);
+    let previous = resolved_conf_root().join(site).join(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT);
     match fs::remove_file(&previous) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),

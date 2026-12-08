@@ -41,6 +41,9 @@ pub const LOCAL_INFRA_SECRETS_DIR: &str = "infra/secrets";
 pub const LOCAL_INFRA_ENV_SECRET: &str = "infra/secrets/.env.gpg";
 pub const DOT_ENV: &str = ".env";
 pub const CONFIG_FILE: &str = "config.ron";
+/// BonesRemote control-plane previous-format snapshot that a successful
+/// `config sync` removes.
+pub const CONTROL_PLANE_PREVIOUS_SNAPSHOT: &str = "bones.json";
 
 pub const BONES_DIR: &str = "bones";
 pub const NGINX_CONF: &str = "nginx.conf";

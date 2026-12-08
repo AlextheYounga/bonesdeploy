@@ -1,5 +1,6 @@
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::paths;
 use bonesinfra::ProvisioningContext;
 use bonesinfra::manifest::{ArtifactKind, DeletionPlan, RemoteEntry, obsolete_deletion_plan};
 
@@ -56,6 +57,7 @@ fn obsolete_plan_keeps_declared_tunnel_backup_control_plane_and_shared_material(
         entry(context.paths.backup_passphrase_file.clone(), ArtifactKind::File),
         entry(context.paths.backup_cron_file.clone(), ArtifactKind::File),
         entry(format!("{}/config.ron", context.paths.conf_root), ArtifactKind::File),
+        entry(format!("{}/{}", context.paths.conf_root, paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT), ArtifactKind::File),
         entry(format!("{}/.env", context.paths.shared), ArtifactKind::File),
         entry(format!("/etc/letsencrypt/live/{}/fullchain.pem", context.domain), ArtifactKind::Link),
     ];

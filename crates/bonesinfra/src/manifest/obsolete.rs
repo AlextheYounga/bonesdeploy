@@ -179,9 +179,12 @@ fn protected_paths(context: &ProvisioningContext, project_root: &Path) -> Result
         protected.insert(format!("{}/{}", paths::ETC_SYSTEMD_SYSTEM, service.unit));
     }
     protected.extend([
-        // The synchronized control-plane snapshot is written by BonesRemote and
-        // is not part of the provisioning manifest.
+        // The synchronized control-plane snapshot and the previous-format
+        // snapshot are written by BonesRemote and are not part of the
+        // provisioning manifest. The old snapshot is the daemon's signal to
+        // demand a redeploy, so cleanup must never erase it.
         Path::new(&context.paths.conf_root).join(paths::CONFIG_FILE).display().to_string(),
+        Path::new(&context.paths.conf_root).join(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT).display().to_string(),
         context.paths.backup_repository.clone(),
         context.paths.backup_passphrase_file.clone(),
         context.paths.backup_cron_file.clone(),
