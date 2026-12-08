@@ -62,7 +62,6 @@ is no Python package, subprocess request, or project-scoped environment.
 - native and Compose runtime plan interpretation: `src/provisioning/runtime/`
 - backup repository, schedule, and passphrase provisioning: `src/provisioning/backup.rs`
 - resource inventory and deletion validation: `src/manifest/`
-- version-gated migrations: `src/patches.rs`
 - embedded templates: `templates/`; project snapshots: `infra/templates/`
 
 Keep framework-specific facts declarative in `crates/bonesdeploy-core/frameworks/`

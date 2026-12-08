@@ -111,7 +111,11 @@ come from `shared/.env`; build-time public values come from
 
 `bonesdeploy update [--skip-local] [--skip-remote]`
 
-Updates BonesDeploy, BonesRemote, and project infrastructure.
+Updates the workstation CLI, the remote BonesRemote binary, and the local
+managed project templates under `infra/templates/`. The template refresh is a
+local Git change you review and commit. `update` applies no local or remote
+patches; apply remote changes with `bonesdeploy site setup` or
+`bonesdeploy site runtime`.
 
 ## version
 

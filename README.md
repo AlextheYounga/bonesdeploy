@@ -516,11 +516,28 @@ bonesdeploy skill doc workflows      # end-to-end flows
 bonesdeploy skill doc methodology    # permission model and doctrine
 ```
 
-Update the local and remote binaries:
+Update the workstation CLI, the remote runner, and the project's managed
+templates:
 
 ```sh
 bonesdeploy update
 ```
+
+`update` resolves the latest published GitHub release and validates that its
+`v<version>` tag matches both package manifests. It then:
+
+- installs the matching `bonesdeploy` from crates.io when your workstation CLI is
+  older than that release;
+- downloads the matching static `x86_64` `bonesremote` binary to the server when
+  the installed runner is older than that release;
+- refreshes the managed shared template snapshot under `infra/templates/`.
+
+The `infra/` refresh is local-only. Review the resulting changes and commit them
+in Git like any other project change. `update` does not apply local or remote
+patches, and it does not otherwise mutate the server: remote changes reach a
+server through `bonesdeploy site setup` and `bonesdeploy site runtime`, not
+through `update`. ARM hosts fail clearly because release binaries currently
+support only `x86_64` Debian/Ubuntu.
 
 ## Rebuild a Site
 

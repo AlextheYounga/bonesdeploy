@@ -176,7 +176,17 @@ environment file. The remote environment is application runtime data, not
 BonesRemote control-plane configuration.
 
 ### Update
-`bonesdeploy update` refreshes the installed `bonesdeploy` and `bonesremote` binaries and the managed project template snapshot. It does not migrate legacy Python-era `.bones` or wheel project layouts; projects must already use the `config.ron` plus `infra/` layout.
+`bonesdeploy update` updates only the two binaries and the local managed
+templates. It installs the matching crates.io `bonesdeploy` when the
+workstation CLI is older, downloads the matching static `bonesremote` binary
+to the server when the runner is older, and refreshes `infra/templates/`
+locally. It applies no local or remote patches. The `infra/` refresh is a local
+Git change the operator reviews and commits; remote changes reach a server
+through `site setup` and `site runtime`, not through `update`.
+`--skip-local` and `--skip-remote` skip the corresponding binary update and,
+for local, the template refresh. Update does not migrate legacy Python-era
+`.bones` or wheel project layouts; projects must already use the `config.ron`
+plus `infra/` layout.
 
 ### Scheduled Backups
 Newly initialized projects get one encrypted Borg repository per site at `/var/lib/bonesdeploy/backups/<site>.borg` (`repokey-blake2`). `bonesdeploy init` generates `BONES_BORG_PASSPHRASE` in `.env`; schedule and retention live in `config.ron`. Re-initializing preserves both. Server setup installs Borg. Site provisioning writes the passphrase to the root-only `/root/.config/bonesremote/sites/<site>/.borg_passphrase` (mode `0600`), creates the repository, and renders `/etc/cron.d/bonesdeploy-<site>-backup` from the configured schedule.
@@ -390,11 +400,13 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
    - Can provision a site afresh after deletion because completed deletion removes the prior BonesRemote registration.
 
 `bonesdeploy update` resolves the latest published GitHub release, validates that
-its `v<version>` tag matches both package manifests, installs the matching
-crates.io `bonesdeploy`, and
-downloads the matching static `x86_64` `bonesremote` asset. It also
-materializes the managed template snapshot into the project. ARM hosts fail
-clearly because release binaries currently support only `x86_64` Debian/Ubuntu.
+its `v<version>` tag matches both package manifests, clones that exact tag for
+its `v<version>` tag matches both package manifests, clones that exact tag for
+the local managed-template refresh, installs the matching crates.io
+`bonesdeploy`, and downloads the matching static `x86_64` `bonesremote` asset.
+It does not apply patches or mutate remote project infrastructure. ARM hosts
+fail clearly because release binaries currently support only `x86_64`
+Debian/Ubuntu.
 
 - **site runtime**:
   - Reapplies the configured runtime settings from `config.ron` to the host and provisions the selected framework's runtime.
