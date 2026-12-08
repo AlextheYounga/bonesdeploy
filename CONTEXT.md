@@ -54,7 +54,7 @@ Permissions are a **provisioning-time contract**, not a deployment-time repair. 
 - `releases/` contains candidates owned by the runtime user while prepare runs, then sealed as `root:<site>` before activation.
 - `shared/` is owned by the runtime user (`<site>:<site>`) — only the app writes here.
 - Build input is temporary and disposable. Native scripts run only in local Docker against the exported committed source and upload one complete post-build artifact. Production never executes native application build scripts.
-- Prepare scripts run as the runtime user after shared paths are wired and before `current` is repointed. Most application dependencies and native extensions are built locally. Rails and Django instead rebuild dependencies against the host distribution runtime in the staged release before validation, migrations, and activation.
+- Prepare scripts run as the runtime user after shared paths are wired and before `current` is repointed. Application dependencies and native extensions are built locally. Prepare scripts only validate the packaged dependency tree, run migrations, and collect static files (Rails and Django included) before activation.
 - Local Git selects the committed source tree; production receives only the built artifact and never needs an application repository or first push.
 - The `deploy` SSH session may sudo only exact config-sync and deploy commands; BonesRemote retains ownership of promotion, activation, and service restart.
 - `bonesdeploy site export` is separate local administration: it connects as the configured root SSH user and streams a read-only ZIP of `shared/` directly to a private local file. It does not use the deploy identity, sudo, or BonesRemote.
@@ -108,7 +108,7 @@ plus four local `BONES_*` values: host, domain, email, and Borg passphrase.
   framework capabilities and answers, build settings, and backup schedule/retention.
 - `LocalEnvironment` preserves application-owned `.env` content and overlays
   `BONES_HOST`, `BONES_DOMAIN`, `BONES_EMAIL`, and `BONES_BORG_PASSPHRASE`.
-- `ProductionEnvironment` is the decrypted `infra/secrets/.env.gpg`, conceptually `.env.production`, published to the host as `shared/.env` only by `bonesdeploy secrets push`. It contains application runtime keys and never `BONES_*` keys.
+- `ProductionEnvironment` is the decrypted `infra/secrets/.env.gpg`, conceptually `.env.production`, published to the host as `shared/.env` by `bonesdeploy secrets push` (which `deploy` also invokes when the remote file is missing). It contains application runtime keys and never `BONES_*` keys.
 
 Public build inputs live in `deployment.build.env` in `config.ron`.
 Framework runtime versions and answers live in `config.ron` under
@@ -287,7 +287,7 @@ under `infra/framework/`, and build or prepare scripts under
 - `frameworks/nuxt/`       → Nuxt (Node)
 - `frameworks/sveltekit/`  → SvelteKit (Node)
 - `frameworks/vue/`        → Vue (Node)
-- `frameworks/rails/`      → Rails (the production host's distribution Ruby + Puma)
+- `frameworks/rails/`      → Rails (mise-managed Ruby + Puma)
 
 Django site setup installs the exact `python_version` through mise and only the
 runtime libraries the definition declares in `Apt(packages: [...])`. The bundled
@@ -379,7 +379,7 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 
 - **deploy**
   - SSHes into the configured host as `deploy`, synchronizes `config.ron` as the control-plane snapshot through `sudo -n bonesremote config sync --site <project>`, then runs the existing root-required lifecycle through `sudo -n bonesremote deploy --site <project>`.
-  - Does not modify the remote environment. Run `bonesdeploy secrets push` explicitly to replace `shared/.env` from the encrypted local source.
+  - Pushes secrets only as a fallback: if the remote `shared/.env` is missing, it runs the same push as `bonesdeploy secrets push` before deploying. Otherwise it does not modify the remote environment; run `bonesdeploy secrets push` explicitly to replace `shared/.env` from the encrypted local source.
   - Sends the artifact built from the configured local branch; production does not resolve a source branch.
 
 - **server setup**
