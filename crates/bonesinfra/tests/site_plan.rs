@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{names, paths};
 
 use std::fs;
 use std::path::Path;
@@ -20,10 +20,10 @@ fn config() -> Bones {
 fn write_templates(project: &Path) -> Result<()> {
     for (path, content) in [
         (names::INDEX_TEMPLATE, "{{ project_name }}"),
-        ("cron/backup.cron.j2", "{{ backup_schedule }} root {{ bonesremote_path }}"),
+        (paths::TEMPLATE_CRON_BACKUP, "{{ backup_schedule }} root {{ bonesremote_path }}"),
         (names::ETCKEEPER_TEMPLATE, "#!/bin/sh\netckeeper commit '{{ message }}' || true\n"),
     ] {
-        let target = project.join("infra/templates").join(path);
+        let target = project.join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(path);
         fs::create_dir_all(target.parent().ok_or_else(|| anyhow::anyhow!("template has no parent"))?)?;
         fs::write(target, content)?;
     }

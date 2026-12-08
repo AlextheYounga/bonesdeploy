@@ -8,6 +8,7 @@ mod validation;
 pub use model::*;
 
 use crate::names::{MANAGED_ENV_PREFIX, NODE_VERSION};
+use crate::paths;
 use anyhow::{Context, Result, bail};
 use std::collections::BTreeSet;
 use std::iter::once;
@@ -18,7 +19,7 @@ use validation::{
 };
 
 pub const SCHEMA_VERSION: u16 = 1;
-pub const DEFINITION_PATH: &str = "infra/framework/framework.ron";
+pub const DEFINITION_PATH: &str = paths::LOCAL_INFRA_FRAMEWORK_DEFINITION;
 
 impl Framework {
     /// Minimal project-owned framework used when initialization does not select

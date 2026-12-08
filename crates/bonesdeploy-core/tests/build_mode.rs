@@ -1,6 +1,7 @@
 use anyhow::Result;
 use bonesdeploy_core::config;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::paths;
 
 #[test]
 fn build_timeout_is_local_configuration_without_a_mode() -> Result<()> {
@@ -14,5 +15,5 @@ fn build_timeout_is_local_configuration_without_a_mode() -> Result<()> {
 #[test]
 fn dotenv_rejects_removed_build_mode() {
     let error = config::validate_dotenv("BONES_BUILD_MODE=local\n").expect_err("public config must fail");
-    assert!(error.to_string().contains("config.ron"));
+    assert!(error.to_string().contains(paths::CONFIG_FILE));
 }

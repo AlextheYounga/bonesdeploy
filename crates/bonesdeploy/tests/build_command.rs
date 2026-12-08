@@ -5,6 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result};
+use bonesdeploy_core::paths;
 use common::TestEnv;
 
 const INIT_ARGS: &[&str] = &[
@@ -44,7 +45,7 @@ fn build_reports_a_missing_configured_branch_without_contacting_the_configured_h
     let init = env.run(INIT_ARGS)?;
     assert!(init.status.success(), "init failed: {}", String::from_utf8_lossy(&init.stderr));
 
-    let config_file = env.repo().join("infra/config.ron");
+    let config_file = env.repo().join(paths::CONFIG_FILE);
     let content = fs::read_to_string(&config_file)?;
     fs::write(&config_file, content.replace("branch: \"master\"", "branch: \"missing\""))?;
 

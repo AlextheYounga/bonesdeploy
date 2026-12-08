@@ -1,4 +1,5 @@
 use bonesdeploy_core::names;
+use bonesdeploy_core::paths;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -119,7 +120,7 @@ fn django_artifact_contract_matches_the_production_runtime() -> Result<()> {
 
 #[test]
 fn framework_assets_do_not_duplicate_canonical_infrastructure() {
-    assert!(framework_asset_paths().iter().all(|path| !path.split('/').any(|part| part == "infra")));
+    assert!(framework_asset_paths().iter().all(|path| !path.split('/').any(|part| part == paths::LOCAL_INFRA_DIR)));
 }
 
 #[test]
@@ -127,7 +128,7 @@ fn every_framework_scaffolds_deployment_assets() -> Result<()> {
     for framework in framework_names() {
         let temp = tempfile::tempdir()?;
         FrameworkPackage::built_in(&framework)?.materialize(temp.path())?;
-        let deployment = temp.path().join("infra/deployment");
+        let deployment = temp.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR);
         assert!(deployment.join("functions.sh").is_file(), "{framework} is missing deployment functions");
         assert!(deployment.read_dir()?.count() > 1, "{framework} is missing framework deployment assets");
         assert_ne!(fs::metadata(deployment.join("build/01_install_node_deps.sh"))?.permissions().mode() & 0o111, 0);

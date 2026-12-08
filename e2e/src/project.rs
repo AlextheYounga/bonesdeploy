@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use bonesdeploy_core::config;
+use bonesdeploy_core::{config, paths};
 
 use crate::session::Session;
 use crate::{keep_artifacts, scratch_dir, status_ok, unique_suffix};
@@ -35,7 +35,7 @@ impl SampleProject {
     }
 
     pub fn assert_infrastructure(&self, template: &str) -> Result<()> {
-        for path in [".env", "infra/config.ron", "infra/secrets/.env.gpg"] {
+        for path in [paths::DOT_ENV, paths::CONFIG_FILE, paths::LOCAL_INFRA_ENV_SECRET] {
             if !self.dir.join(path).is_file() {
                 bail!("{template} fixture is missing generated {path}");
             }
@@ -58,7 +58,7 @@ impl SampleProject {
     }
 
     pub fn pin_node_version(&self, version: &str) -> Result<()> {
-        let path = self.dir.join("infra/config.ron");
+        let path = self.dir.join(paths::CONFIG_FILE);
         let mut project = config::load(&path)?;
         let Some(framework) = project.framework.as_mut() else {
             bail!("config.ron has no framework definition in {}", self.dir.display());
@@ -86,7 +86,7 @@ impl SampleProject {
     }
 
     pub fn configure_compose_port(&self, port: u16) -> Result<()> {
-        let path = self.dir.join(".env");
+        let path = self.dir.join(paths::DOT_ENV);
         let source = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path.display()))?;
         let updated = source.replace("BONES_COMPOSE_PORT=\n", &format!("BONES_COMPOSE_PORT={port}\n"));
         if updated == source {

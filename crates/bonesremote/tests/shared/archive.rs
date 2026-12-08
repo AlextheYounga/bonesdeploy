@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::str;
 
 use anyhow::{Result, bail};
+use bonesdeploy_core::paths;
 use bonesremote::shared::{ArchiveLimits, extract_archive};
 use tempfile::tempdir;
 use zip::write::{FileOptions, ZipWriter};
@@ -62,7 +63,7 @@ fn extracts_shared_root_omits_env_and_preserves_safe_relative_symlink() -> Resul
     )?;
 
     assert_eq!(fs::read(root.join("bin/run"))?, b"run");
-    assert!(!root.join(".env").exists());
+    assert!(!root.join(paths::DOT_ENV).exists());
     assert_eq!(fs::read_link(root.join("current"))?, Path::new("bin/run"));
     assert_eq!(fs::metadata(root.join("bin/run"))?.permissions().mode() & 0o007, 0);
     assert_eq!(fs::metadata(root.join("bin"))?.permissions().mode() & 0o007, 0);

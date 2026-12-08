@@ -22,7 +22,7 @@ fn temp_dir(label: &str) -> Result<PathBuf> {
 #[test]
 fn link_relative_creates_symlink_to_shared_target() -> Result<()> {
     let root = temp_dir("link_relative")?;
-    let shared = root.join("shared/.env");
+    let shared = root.join(paths::SHARED_DIR).join(paths::DOT_ENV);
     let parent = shared.parent().ok_or_else(|| anyhow::anyhow!("shared test path should have a parent"))?;
     fs::create_dir_all(parent)?;
     fs::write(&shared, "FOO=bar\n")?;
@@ -32,7 +32,7 @@ fn link_relative_creates_symlink_to_shared_target() -> Result<()> {
     fs::create_dir_all(&release)?;
     link_relative(&release, paths::DOT_ENV, &shared)?;
 
-    let link = release.join(".env");
+    let link = release.join(paths::DOT_ENV);
     assert!(link.is_symlink());
     let linked_target = fs::read_link(&link)?;
     assert_eq!(linked_target, shared);

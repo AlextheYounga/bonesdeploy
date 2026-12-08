@@ -5,6 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
+use bonesdeploy_core::paths;
 use common::TestEnv;
 
 const INIT_ARGS: &[&str] = &["init", "--non-interactive", "--project-name", "atlas", "--host", "deploy.example.com"];
@@ -33,27 +34,27 @@ fn init_distinguishes_fresh_and_prepared_host_setup_commands() -> Result<()> {
 #[test]
 fn init_requires_root_config_to_be_moved_into_infra() -> Result<()> {
     let env = TestEnv::new()?;
-    fs::write(env.repo().join("config.ron"), "Config()")?;
+    fs::write(env.repo().join(paths::LEGACY_PROJECT_CONFIG_FILE), "Config()")?;
 
     let output = env.run(INIT_ARGS)?;
 
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("Repository-root config.ron is no longer supported"));
-    assert!(!env.repo().join("infra/config.ron").exists());
+    assert!(!env.repo().join(paths::CONFIG_FILE).exists());
     Ok(())
 }
 
 fn assert_project_infra(repo: &Path) -> Result<()> {
-    let infra = repo.join("infra");
+    let infra = repo.join(paths::LOCAL_INFRA_DIR);
     assert!(!fs::read_dir(&infra)?.any(|entry| {
         entry.ok().is_some_and(|entry| entry.path().extension().is_some_and(|extension| extension == "whl"))
     }));
-    assert!(infra.join("templates/nginx/index.html.j2").is_file());
-    assert!(!infra.join("framework").exists());
+    assert!(repo.join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(paths::TEMPLATE_NGINX_INDEX).is_file());
+    assert!(!repo.join(paths::LOCAL_INFRA_FRAMEWORK_DIR).exists());
     assert!(!infra.join(".framework").exists());
     assert!(!infra.join("custom").exists());
     assert!(infra.join("secrets").is_dir());
-    let deploy_dir = infra.join("deployment");
+    let deploy_dir = infra.join(paths::DEPLOYMENT_DIR);
     assert!(deploy_dir.is_dir());
     assert!(deploy_dir.read_dir()?.next().is_some(), "deployment directory should have scripts");
     Ok(())
@@ -73,13 +74,13 @@ fn materializes_base_bones_assets() -> Result<()> {
     assert!(!repo.join(".bones").exists());
     assert!(!repo.join("bones.toml").exists());
 
-    let config = fs::read_to_string(repo.join("infra/config.ron"))?;
+    let config = fs::read_to_string(repo.join(paths::CONFIG_FILE))?;
     assert!(config.starts_with("Config("));
     assert!(config.contains("deployment:"));
 
     let gitignore = fs::read_to_string(repo.join(".gitignore"))?;
-    assert!(gitignore.lines().any(|line| line.trim() == ".env"));
-    assert!(gitignore.lines().any(|line| line.trim() == "infra/secrets/.env.gpg"));
+    assert!(gitignore.lines().any(|line| line.trim() == paths::DOT_ENV));
+    assert!(gitignore.lines().any(|line| line.trim() == paths::LOCAL_INFRA_ENV_SECRET));
     assert!(!atlas_config_root(&env).exists());
 
     Ok(())
@@ -88,7 +89,7 @@ fn materializes_base_bones_assets() -> Result<()> {
 #[test]
 fn init_rejects_old_bonesdeploy_json_with_a_clear_message() -> Result<()> {
     let env = TestEnv::new()?;
-    fs::write(env.repo().join("bonesdeploy.json"), "{}")?;
+    fs::write(env.repo().join(paths::LEGACY_PROJECT_CONFIG_JSON), "{}")?;
 
     let output = env.run(&[
         "init",
@@ -127,8 +128,8 @@ fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() ->
     ])?;
 
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(fs::read_to_string(env.repo().join("infra/config.ron"))?.contains("backend: docker"));
-    assert!(!env.repo().join("infra/framework").exists());
+    assert!(fs::read_to_string(env.repo().join(paths::CONFIG_FILE))?.contains("backend: docker"));
+    assert!(!env.repo().join(paths::LOCAL_INFRA_FRAMEWORK_DIR).exists());
 
     Ok(())
 }
@@ -149,13 +150,13 @@ fn initializes_laravel_framework_package() -> Result<()> {
         framework,
     ])?;
     assert!(output.status.success(), "{framework} init failed: {}", String::from_utf8_lossy(&output.stderr));
-    let infra = env.repo().join("infra");
+    let infra = env.repo().join(paths::LOCAL_INFRA_DIR);
     assert!(
         ["deployment/functions.sh"].iter().all(|path| infra.join(path).is_file()),
         "{framework} package is incomplete"
     );
-    assert!(fs::read_to_string(env.repo().join("infra/config.ron"))?.contains("id: \"laravel\""));
-    let dotenv = fs::read_to_string(env.repo().join(".env"))?;
+    assert!(fs::read_to_string(env.repo().join(paths::CONFIG_FILE))?.contains("id: \"laravel\""));
+    let dotenv = fs::read_to_string(env.repo().join(paths::DOT_ENV))?;
     assert!(dotenv.contains("APP_URL=\n") && dotenv.contains("DB_CONNECTION=sqlite\n"));
     assert!(!infra.join("custom").exists() && !env.repo().join(".bones").exists());
     Ok(())
@@ -179,13 +180,16 @@ fn initializes_angular_static_framework_package() -> Result<()> {
     assert!(output.status.success(), "Angular init failed: {}", String::from_utf8_lossy(&output.stderr));
     let repo = env.repo();
     assert!(
-        ["infra/deployment/build/02_run_build.sh", "infra/templates/nginx/static-site-nginx.conf.j2",]
-            .iter()
-            .all(|path| repo.join(path).is_file())
+        [
+            Path::new(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build/02_run_build.sh"),
+            Path::new(paths::LOCAL_INFRA_TEMPLATES_DIR).join(paths::TEMPLATE_NGINX_STATIC_SITE),
+        ]
+        .iter()
+        .all(|path| repo.join(path).is_file())
     );
-    let config = fs::read_to_string(repo.join("infra/config.ron"))?;
+    let config = fs::read_to_string(repo.join(paths::CONFIG_FILE))?;
     assert!(config.contains("id: \"angular\"") && config.contains("web_root: \"dist/browser\""));
-    let environment = fs::read_to_string(repo.join(".env"))?;
+    let environment = fs::read_to_string(repo.join(paths::DOT_ENV))?;
     assert!(environment.contains("NODE_ENV=production\n"));
     Ok(())
 }
@@ -195,10 +199,10 @@ fn initializes_angular_static_framework_package() -> Result<()> {
 fn creates_project_from_custom_framework_package() -> Result<()> {
     let env = TestEnv::new()?;
     let package = env.home().join("acme-framework");
-    fs::create_dir_all(package.join("infra/framework/templates"))?;
-    fs::create_dir_all(package.join("infra/deployment/build"))?;
+    fs::create_dir_all(package.join(paths::LOCAL_INFRA_FRAMEWORK_TEMPLATES_DIR))?;
+    fs::create_dir_all(package.join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build"))?;
     fs::write(
-        package.join("infra/framework/framework.ron"),
+        package.join(paths::LOCAL_INFRA_FRAMEWORK_DEFINITION),
         r#"Framework(
     schema: 1,
     id: "acme",
@@ -207,9 +211,9 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
     variants: [(web_root: "public", web: Static)],
 )"#,
     )?;
-    fs::write(package.join("infra/framework/templates/acme.j2"), "acme")?;
-    fs::write(package.join("infra/framework/.env.example"), "APP_NAME={project_name}\n")?;
-    fs::write(package.join("infra/deployment/build/01_build.sh"), "#!/bin/sh\n")?;
+    fs::write(package.join(paths::LOCAL_INFRA_FRAMEWORK_TEMPLATES_DIR).join("acme.j2"), "acme")?;
+    fs::write(package.join(paths::LOCAL_INFRA_FRAMEWORK_ENV_EXAMPLE), "APP_NAME={project_name}\n")?;
+    fs::write(package.join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build/01_build.sh"), "#!/bin/sh\n")?;
 
     let package = package.to_string_lossy();
     let output = env.run(&[
@@ -224,16 +228,23 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
     ])?;
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
     assert!(
-        ["infra/framework/templates/acme.j2", "infra/deployment/build/01_build.sh"]
-            .iter()
-            .all(|path| env.repo().join(path).is_file())
-            && fs::metadata(env.repo().join("infra/deployment/build/01_build.sh"))?.permissions().mode() & 0o111 != 0
+        [
+            Path::new(paths::LOCAL_INFRA_FRAMEWORK_TEMPLATES_DIR).join("acme.j2"),
+            Path::new(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build/01_build.sh"),
+        ]
+        .iter()
+        .all(|path| env.repo().join(path).is_file())
+            && fs::metadata(env.repo().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build/01_build.sh"))?
+                .permissions()
+                .mode()
+                & 0o111
+                != 0
     );
-    let config = fs::read_to_string(env.repo().join("infra/config.ron"))?;
+    let config = fs::read_to_string(env.repo().join(paths::CONFIG_FILE))?;
     assert!(config.contains("id: \"acme\""));
     assert!(!config.contains("build_env:"));
     assert!(
-        fs::read_to_string(env.repo().join(".env"))?.contains("APP_NAME=atlas")
+        fs::read_to_string(env.repo().join(paths::DOT_ENV))?.contains("APP_NAME=atlas")
             && config.contains("\"PUBLIC_ACME\": \"yes\"")
     );
     Ok(())
@@ -244,9 +255,9 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
 fn rejects_unsafe_framework_package_before_installing_assets() -> Result<()> {
     let env = TestEnv::new()?;
     let package = env.home().join("unsafe-framework");
-    fs::create_dir_all(package.join("infra/framework"))?;
+    fs::create_dir_all(package.join(paths::LOCAL_INFRA_FRAMEWORK_DIR))?;
     fs::write(
-        package.join("infra/framework/framework.ron"),
+        package.join(paths::LOCAL_INFRA_FRAMEWORK_DEFINITION),
         r#"Framework(
     schema: 1,
     id: "unsafe",
@@ -256,7 +267,7 @@ fn rejects_unsafe_framework_package_before_installing_assets() -> Result<()> {
     )?;
     let outside = env.home().join("outside-template.j2");
     fs::write(&outside, "must not be installed")?;
-    symlink(&outside, package.join("infra/framework/escaped-template.j2"))?;
+    symlink(&outside, package.join(paths::LOCAL_INFRA_FRAMEWORK_DIR).join("escaped-template.j2"))?;
 
     let package = package.to_string_lossy();
     let output = env.run(&[
@@ -272,14 +283,14 @@ fn rejects_unsafe_framework_package_before_installing_assets() -> Result<()> {
 
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("may not contain symlinks"));
-    assert!(!env.repo().join("infra/framework").exists());
+    assert!(!env.repo().join(paths::LOCAL_INFRA_FRAMEWORK_DIR).exists());
     Ok(())
 }
 
 #[test]
 fn init_preserves_existing_application_environment_values() -> Result<()> {
     let env = TestEnv::new()?;
-    fs::write(env.repo().join(".env"), "APP_URL=https://local.example.test\nAPP_NAME=Existing application\n")?;
+    fs::write(env.repo().join(paths::DOT_ENV), "APP_URL=https://local.example.test\nAPP_NAME=Existing application\n")?;
 
     let output = env.run(&[
         "init",
@@ -293,7 +304,7 @@ fn init_preserves_existing_application_environment_values() -> Result<()> {
     ])?;
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
 
-    let dotenv = fs::read_to_string(env.repo().join(".env"))?;
+    let dotenv = fs::read_to_string(env.repo().join(paths::DOT_ENV))?;
     assert!(dotenv.contains("APP_URL=https://local.example.test\n"));
     assert!(dotenv.contains("APP_NAME=Existing application\n"));
     assert!(!dotenv.contains("DB_CONNECTION=sqlite\n"));
@@ -303,7 +314,7 @@ fn init_preserves_existing_application_environment_values() -> Result<()> {
 #[test]
 fn rerun_preserves_existing_bones_assets() -> Result<()> {
     let env = TestEnv::new()?;
-    let sentinel = env.repo().join("infra/templates/nginx/index.html.j2");
+    let sentinel = env.repo().join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(paths::TEMPLATE_NGINX_INDEX);
 
     init_success(&env)?;
     let original = fs::read_to_string(&sentinel)?;
@@ -320,7 +331,7 @@ fn init_does_not_create_a_separate_build_environment_file() -> Result<()> {
     let env = TestEnv::new()?;
 
     init_success(&env)?;
-    assert!(!env.repo().join(".env.build").exists());
+    assert!(!env.repo().join(paths::LEGACY_BUILD_ENV_FILE).exists());
 
     Ok(())
 }
@@ -331,7 +342,7 @@ fn init_generates_a_borg_passphrase_when_none_exists() -> Result<()> {
 
     init_success(&env)?;
 
-    let passphrase = managed_value(&env.repo().join(".env"), "BONES_BORG_PASSPHRASE")?;
+    let passphrase = managed_value(&env.repo().join(paths::DOT_ENV), "BONES_BORG_PASSPHRASE")?;
     assert_eq!(passphrase.len(), 48, "generated passphrases are 24-byte hex strings");
     assert!(passphrase.chars().all(|ch| ch.is_ascii_hexdigit()));
     Ok(())
@@ -343,12 +354,12 @@ fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let passphrase = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     init_success(&env)?;
 
-    let config_path = env.repo().join("infra/config.ron");
+    let config_path = env.repo().join(paths::CONFIG_FILE);
     let config = fs::read_to_string(&config_path)?
         .replace("schedule: \"0 0 * * *\"", "schedule: \"30 3 * * 0\"")
         .replace("retention_days: 30", "retention_days: 14");
     fs::write(&config_path, config)?;
-    let env_path = env.repo().join(".env");
+    let env_path = env.repo().join(paths::DOT_ENV);
     let dotenv = fs::read_to_string(&env_path)?;
     let previous = managed_value(&env_path, "BONES_BORG_PASSPHRASE")?;
     fs::write(

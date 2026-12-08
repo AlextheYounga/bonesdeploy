@@ -288,8 +288,8 @@ pub fn parse_project(content: &str) -> Result<Bones> {
 fn reject_previous_layout_files(config_path: &Path) -> Result<()> {
     let root = project_root(config_path);
     for (previous_file, replacement) in [
-        ("bonesdeploy.json", "config.ron"),
-        (".env.build", "deployment.build.env in config.ron"),
+        (paths::LEGACY_PROJECT_CONFIG_JSON, paths::CONFIG_FILE),
+        (paths::LEGACY_BUILD_ENV_FILE, "deployment.build.env in config.ron"),
         (DEFINITION_PATH, "the framework field in config.ron"),
     ] {
         if root.join(previous_file).exists() {

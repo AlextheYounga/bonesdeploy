@@ -73,11 +73,11 @@ fn obsolete_plan_keeps_declared_tunnel_backup_control_plane_and_shared_material(
 fn obsolete_plan_ignores_unrelated_host_artifacts_and_other_projects() -> Result<()> {
     let (context, project) = context()?;
     let entries = vec![
-        entry("/etc/systemd/system/nginx.service", ArtifactKind::File),
+        entry(format!("{}/nginx.service", paths::ETC_SYSTEMD_SYSTEM), ArtifactKind::File),
         entry("/etc/systemd/system/other-oldworker.service", ArtifactKind::File),
         entry("/etc/nginx/sites-available/other.conf", ArtifactKind::File),
         entry("/etc/nginx/sites-enabled/default", ArtifactKind::Link),
-        entry("/etc/passwd", ArtifactKind::File),
+        entry(paths::ETC_PASSWD, ArtifactKind::File),
         entry("/var/www/example/index.html", ArtifactKind::File),
     ];
 

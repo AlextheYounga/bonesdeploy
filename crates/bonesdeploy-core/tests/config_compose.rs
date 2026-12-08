@@ -1,5 +1,6 @@
 use anyhow::Result;
 use bonesdeploy_core::config::{self, Bones, COMPOSE_WAIT_TIMEOUT_DEFAULT, Runtime, RuntimeBackend, validate_runtime};
+use bonesdeploy_core::paths;
 use std::fs;
 use tempfile::tempdir;
 
@@ -38,7 +39,7 @@ fn compose_runtime_configuration_defaults_and_validates() -> Result<()> {
 #[test]
 fn ron_round_trips_compose_runtime_configuration() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join("config.ron");
+    let path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
     let env = dir.path().join(".env");
     let mut bones = Bones::for_site("atlas");
     bones.runtime.compose_port = Some(8080);

@@ -11,7 +11,7 @@ use super::{
     DEFAULT_NGINX_SITE, DEFAULT_PROJECT_ROOT_PARENT, DEFAULT_WEB_ROOT, ETC_APPARMOR_D, ETC_NGINX_SITES_AVAILABLE,
     ETC_NGINX_SITES_ENABLED, ETC_SSL_CERTS, ETC_SSL_PRIVATE, ETC_SUDOERS_D, ETC_SYSTEMD_SYSTEM, INDEX_HTML, NGINX_CONF,
     NGINX_PID, NGINX_SOCKET, PHP_FPM_SOCKET, PLACEHOLDER_RELEASE_NAME, RELEASES_DIR, RUNTIME_SOCKET_PARENT, SHARED_DIR,
-    USR_LOCAL_BIN,
+    USR_LOCAL_BIN, cloudflared_site_config_name, nginx_site_config_name,
 };
 
 /// Complete convention-derived path vocabulary used while provisioning a site.
@@ -84,7 +84,7 @@ impl DeploymentPaths {
         let runtime_nginx_dir = runtime_socket_dir.join("nginx");
         let systemd_site_target_requires =
             Path::new(ETC_SYSTEMD_SYSTEM).join(format!("{project_name}.target.requires"));
-        let cloudflared_name = format!("bonesdeploy-cloudflared-{project_name}.conf");
+        let cloudflared_name = cloudflared_site_config_name(project_name);
 
         Self {
             project_name: project_name.to_owned(),
@@ -108,8 +108,10 @@ impl DeploymentPaths {
             placeholder_index: display(placeholder_release.join(web_root).join(INDEX_HTML)),
             placeholder_marker: display(placeholder_release.join(".bonesdeploy-placeholder")),
             placeholder_release: display(&placeholder_release),
-            nginx_site_available: display(Path::new(ETC_NGINX_SITES_AVAILABLE).join(format!("{project_name}.conf"))),
-            nginx_site_enabled: display(Path::new(ETC_NGINX_SITES_ENABLED).join(format!("{project_name}.conf"))),
+            nginx_site_available: display(
+                Path::new(ETC_NGINX_SITES_AVAILABLE).join(nginx_site_config_name(project_name)),
+            ),
+            nginx_site_enabled: display(Path::new(ETC_NGINX_SITES_ENABLED).join(nginx_site_config_name(project_name))),
             nginx_default_deny_site_available: display(
                 Path::new(ETC_NGINX_SITES_AVAILABLE).join(BONESDEPLOY_NGINX_DEFAULT_DENY_SITE),
             ),

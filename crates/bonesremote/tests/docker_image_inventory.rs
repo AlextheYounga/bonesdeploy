@@ -5,6 +5,7 @@ use std::slice;
 
 use anyhow::Result;
 use bonesdeploy_core::artifact::{self, ComposeImage};
+use bonesdeploy_core::paths;
 use bonesremote::runtime::docker::command;
 use tempfile::TempDir;
 
@@ -13,7 +14,7 @@ const IMAGE_ID: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 #[test]
 fn generated_override_is_last_and_pins_release_image_tags() -> Result<()> {
     let fixture = Fixture::new()?;
-    fs::write(fixture.root().join("current-release/compose.override.yaml"), "services: {}\n")?;
+    fs::write(fixture.root().join("current-release").join(paths::COMPOSE_OVERRIDE_YAML), "services: {}\n")?;
     let image = ComposeImage::new("atlas", "web".into(), IMAGE_ID)?;
     fs::write(
         fixture.root().join("current-release").join(artifact::COMPOSE_IMAGE_INVENTORY_FILE),
@@ -32,10 +33,10 @@ fn generated_override_is_last_and_pins_release_image_tags() -> Result<()> {
             .iter()
             .map(|path| path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned()))
             .collect::<Vec<_>>(),
-        ["compose.yaml", "compose.override.yaml", ".bonesdeploy-compose.override.yaml"]
+        [paths::COMPOSE_BASE_FILES[0], paths::COMPOSE_OVERRIDE_YAML, paths::COMPOSE_RELEASE_OVERRIDE_FILE]
     );
     assert!(
-        fs::read_to_string(fixture.root().join("current-release/.bonesdeploy-compose.override.yaml"))?
+        fs::read_to_string(fixture.root().join("current-release").join(paths::COMPOSE_RELEASE_OVERRIDE_FILE))?
             .contains(&image.tag)
     );
     Ok(())
@@ -110,7 +111,7 @@ impl Fixture {
         fs::create_dir_all(directory.path().join("shared"))?;
         let current = directory.path().join("current-release");
         fs::create_dir(&current)?;
-        fs::write(current.join("compose.yaml"), "services: {}\n")?;
+        fs::write(current.join(paths::COMPOSE_BASE_FILES[0]), "services: {}\n")?;
         symlink(&current, directory.path().join("current"))?;
         Ok(Self { directory })
     }

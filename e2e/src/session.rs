@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result};
+use bonesdeploy_core::names;
 
 use crate::{keep_artifacts, scratch_dir, status_ok, unique_suffix};
 
@@ -91,7 +92,7 @@ impl Session {
         command
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", self.home.join(".config"))
-            .env("XDG_DATA_HOME", self.home.join(".local/share"))
+            .env("XDG_DATA_HOME", self.home.join(names::LOCAL_DATA_DIR))
             .env("XDG_CACHE_HOME", self.home.join(".cache"))
             .env("XDG_STATE_HOME", &self.state_home)
             .env("PATH", path)

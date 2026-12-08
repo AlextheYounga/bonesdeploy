@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::build_contract::TargetPlatform;
 use crate::config::RuntimeBackend;
 use crate::config::validate_site_name;
+use crate::paths;
 
 pub const ARTIFACT_PROTOCOL_VERSION: u16 = 2;
 pub const MAX_MANIFEST_BYTES: usize = 64 * 1024;
@@ -15,10 +16,10 @@ pub const MAX_ARTIFACT_PAYLOAD_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 pub const MAX_COMPOSE_IMAGES: usize = 128;
 pub const MAX_COMPOSE_SERVICE_NAME_BYTES: usize = 64;
 pub const FRAME_LENGTH_BYTES: usize = 4;
-pub const COMPOSE_OVERRIDE_FILE: &str = ".bonesdeploy-compose.override.yaml";
-pub const COMPOSE_IMAGE_INVENTORY_FILE: &str = ".bonesdeploy-compose-images.json";
-pub const COMPOSE_IMAGE_ARCHIVE_FILE: &str = ".bonesdeploy-compose-images.tar";
-pub const COMPOSE_BASE_FILES: [&str; 4] = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
+pub const COMPOSE_OVERRIDE_FILE: &str = paths::COMPOSE_RELEASE_OVERRIDE_FILE;
+pub const COMPOSE_IMAGE_INVENTORY_FILE: &str = paths::COMPOSE_IMAGE_INVENTORY_FILE;
+pub const COMPOSE_IMAGE_ARCHIVE_FILE: &str = paths::COMPOSE_IMAGE_ARCHIVE_FILE;
+pub const COMPOSE_BASE_FILES: [&str; 4] = paths::COMPOSE_BASE_FILES;
 
 const GIT_OBJECT_ID_LENGTH: usize = 40;
 

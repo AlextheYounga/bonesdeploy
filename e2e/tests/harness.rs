@@ -4,6 +4,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use bonesdeploy_core::config::{self, Bones};
 use bonesdeploy_core::framework::{FrameworkValue, built_in};
+use bonesdeploy_core::paths;
 use e2e::{project::SampleProject, session::Session};
 
 #[test]
@@ -43,8 +44,8 @@ fn project_with_build_env(content: &str) -> Result<SampleProject> {
         }
     }
     config.framework = Some(framework);
-    fs::write(project.dir().join(".env"), "")?;
-    config::write_project_config(&config, &project.dir().join("infra/config.ron"))?;
+    fs::write(project.dir().join(paths::DOT_ENV), "")?;
+    config::write_project_config(&config, &project.dir().join(paths::CONFIG_FILE))?;
     Ok(project)
 }
 
@@ -54,7 +55,7 @@ fn pinning_node_version_preserves_other_build_environment_content() -> Result<()
 
     project.pin_node_version("24.19.0")?;
 
-    let config = config::load(&project.dir().join("infra/config.ron"))?;
+    let config = config::load(&project.dir().join(paths::CONFIG_FILE))?;
     assert_eq!(config.build.env.get("BUILD_FLAG").map(String::as_str), Some("true"));
     assert_eq!(config.build.env.get("OTHER").map(String::as_str), Some("value"));
     assert_eq!(
@@ -70,7 +71,7 @@ fn pinning_node_version_replaces_an_existing_version() -> Result<()> {
 
     project.pin_node_version("24.19.0")?;
 
-    let config = config::load(&project.dir().join("infra/config.ron"))?;
+    let config = config::load(&project.dir().join(paths::CONFIG_FILE))?;
     assert_eq!(
         config.framework.as_ref().and_then(|framework| framework.settings.get("node_version")),
         Some(&FrameworkValue::String("24.19.0".to_owned()))
@@ -84,7 +85,7 @@ fn pinning_node_version_without_an_assignment_leaves_the_file_unchanged() -> Res
     let project = project_with_build_env(original)?;
 
     assert!(project.pin_node_version("24.19.0").is_err());
-    let config = config::load(&project.dir().join("infra/config.ron"))?;
+    let config = config::load(&project.dir().join(paths::CONFIG_FILE))?;
     assert!(config.framework.as_ref().is_some_and(|framework| !framework.settings.contains_key("node_version")));
     Ok(())
 }

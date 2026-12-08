@@ -40,19 +40,19 @@ pub const LOCAL_DATA_DIR: &str = ".local/share";
 pub const NEXT_STANDALONE_DIR: &str = ".next/standalone";
 pub const NUXT_PUBLIC_DIR: &str = ".output/public";
 pub const NUXT_SERVER_DIR: &str = ".output/server";
-pub const APT_AUTO_UPGRADES: &str = "/etc/apt/apt.conf.d/20auto-upgrades";
-pub const APT_UNATTENDED_UPGRADES: &str = "/etc/apt/apt.conf.d/50unattended-upgrades";
-pub const APT_KEYRINGS: &str = "/etc/apt/keyrings";
-pub const NOLOGIN_SHELL: &str = "/usr/sbin/nologin";
+pub use crate::paths::APT_AUTO_UPGRADES;
+pub use crate::paths::APT_UNATTENDED_UPGRADES;
+pub use crate::paths::ETC_APT_KEYRINGS as APT_KEYRINGS;
+pub use crate::paths::NOLOGIN_SHELL;
 pub const ANGULAR_BROWSER_DIR: &str = "dist/browser";
 pub const ENV_EXAMPLE: &str = ".env.example";
 
 pub const ETCKEEPER_RECORD_OPERATION: &str = "Record /etc changes with etckeeper";
-pub const DEFAULT_DENY_TEMPLATE: &str = "nginx/default-deny.conf.j2";
-pub const INDEX_TEMPLATE: &str = "nginx/index.html.j2";
-pub const ROUTER_TEMPLATE: &str = "nginx/router.conf.j2";
-pub const DEFAULT_CERTIFICATE_TEMPLATE: &str = "scripts/ensure-default-deny-ssl.sh.j2";
-pub const ETCKEEPER_TEMPLATE: &str = "scripts/etckeeper-record.sh.j2";
+pub use crate::paths::TEMPLATE_NGINX_DEFAULT_DENY as DEFAULT_DENY_TEMPLATE;
+pub use crate::paths::TEMPLATE_NGINX_INDEX as INDEX_TEMPLATE;
+pub use crate::paths::TEMPLATE_NGINX_ROUTER as ROUTER_TEMPLATE;
+pub use crate::paths::TEMPLATE_SCRIPTS_ENSURE_DEFAULT_DENY_SSL as DEFAULT_CERTIFICATE_TEMPLATE;
+pub use crate::paths::TEMPLATE_SCRIPTS_ETCKEEPER_RECORD as ETCKEEPER_TEMPLATE;
 pub const NGINX_VALIDATION_SCRIPT: &str = "scripts/validate-nginx-safety.sh";
 
 #[must_use]

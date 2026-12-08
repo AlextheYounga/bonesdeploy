@@ -14,12 +14,11 @@ use bonesdeploy_core::artifact::{self, COMPOSE_BASE_FILES, ComposeImage};
 use bonesdeploy_core::build_contract::{self, TARGET_PLATFORM_NAME};
 use bonesdeploy_core::config::{Bones, build_timeout_seconds, validate_site_name};
 use bonesdeploy_core::docker_env::PATH;
+use bonesdeploy_core::paths;
 use serde::Deserialize;
 use tempfile::NamedTempFile;
 
 use super::{command, docker::DockerClient, source::BuildContext};
-
-const OVERRIDE_FILES: [&str; 2] = ["compose.override.yaml", "compose.override.yml"];
 
 pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> Result<Vec<ComposeImage>> {
     reserve_artifact_paths(context.path())?;
@@ -80,7 +79,7 @@ struct ComposeFiles {
 impl ComposeFiles {
     fn discover(source: &Path) -> Result<Self> {
         let base = existing_files(source, &COMPOSE_BASE_FILES)?;
-        let overrides = existing_files(source, &OVERRIDE_FILES)?;
+        let overrides = existing_files(source, &paths::COMPOSE_OVERRIDE_FILES)?;
         let base_file = match base.as_slice() {
             [] => bail!("No Compose file found in {}", source.display()),
             [file] => file,

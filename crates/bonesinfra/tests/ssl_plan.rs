@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{names, paths};
 
 use std::fs;
 
@@ -17,7 +17,7 @@ fn ssl_plan_stages_the_challenge_before_enabling_tls() -> Result<()> {
         names::NGINX_VALIDATION_SCRIPT,
         names::ETCKEEPER_TEMPLATE,
     ] {
-        let target = project.path().join("infra/templates").join(path);
+        let target = project.path().join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(path);
         fs::create_dir_all(target.parent().ok_or_else(|| anyhow::anyhow!("asset has no parent"))?)?;
         fs::write(target, "asset")?;
     }

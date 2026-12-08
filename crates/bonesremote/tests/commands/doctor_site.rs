@@ -32,7 +32,7 @@ fn compose_runtime_findings_classify_health_failures_and_ingress() {
     worker.publishers.push(publisher("0.0.0.0", 9000));
     let status = ComposeStackStatus {
         project_name: String::from("bonesdeploy-atlas"),
-        files: vec![String::from("compose.yaml")],
+        files: vec![String::from(paths::COMPOSE_BASE_FILES[0])],
         services: vec![
             web,
             service("healthy", "running", Some("healthy"), 0),
@@ -56,14 +56,14 @@ fn compose_runtime_findings_classify_health_failures_and_ingress() {
 fn compose_runtime_findings_report_missing_containers_and_loopback_ingress() {
     let empty = ComposeStackStatus {
         project_name: String::from("bonesdeploy-atlas"),
-        files: vec![String::from("compose.yaml")],
+        files: vec![String::from(paths::COMPOSE_BASE_FILES[0])],
         services: Vec::new(),
     };
     assert_eq!(classify_compose_runtime(&empty, None).issues, ["active Compose stack has no containers"]);
 
     let status = ComposeStackStatus {
         project_name: String::from("bonesdeploy-atlas"),
-        files: vec![String::from("compose.yaml")],
+        files: vec![String::from(paths::COMPOSE_BASE_FILES[0])],
         services: vec![service("web", "running", Some("healthy"), 0)],
     };
     assert_eq!(

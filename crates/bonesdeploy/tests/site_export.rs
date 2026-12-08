@@ -64,7 +64,7 @@ fn export_publishes_privately_and_preserves_destination_created_during_transfer(
         &fixture.port.to_string(),
     ])?;
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
-    let config = env.repo().join("infra/config.ron");
+    let config = env.repo().join(paths::CONFIG_FILE);
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
     let contents =
         fs::read_to_string(&config)?.replace("\"ssh_user\": \"root\"", &format!("\"ssh_user\": \"{username}\""));

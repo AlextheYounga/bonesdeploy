@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{names, paths};
 
 use std::fs;
 use std::path::Path;
@@ -9,20 +9,20 @@ use bonesinfra::provisioning::prepare_server_setup;
 use bonesinfra::{ProvisioningRuntime, ServerContext, TemplateResolver};
 
 const TEMPLATES: &[&str] = &[
-    "modprobe/disable-algif.conf.j2",
-    "fail2ban/jail.local.j2",
-    "unattended-upgrades/20auto-upgrades.j2",
-    "unattended-upgrades/50unattended-upgrades.j2",
-    "scripts/copy-ssh-authorized-keys.sh.j2",
-    "scripts/install-bonesremote.sh.j2",
-    "sshd/99-bonesdeploy-root-login.conf.j2",
-    "sudoers/bonesdeploy.j2",
+    paths::TEMPLATE_MODPROBE_DISABLE_ALGIF,
+    paths::TEMPLATE_FAIL2BAN_JAIL_LOCAL,
+    paths::TEMPLATE_UNATTENDED_UPGRADES_20,
+    paths::TEMPLATE_UNATTENDED_UPGRADES_50,
+    paths::TEMPLATE_SCRIPTS_COPY_SSH_AUTHORIZED_KEYS,
+    paths::TEMPLATE_SCRIPTS_INSTALL_BONESREMOTE,
+    paths::TEMPLATE_SSHD_ROOT_LOGIN,
+    paths::TEMPLATE_SUDOERS_BONESDEPLOY,
     names::ETCKEEPER_TEMPLATE,
 ];
 
 fn write_templates(project: &Path) -> Result<()> {
     for path in TEMPLATES {
-        let target = project.join("infra/templates").join(path);
+        let target = project.join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(path);
         fs::create_dir_all(target.parent().ok_or_else(|| anyhow::anyhow!("template has no parent"))?)?;
         fs::write(target, "{{ ssh_port }}{{ bonesremote_version }}{{ message }}")?;
     }

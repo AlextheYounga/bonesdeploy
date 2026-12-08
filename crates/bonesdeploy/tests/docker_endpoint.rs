@@ -11,6 +11,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use bonesdeploy::build;
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
+use bonesdeploy_core::paths;
 use flate2::read::GzDecoder;
 use tar::Archive;
 
@@ -231,10 +232,10 @@ fn initialize_project(project: &Path) -> Result<()> {
     run_git(project, ["init", "--initial-branch=main"])?;
     run_git(project, ["config", "user.email", "test@example.com"])?;
     run_git(project, ["config", "user.name", "Test"])?;
-    let build = project.join("infra/deployment/build");
+    let build = project.join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build");
     fs::create_dir_all(&build)?;
     fs::write(build.join("01_build.sh"), "true\n")?;
-    fs::write(project.join("compose.yaml"), "services:\n  web:\n    build: .\n")?;
+    fs::write(project.join(paths::COMPOSE_BASE_FILES[0]), "services:\n  web:\n    build: .\n")?;
     run_git(project, ["add", "."])?;
     run_git(project, ["commit", "-m", "initial"])
 }

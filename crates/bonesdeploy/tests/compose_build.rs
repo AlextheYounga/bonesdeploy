@@ -7,6 +7,7 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result};
 use bonesdeploy::build;
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
+use bonesdeploy_core::paths;
 
 #[test]
 fn compose_build_removes_generated_release_tags_after_saving_images() -> Result<()> {
@@ -142,7 +143,7 @@ fn initialize_project(project: &Path) -> Result<()> {
     run_git(project, ["init", "--initial-branch=main"])?;
     run_git(project, ["config", "user.email", "test@example.com"])?;
     run_git(project, ["config", "user.name", "Test"])?;
-    fs::write(project.join("compose.yaml"), "services:\n  web:\n    build: .\n")?;
+    fs::write(project.join(paths::COMPOSE_BASE_FILES[0]), "services:\n  web:\n    build: .\n")?;
     run_git(project, ["add", "."])?;
     run_git(project, ["commit", "-m", "initial"])
 }

@@ -130,7 +130,7 @@ impl ManagedNames {
         Ok(Self {
             project_name: project_name.clone(),
             unit_pattern,
-            cloudflared_configuration: format!("bonesdeploy-cloudflared-{project_name}.conf"),
+            cloudflared_configuration: paths::cloudflared_site_config_name(project_name),
             requirements_dir: context.paths.systemd_site_target_requires.clone(),
             conf_root: context.paths.conf_root.clone(),
         })
@@ -151,7 +151,7 @@ impl ManagedNames {
         }
         if parent == Path::new(paths::ETC_NGINX_SITES_AVAILABLE) || parent == Path::new(paths::ETC_NGINX_SITES_ENABLED)
         {
-            let project_configuration = name == format!("{}.conf", self.project_name);
+            let project_configuration = name == paths::nginx_site_config_name(&self.project_name);
             let project_prefixed = name.starts_with(&format!("{}-", self.project_name));
             return (project_configuration || project_prefixed || name == self.cloudflared_configuration)
                 .then_some(Namespace::NginxConfiguration);

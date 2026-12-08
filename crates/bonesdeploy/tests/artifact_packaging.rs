@@ -8,6 +8,7 @@ use anyhow::{Context, Result, ensure};
 use bonesdeploy::build::{artifact, source};
 use bonesdeploy_core::artifact::{ArtifactKind, ComposeImage};
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::paths;
 use flate2::read::GzDecoder;
 
 #[test]
@@ -47,9 +48,9 @@ fn package_in_repository() -> Result<()> {
     fs::create_dir(root.join("nested"))?;
     fs::write(root.join("nested/run.sh"), "#!/bin/sh\n")?;
     fs::set_permissions(root.join("nested/run.sh"), Permissions::from_mode(0o755))?;
-    fs::write(root.join(".env"), "secret")?;
-    fs::create_dir_all(root.join("infra"))?;
-    fs::write(root.join("infra/config.ron"), "Config()")?;
+    fs::write(root.join(paths::DOT_ENV), "secret")?;
+    fs::create_dir_all(root.join(paths::LOCAL_INFRA_DIR))?;
+    fs::write(root.join(paths::CONFIG_FILE), "Config()")?;
     symlink("run.sh", root.join("nested/current"))?;
     let component = "segment-with-a-realistic-name-".repeat(2);
     let nested = root.join(&component).join(&component).join(&component);
@@ -67,7 +68,7 @@ fn package_in_repository() -> Result<()> {
     for entry in archive.entries()? {
         let entry = entry?;
         let path = entry.path()?;
-        assert!(path != Path::new(".env") && path != Path::new("infra/config.ron"));
+        assert!(path != Path::new(paths::DOT_ENV) && path != Path::new(paths::CONFIG_FILE));
         if path == Path::new("nested/run.sh") {
             executable = entry.header().mode()? & 0o111 != 0;
         }

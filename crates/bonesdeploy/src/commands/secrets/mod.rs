@@ -80,7 +80,7 @@ pub fn initialize_defaults(cfg: &config::Bones) -> Result<()> {
 }
 
 fn installed_framework_environment(config: &config::Bones) -> Result<String> {
-    let path = Path::new(paths::LOCAL_INFRA_DIR).join("framework/.env.example");
+    let path = Path::new(paths::LOCAL_INFRA_FRAMEWORK_ENV_EXAMPLE);
     if !path.is_file() {
         return Ok(String::new());
     }

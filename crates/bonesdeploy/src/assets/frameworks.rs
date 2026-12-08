@@ -14,8 +14,6 @@ use bonesdeploy_core::paths;
 
 use super::{kit, write_asset};
 
-const FRAMEWORK_ROOT: &str = "infra/framework";
-
 #[derive(Clone, Debug)]
 pub enum PackageSource {
     BuiltIn(String),
@@ -65,7 +63,7 @@ impl FrameworkPackage {
     /// Returns an error for invalid package paths or filesystem failures.
     pub fn materialize(&self, project_root: &Path) -> Result<()> {
         let infra = project_root.join(paths::LOCAL_INFRA_DIR);
-        let framework = infra.join("framework");
+        let framework = project_root.join(paths::LOCAL_INFRA_FRAMEWORK_DIR);
         if framework.exists() {
             fs::remove_dir_all(&framework).with_context(|| format!("Failed to replace {}", framework.display()))?;
         }
@@ -80,7 +78,7 @@ impl FrameworkPackage {
 
     pub fn asset_text(&self, relative: &str) -> Result<Option<String>> {
         validate_relative(Path::new(relative))?;
-        let package_path = format!("infra/framework/{relative}");
+        let package_path = format!("{}/{relative}", paths::LOCAL_INFRA_FRAMEWORK_DIR);
         let bytes = match &self.source {
             PackageSource::BuiltIn(id) => built_in_assets::get(&format!("{id}/{package_path}")).map(Cow::into_owned),
             PackageSource::Directory(root) => {
@@ -105,15 +103,16 @@ pub fn framework_names() -> Vec<String> {
 // Compatibility boundary used by existing asset-contract tests.
 pub fn framework_asset(path: &str) -> Option<Vec<u8>> {
     let (id, relative) = path.split_once('/')?;
-    built_in_assets::get(&format!("{id}/infra/{relative}")).map(Cow::into_owned)
+    built_in_assets::get(&format!("{id}/{}/{relative}", paths::LOCAL_INFRA_DIR)).map(Cow::into_owned)
 }
 
 #[must_use]
 pub fn framework_asset_paths() -> Vec<String> {
+    let infix = format!("/{}/", paths::LOCAL_INFRA_DIR);
     built_in_assets::paths()
         .iter()
         .filter_map(|path| {
-            let (id, relative) = path.split_once("/infra/")?;
+            let (id, relative) = path.split_once(&infix)?;
             Some(format!("{id}/{relative}"))
         })
         .collect()
@@ -123,7 +122,7 @@ fn materialize_embedded(id: &str, project_root: &Path) -> Result<()> {
     let prefix = format!("{id}/");
     for embedded in built_in_assets::paths().into_iter().filter(|path| path.starts_with(&prefix)) {
         let relative = embedded.strip_prefix(&prefix).context("embedded framework prefix changed")?;
-        if relative == DEFINITION_PATH || relative.ends_with("/.env.example") {
+        if relative == DEFINITION_PATH || relative.ends_with(&format!("/{}", names::ENV_EXAMPLE)) {
             continue;
         }
         validate_install_path(Path::new(relative))?;
@@ -198,12 +197,13 @@ fn validate_package_tree(root: &Path) -> Result<()> {
 
 fn validate_install_path(path: &Path) -> Result<()> {
     validate_relative(path)?;
-    if path.starts_with(FRAMEWORK_ROOT) || path.starts_with(paths::LOCAL_INFRA_DEPLOYMENT_DIR) {
+    if path.starts_with(paths::LOCAL_INFRA_FRAMEWORK_DIR) || path.starts_with(paths::LOCAL_INFRA_DEPLOYMENT_DIR) {
         return Ok(());
     }
     bail!(
-        "Framework package path {} must be under {FRAMEWORK_ROOT}/ or {}/",
+        "Framework package path {} must be under {}/ or {}/",
         path.display(),
+        paths::LOCAL_INFRA_FRAMEWORK_DIR,
         paths::LOCAL_INFRA_DEPLOYMENT_DIR
     )
 }

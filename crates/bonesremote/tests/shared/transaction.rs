@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use anyhow::{Result, anyhow, bail};
+use bonesdeploy_core::paths;
 use bonesremote::shared::{ImportTransaction, SiteLifecycle, exchange_directories};
 use serde_json::Value;
 use tempfile::tempdir;
@@ -78,12 +79,12 @@ fn prepare_exchange_runs_after_stop_before_exchange() -> Result<()> {
     transaction.cutover(&mut lifecycle, || {
         assert!(stopped.get());
         assert_eq!(fs::read_to_string(live.join("value"))?, "old");
-        fs::write(replacement.join(".env"), "SECRET=preserved\n")?;
+        fs::write(replacement.join(paths::DOT_ENV), "SECRET=preserved\n")?;
         Ok(())
     })?;
 
     assert_eq!(fs::read_to_string(live.join("value"))?, "new");
-    assert_eq!(fs::read_to_string(live.join(".env"))?, "SECRET=preserved\n");
+    assert_eq!(fs::read_to_string(live.join(paths::DOT_ENV))?, "SECRET=preserved\n");
     assert!(!state.exists());
     Ok(())
 }

@@ -38,7 +38,7 @@ pub fn export(config: &Bones) -> Result<BuildContext> {
 pub fn sanitize_exported_context(source_context: &Path) -> Result<()> {
     remove_exported_file(source_context, paths::DOT_ENV)?;
     remove_exported_file(source_context, paths::CONFIG_FILE)?;
-    remove_exported_file(source_context, "config.ron")
+    remove_exported_file(source_context, paths::LEGACY_PROJECT_CONFIG_FILE)
 }
 
 fn remove_exported_file(source_context: &Path, name: &str) -> Result<()> {

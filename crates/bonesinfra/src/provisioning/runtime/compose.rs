@@ -1,4 +1,4 @@
-use bonesdeploy_core::{artifact::COMPOSE_BASE_FILES, names};
+use bonesdeploy_core::{artifact::COMPOSE_BASE_FILES, names, paths};
 
 use std::io::Error;
 use std::path::{Path, PathBuf};
@@ -28,9 +28,9 @@ pub(super) struct Assets {
 impl Assets {
     pub(super) fn resolve(templates: &TemplateResolver) -> Result<Self> {
         Ok(Self {
-            service: templates.resolve("systemd/compose.service.j2")?,
-            nginx: templates.resolve("nginx/compose-site-nginx.conf.j2")?,
-            docker_source: templates.resolve("apt/docker.sources.j2")?,
+            service: templates.resolve(paths::TEMPLATE_SYSTEMD_COMPOSE)?,
+            nginx: templates.resolve(paths::TEMPLATE_NGINX_COMPOSE_SITE)?,
+            docker_source: templates.resolve(paths::TEMPLATE_APT_DOCKER_SOURCES)?,
             common: common::Assets::resolve(templates)?,
         })
     }
@@ -76,14 +76,14 @@ impl StatefulOperation for DockerRepository {
 
             let mut key = DownloadInput::new(
                 format!("https://download.docker.com/linux/{distribution}/gpg"),
-                "/etc/apt/keyrings/docker.asc",
+                paths::DOCKER_APT_GPG_KEY,
             );
             key.user = Some("root".to_owned());
             key.group = Some("root".to_owned());
             key.mode = FileMode::from_bits(0o644);
             let mut commands = Download.commands(&key, connector, fact_options).await?;
 
-            let mut source = TemplateInput::new(&input.source, "/etc/apt/sources.list.d/docker.sources");
+            let mut source = TemplateInput::new(&input.source, paths::DOCKER_APT_SOURCES);
             source.data = Map::from_iter([
                 ("distribution".to_owned(), json!(distribution)),
                 ("codename".to_owned(), json!(codename)),
@@ -214,8 +214,9 @@ fn remove_stale_runtime(host: &mut DeployHost<'_>, context: &ProvisioningContext
         host,
         "Remove stale PHP Docker artifacts",
         &format!(
-            "rm -rf -- /var/lib/bonesdeploy/runtime-images/{}; rm -f -- /etc/php/*/fpm/pool.d/{}.conf /run/{}/php-fpm.sock",
-            context.project_name, context.project_name, context.project_name
+            "rm -rf -- {}/{project}; rm -f -- /etc/php/*/fpm/pool.d/{project}.conf /run/{project}/php-fpm.sock",
+            paths::BONESDEPLOY_RUNTIME_IMAGES_ROOT,
+            project = context.project_name,
         ),
     )?;
     host.add_with_options(

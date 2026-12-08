@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{names, paths};
 
 use std::fs;
 
@@ -11,14 +11,14 @@ use bonesinfra::{ProvisioningRuntime, ServerContext, TemplateResolver};
 fn helper_plan_installs_packages_tools_and_records_etc() -> Result<()> {
     let project = tempfile::tempdir()?;
     for path in [
-        "scripts/install-debian-aliases.sh",
-        "scripts/install-neovim.sh",
-        "scripts/install-neovim-config.sh",
-        "starship.toml",
-        "profile.d/bonesinfra-shell.sh",
+        paths::ASSET_INSTALL_DEBIAN_ALIASES,
+        paths::ASSET_INSTALL_NEOVIM,
+        paths::ASSET_INSTALL_NEOVIM_CONFIG,
+        paths::ASSET_STARSHIP_TOML,
+        paths::ASSET_BONESINFRA_SHELL_PROFILE,
         names::ETCKEEPER_TEMPLATE,
     ] {
-        let target = project.path().join("infra/templates").join(path);
+        let target = project.path().join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(path);
         fs::create_dir_all(target.parent().ok_or_else(|| anyhow::anyhow!("asset has no parent"))?)?;
         fs::write(target, "asset")?;
     }

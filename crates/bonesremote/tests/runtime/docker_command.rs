@@ -2,6 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
+use bonesdeploy_core::paths;
 use bonesremote::runtime::docker::command::{
     ComposeCommand, ComposeFiles, compose_command, parse_ps_output, project_name,
 };
@@ -16,20 +17,20 @@ fn project_name_is_stable_and_site_scoped() -> Result<()> {
 #[test]
 fn discovery_uses_base_precedence_and_optional_override_in_order() -> Result<()> {
     let fixture = Fixture::new()?;
-    fixture.file("compose.yml")?;
-    fixture.file("compose.override.yml")?;
+    fixture.file(paths::COMPOSE_BASE_FILES[1])?;
+    fixture.file(paths::COMPOSE_OVERRIDE_YML)?;
 
     let files = ComposeFiles::discover(fixture.root())?;
 
-    assert_eq!(file_names(&files), ["compose.yml", "compose.override.yml"].map(String::from));
+    assert_eq!(file_names(&files), [paths::COMPOSE_BASE_FILES[1], paths::COMPOSE_OVERRIDE_YML].map(String::from));
     Ok(())
 }
 
 #[test]
 fn discovery_rejects_multiple_base_files() -> Result<()> {
     let fixture = Fixture::new()?;
-    fixture.file("compose.yaml")?;
-    fixture.file("docker-compose.yml")?;
+    fixture.file(paths::COMPOSE_BASE_FILES[0])?;
+    fixture.file(paths::COMPOSE_BASE_FILES[3])?;
 
     let Err(error) = ComposeFiles::discover(fixture.root()) else {
         anyhow::bail!("multiple base files must fail");
@@ -42,9 +43,9 @@ fn discovery_rejects_multiple_base_files() -> Result<()> {
 #[test]
 fn discovery_rejects_multiple_override_files() -> Result<()> {
     let fixture = Fixture::new()?;
-    fixture.file("compose.yaml")?;
-    fixture.file("compose.override.yaml")?;
-    fixture.file("compose.override.yml")?;
+    fixture.file(paths::COMPOSE_BASE_FILES[0])?;
+    fixture.file(paths::COMPOSE_OVERRIDE_YAML)?;
+    fixture.file(paths::COMPOSE_OVERRIDE_YML)?;
 
     let Err(error) = ComposeFiles::discover(fixture.root()) else {
         anyhow::bail!("multiple override files must fail");
@@ -57,10 +58,10 @@ fn discovery_rejects_multiple_override_files() -> Result<()> {
 #[test]
 fn compose_command_explicitly_controls_release_files_and_environment() -> Result<()> {
     let fixture = Fixture::new()?;
-    fixture.file("compose.yaml")?;
-    fixture.file("compose.override.yaml")?;
+    fixture.file(paths::COMPOSE_BASE_FILES[0])?;
+    fixture.file(paths::COMPOSE_OVERRIDE_YAML)?;
     let files = ComposeFiles::discover(fixture.root())?;
-    let env_file = fixture.root().join("shared/.env");
+    let env_file = fixture.root().join(paths::SHARED_DIR).join(paths::DOT_ENV);
 
     let compose = ComposeCommand { project_directory: fixture.root(), env_file: &env_file, files: &files };
     let command = compose_command("atlas", &compose, ["config", "--quiet"])?;
@@ -77,9 +78,9 @@ fn compose_command_explicitly_controls_release_files_and_environment() -> Result
             "--env-file",
             env_file.to_string_lossy().as_ref(),
             "--file",
-            fixture.root().join("compose.yaml").to_string_lossy().as_ref(),
+            fixture.root().join(paths::COMPOSE_BASE_FILES[0]).to_string_lossy().as_ref(),
             "--file",
-            fixture.root().join("compose.override.yaml").to_string_lossy().as_ref(),
+            fixture.root().join(paths::COMPOSE_OVERRIDE_YAML).to_string_lossy().as_ref(),
             "config",
             "--quiet",
         ]
@@ -88,7 +89,7 @@ fn compose_command_explicitly_controls_release_files_and_environment() -> Result
     assert!(matches!(command.get_envs().find(|(name, _)| *name == "COMPOSE_PROJECT_NAME"), Some((_, None))));
     assert_eq!(
         command.get_envs().find(|(name, _)| *name == "DOCKER_HOST").and_then(|(_, value)| value),
-        Some(OsStr::new("unix:///var/run/docker.sock"))
+        Some(OsStr::new(paths::DEFAULT_DOCKER_HOST))
     );
     Ok(())
 }

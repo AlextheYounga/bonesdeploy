@@ -198,10 +198,10 @@ async fn site_setup_uploads_the_backup_passphrase_without_putting_it_in_shell_co
     let project = tempfile::tempdir()?;
     for (path, content) in [
         (names::INDEX_TEMPLATE, "{{ project_name }}"),
-        ("cron/backup.cron.j2", "{{ backup_schedule }} root {{ bonesremote_path }}"),
+        (paths::TEMPLATE_CRON_BACKUP, "{{ backup_schedule }} root {{ bonesremote_path }}"),
         (names::ETCKEEPER_TEMPLATE, "#!/bin/sh\n"),
     ] {
-        let path = project.path().join("infra/templates").join(path);
+        let path = project.path().join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(path);
         fs::create_dir_all(path.parent().ok_or_else(|| anyhow::anyhow!("missing template parent"))?)?;
         fs::write(path, content)?;
     }

@@ -80,9 +80,9 @@ impl StatefulOperation for CertificateAwareRouter {
 impl Assets {
     pub(super) fn resolve(templates: &TemplateResolver) -> Result<Self> {
         Ok(Self {
-            nginx_profile: templates.resolve("apparmor/project-nginx-profile.j2")?,
-            site_target: templates.resolve("systemd/site.target.j2")?,
-            nginx_service: templates.resolve("nginx/site-nginx.service.j2")?,
+            nginx_profile: templates.resolve(paths::TEMPLATE_APPARMOR_PROJECT_NGINX)?,
+            site_target: templates.resolve(paths::TEMPLATE_SYSTEMD_SITE_TARGET)?,
+            nginx_service: templates.resolve(paths::TEMPLATE_NGINX_SITE_SERVICE)?,
             default_certificate: templates.resolve(names::DEFAULT_CERTIFICATE_TEMPLATE)?,
             default_site: templates.resolve(names::DEFAULT_DENY_TEMPLATE)?,
             router: templates.resolve(names::ROUTER_TEMPLATE)?,
@@ -269,7 +269,7 @@ pub(super) fn finish(
 }
 
 pub(super) fn enable_site_target(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
-    let mut target = ServiceInput::new(format!("{}.target", context.project_name));
+    let mut target = ServiceInput::new(paths::site_target_name(&context.project_name));
     target.enabled = Some(true);
     target.restarted = true;
     target.daemon_reload = true;
@@ -281,7 +281,7 @@ pub(super) fn require_service(
     context: &ProvisioningContext,
     service: &str,
 ) -> Result<(), DeployError> {
-    let unit = format!("{}-{service}.service", context.project_name);
+    let unit = names::service_unit(&context.project_name, service);
     shell(
         host,
         &format!("Require {unit} from site target"),

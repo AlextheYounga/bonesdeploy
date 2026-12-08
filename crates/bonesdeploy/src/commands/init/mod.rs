@@ -47,7 +47,7 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
         anyhow::bail!("Old .bones layout detected. Run `bonesdeploy update` first.");
     }
 
-    if Path::new("config.ron").exists() {
+    if Path::new(paths::LEGACY_PROJECT_CONFIG_FILE).exists() {
         anyhow::bail!(
             "Repository-root config.ron is no longer supported. Keep project configuration in infra/config.ron and remove the root config.ron."
         );

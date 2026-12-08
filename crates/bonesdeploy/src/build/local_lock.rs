@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use bonesdeploy_core::config::validate_site_name;
 use bonesdeploy_core::paths;
 
-const LOCK_FILE: &str = "local-build.lock";
+const LOCK_FILE: &str = paths::LOCAL_BUILD_LOCK_FILE;
 
 /// Serializes local builds that share one site's Docker and cache state.
 pub struct LocalBuildLock(File);

@@ -238,7 +238,7 @@ All product-owned paths must live in `crates/bonesdeploy-core/src/paths.rs`.
 
 Other modules may derive subpaths by joining values from `bonesdeploy-core::paths`, but they must not introduce their own independent path roots, filenames, or install locations.
 
-This applies to Rust code, bonesinfra's internal operations/templates, and docs examples that describe the system layout.
+This applies to Rust code, bonesinfra's internal operations/templates, and docs examples that describe the system layout. It covers: project layout files (including legacy layout names rejected on load), the framework package tree, Compose project and release files, managed template names (`TEMPLATE_*`), bonesinfra source assets (`ASSET_*`), host installation paths, and project-derived nginx/systemd unit names (`nginx_site_config_name`, `cloudflared_site_config_name`, `site_target_name`, `names::service_unit`).
 
 ```
 bonesdeploy/

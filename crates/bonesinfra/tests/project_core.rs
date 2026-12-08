@@ -2,6 +2,7 @@ use std::fs;
 
 use anyhow::Result;
 use bonesdeploy_core::config::{Runtime, RuntimeBackend};
+use bonesdeploy_core::paths;
 
 const FRAMEWORKS: &[&str] = &["angular", "django", "laravel", "next", "nuxt", "rails", "sveltekit", "vue"];
 
@@ -46,7 +47,7 @@ fn materialization_rejects_existing_custom_provisioning_without_changing_it() ->
 
     assert!(error.to_string().contains("temporarily unsupported"));
     assert_eq!(fs::read_to_string(custom)?, "project owned");
-    assert!(!project.path().join("infra/templates").exists());
+    assert!(!project.path().join(paths::LOCAL_INFRA_TEMPLATES_DIR).exists());
     Ok(())
 }
 

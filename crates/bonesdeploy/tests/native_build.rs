@@ -7,6 +7,7 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result};
 use bonesdeploy::build;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::paths;
 
 #[test]
 fn native_builder_reuses_one_root_container_and_restores_mount_ownership() -> Result<()> {
@@ -177,7 +178,7 @@ fn initialize_project(project: &Path) -> Result<()> {
     run_git(project, ["init", "--initial-branch=main"])?;
     run_git(project, ["config", "user.email", "test@example.com"])?;
     run_git(project, ["config", "user.name", "Test"])?;
-    let build = project.join("infra/deployment/build");
+    let build = project.join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build");
     fs::create_dir_all(&build)?;
     fs::write(build.join("01_requires_root.sh"), "test \"$(id -u)\" = 0\n")?;
     fs::write(build.join("02_reuses_container.sh"), "true\n")?;

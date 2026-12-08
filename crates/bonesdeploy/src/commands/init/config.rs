@@ -23,7 +23,7 @@ fn existing_config() -> Result<Option<config::Bones>> {
     if config_path.is_file() {
         return config::load(config_path).map(Some);
     }
-    if Path::new("bonesdeploy.json").is_file() {
+    if Path::new(paths::LEGACY_PROJECT_CONFIG_JSON).is_file() {
         anyhow::bail!(
             "bonesdeploy.json is an old config format and is unsupported. Create infra/config.ron with `bonesdeploy init`; automatic migration is not available."
         );

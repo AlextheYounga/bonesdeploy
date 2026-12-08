@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{names, paths};
 
 use std::path::{Path, PathBuf};
 
@@ -65,11 +65,11 @@ struct HelperAssets {
 /// Returns an error for missing project-local assets or an invalid operation graph.
 pub fn prepare_helpers(runtime: &ProvisioningRuntime, templates: &TemplateResolver) -> Result<PreparedDeploy> {
     let assets = HelperAssets {
-        aliases: templates.resolve("scripts/install-debian-aliases.sh")?,
-        neovim_installer: templates.resolve("scripts/install-neovim.sh")?,
-        neovim_config_installer: templates.resolve("scripts/install-neovim-config.sh")?,
-        starship_config: templates.resolve("starship.toml")?,
-        shell_profile: templates.resolve("profile.d/bonesinfra-shell.sh")?,
+        aliases: templates.resolve(paths::ASSET_INSTALL_DEBIAN_ALIASES)?,
+        neovim_installer: templates.resolve(paths::ASSET_INSTALL_NEOVIM)?,
+        neovim_config_installer: templates.resolve(paths::ASSET_INSTALL_NEOVIM_CONFIG)?,
+        starship_config: templates.resolve(paths::ASSET_STARSHIP_TOML)?,
+        shell_profile: templates.resolve(paths::ASSET_BONESINFRA_SHELL_PROFILE)?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
     runtime.prepare(|host| {
@@ -114,32 +114,37 @@ fn add_packages(host: &mut DeployHost<'_>) -> Result<(), DeployError> {
 }
 
 fn add_starship(host: &mut DeployHost<'_>, assets: &HelperAssets) -> Result<(), DeployError> {
+    let starship_bin = format!("{}/starship", paths::USR_LOCAL_BIN);
     shell(
         host,
         "Install starship prompt",
-        "test -x /usr/local/bin/starship || curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b /usr/local/bin",
+        &format!(
+            "test -x {starship_bin} || curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b {}",
+            paths::USR_LOCAL_BIN
+        ),
     )?;
     add_put(
         host,
         "Install starship config",
-        root_put(&assets.starship_config, "/etc/starship.toml", FileMode::from_bits(0o644)),
+        root_put(&assets.starship_config, paths::ETC_STARSHIP_CONFIG, FileMode::from_bits(0o644)),
     )?;
     add_put(
         host,
         "Install shell profile for starship",
-        root_put(&assets.shell_profile, "/etc/profile.d/bonesinfra-shell.sh", FileMode::from_bits(0o644)),
+        root_put(&assets.shell_profile, paths::ETC_PROFILE_D_BONESINFRA_SHELL, FileMode::from_bits(0o644)),
     )
 }
 
 fn add_neovim(host: &mut DeployHost<'_>, assets: &HelperAssets) -> Result<(), DeployError> {
+    let neovim_installer = format!("{}/install-neovim.sh", paths::USR_LOCAL_LIB_BONESINFRA);
     add_put(
         host,
         "Install Neovim helper script",
-        root_put(&assets.neovim_installer, "/usr/local/lib/bonesinfra/install-neovim.sh", FileMode::from_bits(0o755)),
+        root_put(&assets.neovim_installer, &neovim_installer, FileMode::from_bits(0o755)),
     )?;
-    shell(host, "Install Neovim > 0.11 from official release", "/usr/local/lib/bonesinfra/install-neovim.sh")?;
+    shell(host, "Install Neovim > 0.11 from official release", &neovim_installer)?;
     add_script(host, "Install shared Neovim config repo", &assets.neovim_config_installer)?;
-    let mut permissions = DirectoryInput::new("/etc/xdg/nvim");
+    let mut permissions = DirectoryInput::new(paths::ETC_XDG_NVIM);
     permissions.user = Some("root".to_owned());
     permissions.group = Some("root".to_owned());
     permissions.mode = FileMode::from_bits(0o755);

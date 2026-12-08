@@ -1,4 +1,4 @@
-use bonesdeploy_core::names;
+use bonesdeploy_core::{names, paths};
 
 use std::fs;
 use std::path::Path;
@@ -11,14 +11,14 @@ use rustinfra::operations::PreparedDeploy;
 
 fn write_assets(project: &Path) -> Result<()> {
     for path in [
-        "apt/cloudflared.list.j2",
-        "nginx/cloudflared.conf.j2",
+        paths::TEMPLATE_APT_CLOUDFLARED_LIST,
+        paths::TEMPLATE_NGINX_CLOUDFLARED,
         "scripts/enable-nginx-site.sh",
-        "systemd/cloudflared.service.j2",
+        paths::TEMPLATE_SYSTEMD_CLOUDFLARED,
         names::NGINX_VALIDATION_SCRIPT,
         names::ETCKEEPER_TEMPLATE,
     ] {
-        let target = project.join("infra/templates").join(path);
+        let target = project.join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(path);
         fs::create_dir_all(target.parent().ok_or_else(|| anyhow::anyhow!("asset has no parent"))?)?;
         fs::write(target, "asset")?;
     }

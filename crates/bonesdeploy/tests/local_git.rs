@@ -5,6 +5,7 @@ use std::process::Command;
 use anyhow::{Context, Result};
 use bonesdeploy::build::native::build_scripts;
 use bonesdeploy::infra::git;
+use bonesdeploy_core::paths;
 
 #[test]
 fn exporting_a_configured_branch_uses_only_its_committed_tree() -> Result<()> {
@@ -14,17 +15,17 @@ fn exporting_a_configured_branch_uses_only_its_committed_tree() -> Result<()> {
     run(repo.path(), ["config", "user.name", "Test"])?;
     fs::write(repo.path().join("tracked.txt"), "committed")?;
     fs::write(repo.path().join(".gitignore"), "ignored.txt\n")?;
-    let build_dir = repo.path().join("infra/deployment/build");
+    let build_dir = repo.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build");
     fs::create_dir_all(&build_dir)?;
     fs::write(build_dir.join("01_build.sh"), "echo committed")?;
-    fs::write(repo.path().join("infra/deployment/bundle.txt"), "committed bundle")?;
+    fs::write(repo.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("bundle.txt"), "committed bundle")?;
     run(repo.path(), ["add", "."])?;
     run(repo.path(), ["commit", "-m", "initial"])?;
     fs::write(repo.path().join("tracked.txt"), "dirty")?;
     fs::write(repo.path().join("untracked.txt"), "untracked")?;
     fs::write(repo.path().join("ignored.txt"), "ignored")?;
     fs::write(build_dir.join("01_build.sh"), "echo dirty")?;
-    fs::write(repo.path().join("infra/deployment/bundle.txt"), "dirty bundle")?;
+    fs::write(repo.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("bundle.txt"), "dirty bundle")?;
 
     let revision = git::resolve_branch_commit(repo.path(), "main")?;
     let export = tempfile::tempdir()?;
@@ -35,7 +36,7 @@ fn exporting_a_configured_branch_uses_only_its_committed_tree() -> Result<()> {
     assert!(!export.path().join("ignored.txt").exists());
     assert!(!export.path().join(".git").exists());
     let (deployment, scripts) = build_scripts(export.path())?.context("committed build script expected")?;
-    assert_eq!(scripts, vec![export.path().join("infra/deployment/build/01_build.sh")]);
+    assert_eq!(scripts, vec![export.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build/01_build.sh")]);
     assert_eq!(fs::read_to_string(&scripts[0])?, "echo committed");
     assert_eq!(fs::read_to_string(deployment.join("bundle.txt"))?, "committed bundle");
     Ok(())

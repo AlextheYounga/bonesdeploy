@@ -15,7 +15,6 @@ pub use super::artifact_images::{
     unreferenced_image_tags, unreferenced_release_image_tags, validate_artifact_images, validate_release_override,
 };
 
-const OVERRIDE_FILES: [&str; 2] = ["compose.override.yaml", "compose.override.yml"];
 const COMPOSE_CONTROL_ENVIRONMENT: [&str; 16] = [
     "COMPOSE_ANSI",
     "COMPOSE_BAKE",
@@ -122,7 +121,7 @@ pub struct ComposeFiles {
 impl ComposeFiles {
     pub fn discover(release_root: &Path) -> Result<Self> {
         let base = existing_files(release_root, &COMPOSE_BASE_FILES)?;
-        let override_files = existing_files(release_root, &OVERRIDE_FILES)?;
+        let override_files = existing_files(release_root, &paths::COMPOSE_OVERRIDE_FILES)?;
 
         let base_file = match base.as_slice() {
             [] => bail!("No Compose file found in {}", release_root.display()),

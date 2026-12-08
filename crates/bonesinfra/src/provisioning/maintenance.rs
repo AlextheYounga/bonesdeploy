@@ -6,13 +6,13 @@ use rustinfra::api::FileMode;
 use rustinfra::operations::files::{DirectoryInput, File, FileInput, TemplateInput};
 use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
 
+use bonesdeploy_core::paths;
+
 use super::operations::{directory, escaped, named, shell, template as register_template};
 use super::require_managed_ingress;
 use crate::{
     ProvisioningContext, ProvisioningReport, ProvisioningRuntime, TemplateResolver, reject_custom_provisioning,
 };
-
-const MAINTENANCE_TEMPLATE: &str = "nginx/maintenance.html.j2";
 
 /// Prepares the maintenance page and its enabled marker without connecting.
 ///
@@ -30,7 +30,7 @@ pub fn prepare_maintenance_enable(
     templates: &TemplateResolver,
 ) -> Result<PreparedDeploy> {
     require_managed_ingress(context, "Site maintenance mode")?;
-    let page = templates.resolve(MAINTENANCE_TEMPLATE)?;
+    let page = templates.resolve(paths::TEMPLATE_NGINX_MAINTENANCE)?;
     let data = context.template_data()?;
     runtime.prepare(|host| {
         add_page(host, context, &page, &data)?;

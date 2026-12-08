@@ -104,6 +104,100 @@ pub const BONES_CONFIG_PROJECTS_DIR: &str = "projects";
 pub const BONESDEPLOY_DIR: &str = "bonesdeploy";
 pub const GITIGNORE_FILE: &str = ".gitignore";
 
+/// Legacy project-root configuration rejected on load; settings live in
+/// [`CONFIG_FILE`] under `infra/` instead.
+pub const LEGACY_PROJECT_CONFIG_FILE: &str = "config.ron";
+/// Legacy project-root JSON configuration rejected on load.
+pub const LEGACY_PROJECT_CONFIG_JSON: &str = "bonesdeploy.json";
+/// Legacy root build-environment file rejected on load; values live in
+/// `deployment.build.env` inside [`CONFIG_FILE`].
+pub const LEGACY_BUILD_ENV_FILE: &str = ".env.build";
+
+pub const LOCAL_INFRA_FRAMEWORK_DIR: &str = "infra/framework";
+pub const LOCAL_INFRA_FRAMEWORK_TEMPLATES_DIR: &str = "infra/framework/templates";
+pub const LOCAL_INFRA_FRAMEWORK_DEFINITION: &str = "infra/framework/framework.ron";
+pub const LOCAL_INFRA_FRAMEWORK_ENV_EXAMPLE: &str = "infra/framework/.env.example";
+
+pub const COMPOSE_BASE_FILES: [&str; 4] = ["compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml"];
+pub const COMPOSE_OVERRIDE_YAML: &str = "compose.override.yaml";
+pub const COMPOSE_OVERRIDE_YML: &str = "compose.override.yml";
+pub const COMPOSE_OVERRIDE_FILES: [&str; 2] = [COMPOSE_OVERRIDE_YAML, COMPOSE_OVERRIDE_YML];
+/// Release-carried generated Compose override (dotted so it is not mistaken
+/// for a project file).
+pub const COMPOSE_RELEASE_OVERRIDE_FILE: &str = ".bonesdeploy-compose.override.yaml";
+pub const COMPOSE_IMAGE_INVENTORY_FILE: &str = ".bonesdeploy-compose-images.json";
+pub const COMPOSE_IMAGE_ARCHIVE_FILE: &str = ".bonesdeploy-compose-images.tar";
+
+pub const LOCAL_BUILD_LOCK_FILE: &str = "local-build.lock";
+
+/// Proc filesystem root used to inspect live processes.
+pub const PROC_FS: &str = "/proc";
+pub const APT_AUTO_UPGRADES: &str = "/etc/apt/apt.conf.d/20auto-upgrades";
+pub const APT_UNATTENDED_UPGRADES: &str = "/etc/apt/apt.conf.d/50unattended-upgrades";
+pub const ETC_APT_KEYRINGS: &str = "/etc/apt/keyrings";
+pub const ETC_APT_SOURCES_LIST_D: &str = "/etc/apt/sources.list.d";
+pub const CLOUDFLARED_APT_GPG_KEY: &str = "/etc/apt/keyrings/cloudflare-main.gpg";
+pub const CLOUDFLARED_APT_SOURCES: &str = "/etc/apt/sources.list.d/cloudflared.list";
+pub const DOCKER_APT_GPG_KEY: &str = "/etc/apt/keyrings/docker.asc";
+pub const DOCKER_APT_SOURCES: &str = "/etc/apt/sources.list.d/docker.sources";
+pub const PHP_SURY_GPG_KEYRING: &str = "/usr/share/keyrings/deb.sury.org-php.gpg";
+pub const PHP_SURY_KEYRING_DOWNLOAD: &str = "/tmp/debsuryorg-archive-keyring.deb";
+pub const ETC_FAIL2BAN_JAIL_LOCAL: &str = "/etc/fail2ban/jail.local";
+pub const ETC_MODPROBE_DISABLE_ALGIF: &str = "/etc/modprobe.d/disable-algif.conf";
+pub const ETC_STARSHIP_CONFIG: &str = "/etc/starship.toml";
+pub const ETC_PROFILE_D_BONESINFRA_SHELL: &str = "/etc/profile.d/bonesinfra-shell.sh";
+pub const ETC_XDG_NVIM: &str = "/etc/xdg/nvim";
+pub const USR_LOCAL_LIB_BONESINFRA: &str = "/usr/local/lib/bonesinfra";
+pub const BONESINFRA_SERVICES_ROOT: &str = "/etc/bonesinfra/services";
+pub const BONESDEPLOY_RUNTIME_IMAGES_ROOT: &str = "/var/lib/bonesdeploy/runtime-images";
+pub const MISE_ROOT: &str = "/opt/bonesdeploy/mise";
+pub const MISE_INSTALLS: &str = "/opt/bonesdeploy/mise/data/installs";
+pub const NOLOGIN_SHELL: &str = "/usr/sbin/nologin";
+pub const DEFAULT_DOCKER_HOST: &str = "unix:///var/run/docker.sock";
+
+/// bonesinfra source assets installed to the host by provisioning.
+pub const ASSET_INSTALL_DEBIAN_ALIASES: &str = "scripts/install-debian-aliases.sh";
+pub const ASSET_INSTALL_NEOVIM: &str = "scripts/install-neovim.sh";
+pub const ASSET_INSTALL_NEOVIM_CONFIG: &str = "scripts/install-neovim-config.sh";
+pub const ASSET_INSTALL_MISE_RUNTIME: &str = "scripts/install-mise-runtime.sh";
+pub const ASSET_STARSHIP_TOML: &str = "starship.toml";
+pub const ASSET_BONESINFRA_SHELL_PROFILE: &str = "profile.d/bonesinfra-shell.sh";
+
+// Managed template names rendered from the project's `infra/templates/`
+// snapshot. Paths are relative to that snapshot's root.
+pub const TEMPLATE_APPARMOR_APP: &str = "apparmor/app-profile.j2";
+pub const TEMPLATE_APPARMOR_PROJECT_NGINX: &str = "apparmor/project-nginx-profile.j2";
+pub const TEMPLATE_APT_CLOUDFLARED_LIST: &str = "apt/cloudflared.list.j2";
+pub const TEMPLATE_APT_DOCKER_SOURCES: &str = "apt/docker.sources.j2";
+pub const TEMPLATE_CRON_BACKUP: &str = "cron/backup.cron.j2";
+pub const TEMPLATE_FAIL2BAN_JAIL_LOCAL: &str = "fail2ban/jail.local.j2";
+pub const TEMPLATE_MODPROBE_DISABLE_ALGIF: &str = "modprobe/disable-algif.conf.j2";
+pub const TEMPLATE_NGINX_APP_SITE: &str = "nginx/app-site-nginx.conf.j2";
+pub const TEMPLATE_NGINX_CLOUDFLARED: &str = "nginx/cloudflared.conf.j2";
+pub const TEMPLATE_NGINX_COMPOSE_SITE: &str = "nginx/compose-site-nginx.conf.j2";
+pub const TEMPLATE_NGINX_DEFAULT_DENY: &str = "nginx/default-deny.conf.j2";
+pub const TEMPLATE_NGINX_INDEX: &str = "nginx/index.html.j2";
+pub const TEMPLATE_NGINX_MAINTENANCE: &str = "nginx/maintenance.html.j2";
+pub const TEMPLATE_NGINX_PHP_SITE: &str = "nginx/php-site-nginx.conf.j2";
+pub const TEMPLATE_NGINX_ROUTER: &str = "nginx/router.conf.j2";
+pub const TEMPLATE_NGINX_SITE_SERVICE: &str = "nginx/site-nginx.service.j2";
+pub const TEMPLATE_NGINX_STATIC_SITE: &str = "nginx/static-site-nginx.conf.j2";
+pub const TEMPLATE_PHP_FPM_POOL: &str = "php/php-fpm-pool.conf.j2";
+pub const TEMPLATE_SCRIPTS_CLEANUP_ORPHANED_PHP_POOLS: &str = "scripts/cleanup-orphaned-php-pools.sh.j2";
+pub const TEMPLATE_SCRIPTS_COPY_SSH_AUTHORIZED_KEYS: &str = "scripts/copy-ssh-authorized-keys.sh.j2";
+pub const TEMPLATE_SCRIPTS_ENSURE_DEFAULT_DENY_SSL: &str = "scripts/ensure-default-deny-ssl.sh.j2";
+pub const TEMPLATE_SCRIPTS_ETCKEEPER_RECORD: &str = "scripts/etckeeper-record.sh.j2";
+pub const TEMPLATE_SCRIPTS_INSTALL_BONESREMOTE: &str = "scripts/install-bonesremote.sh.j2";
+pub const TEMPLATE_SSHD_ROOT_LOGIN: &str = "sshd/99-bonesdeploy-root-login.conf.j2";
+pub const TEMPLATE_SUDOERS_BONESDEPLOY: &str = "sudoers/bonesdeploy.j2";
+pub const TEMPLATE_SYSTEMD_APP: &str = "systemd/app.service.j2";
+pub const TEMPLATE_SYSTEMD_CLOUDFLARED: &str = "systemd/cloudflared.service.j2";
+pub const TEMPLATE_SYSTEMD_COMPOSE: &str = "systemd/compose.service.j2";
+pub const TEMPLATE_SYSTEMD_PROJECT: &str = "systemd/project.service.j2";
+pub const TEMPLATE_SYSTEMD_SITE_TARGET: &str = "systemd/site.target.j2";
+pub const TEMPLATE_UNATTENDED_UPGRADES_20: &str = "unattended-upgrades/20auto-upgrades.j2";
+pub const TEMPLATE_UNATTENDED_UPGRADES_50: &str = "unattended-upgrades/50unattended-upgrades.j2";
+
 #[must_use]
 pub fn default_project_root_for(project_name: &str) -> String {
     Path::new(DEFAULT_PROJECT_ROOT_PARENT).join(project_name).display().to_string()
@@ -132,6 +226,18 @@ pub fn ssl_certificate_key_path(domain: &str) -> String {
 #[must_use]
 pub fn site_target_name(project_name: &str) -> String {
     format!("{project_name}.target")
+}
+
+/// Nginx configuration filename for a project's site.
+#[must_use]
+pub fn nginx_site_config_name(project_name: &str) -> String {
+    format!("{project_name}.conf")
+}
+
+/// Cloudflared tunnel nginx configuration filename for a project's site.
+#[must_use]
+pub fn cloudflared_site_config_name(project_name: &str) -> String {
+    format!("bonesdeploy-cloudflared-{project_name}.conf")
 }
 
 #[must_use]

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use anyhow::{Result, ensure};
+use bonesdeploy_core::paths;
 use bonesremote::runtime::docker::command::{active_start, active_stop};
 
 #[test]
@@ -36,7 +37,7 @@ fn exercise_active_compose_commands() -> Result<()> {
     let root = PathBuf::from(root);
     let current = root.join("current");
     fs::create_dir(&current)?;
-    fs::write(current.join("compose.yaml"), "services: {}\n")?;
+    fs::write(current.join(paths::COMPOSE_BASE_FILES[0]), "services: {}\n")?;
     active_start("atlas", &root, 45)?;
     let log = fs::read_to_string(root.join("docker.log"))?;
     let lines = log.lines().collect::<Vec<_>>();

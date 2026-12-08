@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, bail};
+use bonesdeploy_core::paths;
 
 use super::harness::Harness;
 
@@ -25,7 +26,7 @@ pub fn run(h: &Harness) -> Result<()> {
     compose(h, "exec -T state test -s /data/marker")?;
 
     let previous = h.exec(&format!("readlink -f /srv/sites/{SITE}/current"))?;
-    project.write("compose.override.yaml", FAILED_OVERRIDE)?;
+    project.write(paths::COMPOSE_OVERRIDE_YAML, FAILED_OVERRIDE)?;
     h.commit(&project, "unhealthy Compose release")?;
     if h.deploy(&project).is_ok() {
         bail!("unhealthy Compose deployment unexpectedly succeeded");

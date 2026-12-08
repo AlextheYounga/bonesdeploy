@@ -174,10 +174,10 @@ async fn run(
 
 fn resolve_assets(templates: &TemplateResolver) -> Result<TunnelAssets> {
     Ok(TunnelAssets {
-        package_source: templates.resolve("apt/cloudflared.list.j2")?,
-        nginx_route: templates.resolve("nginx/cloudflared.conf.j2")?,
+        package_source: templates.resolve(paths::TEMPLATE_APT_CLOUDFLARED_LIST)?,
+        nginx_route: templates.resolve(paths::TEMPLATE_NGINX_CLOUDFLARED)?,
         enable_nginx_site: templates.resolve("scripts/enable-nginx-site.sh")?,
-        service: templates.resolve("systemd/cloudflared.service.j2")?,
+        service: templates.resolve(paths::TEMPLATE_SYSTEMD_CLOUDFLARED)?,
         nginx_validation: templates.resolve(names::NGINX_VALIDATION_SCRIPT)?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     })
@@ -190,14 +190,13 @@ fn add_install(host: &mut DeployHost<'_>, assets: &TunnelAssets) -> Result<(), D
     keyring.mode = FileMode::from_bits(0o755);
     directory(host, "Ensure APT keyring directory exists", keyring)?;
 
-    let mut key =
-        DownloadInput::new("https://pkg.cloudflare.com/cloudflare-main.gpg", "/etc/apt/keyrings/cloudflare-main.gpg");
+    let mut key = DownloadInput::new("https://pkg.cloudflare.com/cloudflare-main.gpg", paths::CLOUDFLARED_APT_GPG_KEY);
     key.user = Some("root".to_owned());
     key.group = Some("root".to_owned());
     key.mode = FileMode::from_bits(0o644);
     host.add_stateful(Download, key, named("Install Cloudflare package signing key"))?;
 
-    let mut source = TemplateInput::new(&assets.package_source, "/etc/apt/sources.list.d/cloudflared.list");
+    let mut source = TemplateInput::new(&assets.package_source, paths::CLOUDFLARED_APT_SOURCES);
     source.user = Some("root".to_owned());
     source.group = Some("root".to_owned());
     source.mode = FileMode::from_bits(0o644);

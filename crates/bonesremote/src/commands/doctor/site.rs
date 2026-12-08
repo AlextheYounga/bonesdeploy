@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use bonesdeploy_core::config::Bones;
-use bonesdeploy_core::{config, paths};
+use bonesdeploy_core::{config, names, paths};
 
 use crate::control_plane;
 use crate::inspection::{accounts, systemd};
@@ -120,7 +120,7 @@ fn check_docker_runtime(
         return;
     }
 
-    let compose_unit = format!("{site}-compose.service");
+    let compose_unit = names::service_unit(site, "compose");
     let target = paths::site_target_name(site);
     match systemd::required_services(&target) {
         Ok(services) if services.iter().any(|service| service == &compose_unit) => {}

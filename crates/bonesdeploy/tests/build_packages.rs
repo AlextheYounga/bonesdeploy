@@ -8,6 +8,7 @@ use bonesdeploy::assets::frameworks::FrameworkPackage;
 use bonesdeploy_core::build_contract;
 use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::framework::Framework;
+use bonesdeploy_core::paths;
 
 #[test]
 fn project_declared_build_packages_replace_framework_defaults() -> Result<()> {
@@ -43,7 +44,7 @@ fn laravel_build_installs_only_declared_php_extensions() -> Result<()> {
         let apt = bin.join("apt-get");
         fs::write(&apt, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$APT_LOG\"\n")?;
         fs::set_permissions(&apt, fs::Permissions::from_mode(0o755))?;
-        let script = project.path().join("infra/deployment/build/02_install_php_deps.sh");
+        let script = project.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build/02_install_php_deps.sh");
         let source = fs::read_to_string(&script)?
             .replace("source /workspace/deployment/functions.sh", "source \"$FUNCTIONS_FILE\"")
             .replace(
@@ -57,7 +58,10 @@ fn laravel_build_installs_only_declared_php_extensions() -> Result<()> {
             .arg(&script)
             .current_dir(project.path())
             .envs(environment.iter().map(|(key, value)| (key, value)))
-            .env("FUNCTIONS_FILE", project.path().join("infra/deployment/functions.sh"))
+            .env(
+                "FUNCTIONS_FILE",
+                project.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join(paths::DEPLOYMENT_FUNCTIONS_FILE),
+            )
             .env("PROJECT_ROOT", project.path())
             .env("PHP_VERSION", "8.5")
             .env("APT_LOG", &log)
@@ -103,7 +107,10 @@ fn node_build_can_skip_corepack_or_install_it_when_enabled() -> Result<()> {
             .arg("source \"$FUNCTIONS_FILE\"; NODE_DIR=\"$NODE_PATH\"; node_ensure_corepack")
             .current_dir(project.path())
             .envs(environment.iter().map(|(key, value)| (key, value)))
-            .env("FUNCTIONS_FILE", project.path().join("infra/deployment/functions.sh"))
+            .env(
+                "FUNCTIONS_FILE",
+                project.path().join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join(paths::DEPLOYMENT_FUNCTIONS_FILE),
+            )
             .env("BUILD_CACHE_DIR", project.path().join("cache"))
             .env("NODE_PATH", &node)
             .env("NPM_LOG", &log)

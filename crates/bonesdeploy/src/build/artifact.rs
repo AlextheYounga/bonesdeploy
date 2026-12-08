@@ -64,7 +64,7 @@ fn append_tree<W: Write>(archive: &mut tar::Builder<W>, root: &Path, relative: &
         let child = relative.join(&name);
         if child == Path::new(paths::DOT_ENV)
             || child == Path::new(paths::CONFIG_FILE)
-            || child == Path::new("config.ron")
+            || child == Path::new(paths::LEGACY_PROJECT_CONFIG_FILE)
         {
             continue;
         }

@@ -10,6 +10,8 @@ use clap::Parser;
 use common::{TestEnv, ssh::SshFixture};
 use serde_json::Value;
 
+use bonesdeploy_core::paths;
+
 #[test]
 fn uninitialized_project_reports_a_valid_local_init_command() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -35,7 +37,7 @@ fn missing_server_reports_the_setup_sequence_and_omits_ssl_for_domainless_sites(
         let init = env.run(&args)?;
         ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
         if has_domain {
-            let path = env.repo().join(".env");
+            let path = env.repo().join(paths::DOT_ENV);
             let contents = fs::read_to_string(&path)?.replace("BONES_DOMAIN=", "BONES_DOMAIN=atlas.example.com");
             fs::write(path, contents)?;
         }
@@ -83,12 +85,12 @@ fn readiness_guides_site_ssl_and_ready_states_from_remote_checks() -> Result<()>
     ])?;
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
-    let config = env.repo().join("infra/config.ron");
+    let config = env.repo().join(paths::CONFIG_FILE);
     fs::write(
         &config,
         fs::read_to_string(&config)?.replace("\"ssh_user\": \"root\"", &format!("\"ssh_user\": \"{username}\"")),
     )?;
-    let dotenv = env.repo().join(".env");
+    let dotenv = env.repo().join(paths::DOT_ENV);
     let original = fs::read_to_string(&dotenv)?;
     let with_domain = original.replace("BONES_DOMAIN=", "BONES_DOMAIN=atlas.example.com");
     fs::write(&dotenv, &with_domain)?;

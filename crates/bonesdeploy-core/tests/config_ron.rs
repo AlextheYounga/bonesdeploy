@@ -5,12 +5,13 @@ use std::fs;
 use anyhow::Result;
 use bonesdeploy_core::config::{self, Bones, RuntimeBackend};
 use bonesdeploy_core::framework::{Framework, FrameworkValue};
+use bonesdeploy_core::paths;
 use tempfile::tempdir;
 
 #[test]
 fn config_ron_round_trips_framework_and_deployment_without_duplicate_runtime_fields() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join("config.ron");
+    let path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
     let mut config = Bones::for_site("atlas");
     let mut framework = Framework::custom();
     framework.settings.insert("node_version".into(), FrameworkValue::String("22.3.0".into()));
@@ -59,7 +60,7 @@ fn serialized_configuration_omits_machine_local_secrets() -> Result<()> {
 #[test]
 fn malformed_ron_reports_the_configuration_path_and_parse_error() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join("config.ron");
+    let path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
     fs::write(&path, "Config(")?;
 
     let error = config::load(&path).expect_err("malformed RON must be rejected");
@@ -71,7 +72,7 @@ fn malformed_ron_reports_the_configuration_path_and_parse_error() -> Result<()> 
 #[test]
 fn config_requires_an_explicit_framework_definition() -> Result<()> {
     let dir = tempdir()?;
-    let path = dir.path().join("config.ron");
+    let path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
     fs::write(&path, r#"Config(schema: 1, deployment: (app: (project_name: "atlas",)))"#)?;
 
     let error = config::load(&path).expect_err("framework definition must not be implicit");
@@ -82,12 +83,12 @@ fn config_requires_an_explicit_framework_definition() -> Result<()> {
 #[test]
 fn previous_configuration_files_are_rejected_with_replacement_guidance() -> Result<()> {
     for (previous_file, replacement) in [
-        ("bonesdeploy.json", "config.ron"),
-        (".env.build", "deployment.build.env"),
-        ("infra/framework/framework.ron", "framework field"),
+        (paths::LEGACY_PROJECT_CONFIG_JSON, paths::CONFIG_FILE),
+        (paths::LEGACY_BUILD_ENV_FILE, "deployment.build.env"),
+        (paths::LOCAL_INFRA_FRAMEWORK_DEFINITION, "framework field"),
     ] {
         let dir = tempdir()?;
-        let config_path = dir.path().join("config.ron");
+        let config_path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
         config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
         fs::write(dir.path().join(".env"), "")?;
         let previous_path = dir.path().join(previous_file);

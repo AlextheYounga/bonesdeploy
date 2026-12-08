@@ -5,6 +5,7 @@ use std::process::Command;
 
 use anyhow::{Result, ensure};
 use bonesdeploy::infra::ssh::shell_quote;
+use bonesdeploy_core::paths;
 use common::{TestEnv, ssh::SshFixture};
 use serde_json::json;
 
@@ -29,7 +30,7 @@ fn site_status_renders_active_starting_and_inactive_previews() -> Result<()> {
     ])?;
     ensure!(init.status.success(), "{}", String::from_utf8_lossy(&init.stderr));
     let username = String::from_utf8(Command::new("id").arg("-un").output()?.stdout)?.trim().to_owned();
-    let config = env.repo().join("infra/config.ron");
+    let config = env.repo().join(paths::CONFIG_FILE);
     fs::write(
         &config,
         fs::read_to_string(&config)?.replace("\"ssh_user\": \"root\"", &format!("\"ssh_user\": \"{username}\"")),

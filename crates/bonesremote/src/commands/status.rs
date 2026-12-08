@@ -71,7 +71,7 @@ pub fn run(site: &str) -> Result<()> {
 fn build_report(site: &str) -> Report {
     let project_root = paths::default_project_root_for(site);
     let nginx_site_available =
-        Path::new(paths::ETC_NGINX_SITES_AVAILABLE).join(format!("{site}.conf")).display().to_string();
+        Path::new(paths::ETC_NGINX_SITES_AVAILABLE).join(paths::nginx_site_config_name(site)).display().to_string();
 
     Report {
         current_release: release_state::current_release_name(&project_root).unwrap_or_else(|_| String::from("unknown")),
@@ -125,7 +125,7 @@ impl From<ComposeServiceStatus> for ComposeServiceReport {
 }
 
 fn preview_status(site: &str) -> Option<PreviewStatus> {
-    let service = format!("{site}-cloudflared.service");
+    let service = names::service_unit(site, "cloudflared");
     if systemd::unit_state(&service, "is-active") != "active" {
         return None;
     }

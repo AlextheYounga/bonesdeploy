@@ -1,5 +1,6 @@
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::paths;
 use bonesinfra::ProvisioningContext;
 use bonesinfra::manifest::{ArtifactKind, DeletionArtifact, DeletionPlan, DeletionService};
 
@@ -35,7 +36,7 @@ fn persisted_plan_rejects_unknown_fields_unsafe_paths_and_services() -> Result<(
     let unsafe_path = DeletionPlan {
         artifacts: vec![DeletionArtifact {
             name: "bad".to_owned(),
-            path: "/etc/passwd".to_owned(),
+            path: paths::ETC_PASSWD.to_owned(),
             kind: ArtifactKind::File,
             owner: "bad".to_owned(),
         }],

@@ -76,14 +76,14 @@ pub fn prepare_server_setup(
     bonesremote_version: &str,
 ) -> Result<ProvisioningPlan> {
     let templates = ServerTemplates {
-        disable_algif: templates.resolve("modprobe/disable-algif.conf.j2")?,
-        fail2ban: templates.resolve("fail2ban/jail.local.j2")?,
-        auto_upgrades: templates.resolve("unattended-upgrades/20auto-upgrades.j2")?,
-        unattended_upgrades: templates.resolve("unattended-upgrades/50unattended-upgrades.j2")?,
-        authorized_keys: templates.resolve("scripts/copy-ssh-authorized-keys.sh.j2")?,
-        install_bonesremote: templates.resolve("scripts/install-bonesremote.sh.j2")?,
-        sshd: templates.resolve("sshd/99-bonesdeploy-root-login.conf.j2")?,
-        sudoers: templates.resolve("sudoers/bonesdeploy.j2")?,
+        disable_algif: templates.resolve(paths::TEMPLATE_MODPROBE_DISABLE_ALGIF)?,
+        fail2ban: templates.resolve(paths::TEMPLATE_FAIL2BAN_JAIL_LOCAL)?,
+        auto_upgrades: templates.resolve(paths::TEMPLATE_UNATTENDED_UPGRADES_20)?,
+        unattended_upgrades: templates.resolve(paths::TEMPLATE_UNATTENDED_UPGRADES_50)?,
+        authorized_keys: templates.resolve(paths::TEMPLATE_SCRIPTS_COPY_SSH_AUTHORIZED_KEYS)?,
+        install_bonesremote: templates.resolve(paths::TEMPLATE_SCRIPTS_INSTALL_BONESREMOTE)?,
+        sshd: templates.resolve(paths::TEMPLATE_SSHD_ROOT_LOGIN)?,
+        sudoers: templates.resolve(paths::TEMPLATE_SUDOERS_BONESDEPLOY)?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
     let packages = runtime.prepare(|host| add_packages_chain(host, server, bonesremote_version, &templates))?;
@@ -124,7 +124,7 @@ fn add_configuration_chain(
     register_template(
         host,
         "Disable the vulnerable algif_aead module",
-        template_input(&templates.disable_algif, "/etc/modprobe.d/disable-algif.conf", Map::new(), None),
+        template_input(&templates.disable_algif, paths::ETC_MODPROBE_DISABLE_ALGIF, Map::new(), None),
     )?;
     shell(
         host,
@@ -229,7 +229,7 @@ fn add_fail2ban(host: &mut DeployHost<'_>, ssh_port: u16, template: &Path) -> Re
     register_template(
         host,
         "Install fail2ban jail.local",
-        template_input(template, "/etc/fail2ban/jail.local", data, None),
+        template_input(template, paths::ETC_FAIL2BAN_JAIL_LOCAL, data, None),
     )?;
     add_service(host, "Ensure fail2ban service is enabled and started", "fail2ban")
 }
@@ -274,9 +274,10 @@ fn add_sshd_hardening(host: &mut DeployHost<'_>, template: &Path) -> Result<(), 
 }
 
 fn add_bonesremote(host: &mut DeployHost<'_>, template: &Path, version: &str) -> Result<(), DeployError> {
+    let sites_root = paths::bonesremote_sites_root().display().to_string();
     for (name, path) in [
-        ("Ensure BonesRemote configuration root exists", paths::BONESREMOTE_CONFIG_DIR),
-        ("Ensure BonesRemote sites root exists", "/root/.config/bonesremote/sites"),
+        ("Ensure BonesRemote configuration root exists", paths::BONESREMOTE_CONFIG_DIR.to_owned()),
+        ("Ensure BonesRemote sites root exists", sites_root),
     ] {
         let mut directory = DirectoryInput::new(path);
         directory.user = Some("root".to_owned());

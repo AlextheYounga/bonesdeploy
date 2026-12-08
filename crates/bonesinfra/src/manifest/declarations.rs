@@ -95,7 +95,7 @@ fn add_nginx(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>, servi
         artifact("runtime nginx socket", &p.runtime_nginx_socket, ArtifactKind::Socket, "runtime"),
         artifact("runtime nginx PID", &p.runtime_nginx_pid, ArtifactKind::File, "runtime"),
     ]);
-    services.push(service("site nginx", format!("{}-nginx.service", context.project_name), "runtime"));
+    services.push(service("site nginx", names::service_unit(&context.project_name, "nginx"), "runtime"));
 }
 
 fn add_backup(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>) {
@@ -201,7 +201,7 @@ fn add_server(
             "framework",
         ));
     }
-    services.push(service("application service", format!("{}-{runtime}.service", context.project_name), "framework"));
+    services.push(service("application service", names::service_unit(&context.project_name, runtime), "framework"));
     for process in &server.project_services {
         artifacts.extend([
             artifact("project service", p.systemd_service(&process.name), ArtifactKind::File, "framework"),
@@ -212,11 +212,7 @@ fn add_server(
                 "framework",
             ),
         ]);
-        services.push(service(
-            &process.label,
-            format!("{}-{}.service", context.project_name, process.name),
-            "framework",
-        ));
+        services.push(service(&process.label, names::service_unit(&context.project_name, &process.name), "framework"));
     }
 }
 
@@ -253,11 +249,7 @@ fn add_php_fpm(
                 "framework",
             ),
         ]);
-        services.push(service(
-            &process.label,
-            format!("{}-{}.service", context.project_name, process.name),
-            "framework",
-        ));
+        services.push(service(&process.label, names::service_unit(&context.project_name, &process.name), "framework"));
     }
 }
 

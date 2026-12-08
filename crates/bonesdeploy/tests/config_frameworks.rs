@@ -7,6 +7,7 @@ use bonesdeploy::config::{Bones, bootstrap_ssh_user, load, write_local_environme
 use bonesdeploy::frameworks::{Framework, Question, QuestionKind};
 use bonesdeploy_core::config::RuntimeBackend;
 use bonesdeploy_core::framework;
+use bonesdeploy_core::paths;
 use serde_json::{Map, Value, json};
 
 fn sample_config(project_name: &str) -> Bones {
@@ -45,8 +46,8 @@ fn bootstrap_ssh_user_resolves_defaults_config_and_whitespace() {
 #[test]
 fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let path = temp.path().join("config.ron");
-    let env_path = temp.path().join(".env");
+    let path = temp.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
+    let env_path = temp.path().join(paths::DOT_ENV);
     let mut config = sample_config("phoenix");
     config.domain = String::from("app.example.com");
     config.email = String::from("ops@example.com");

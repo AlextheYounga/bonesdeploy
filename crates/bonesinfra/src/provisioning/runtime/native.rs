@@ -46,30 +46,30 @@ impl Assets {
     pub(super) fn resolve(templates: &TemplateResolver, plan: &RuntimePlan) -> Result<Self> {
         Ok(match plan {
             RuntimePlan::Custom => Self::Custom,
-            RuntimePlan::Static { .. } => Self::Static { nginx: templates.resolve("nginx/static-site-nginx.conf.j2")? },
+            RuntimePlan::Static { .. } => Self::Static { nginx: templates.resolve(paths::TEMPLATE_NGINX_STATIC_SITE)? },
             RuntimePlan::Server(server) => Self::Server {
                 nginx: match &server.nginx_template {
                     Some(template) => templates.resolve_framework(template)?,
-                    None => templates.resolve("nginx/app-site-nginx.conf.j2")?,
+                    None => templates.resolve(paths::TEMPLATE_NGINX_APP_SITE)?,
                 },
-                apparmor: templates.resolve("apparmor/app-profile.j2")?,
-                service: templates.resolve("systemd/app.service.j2")?,
-                project_service: templates.resolve("systemd/project.service.j2")?,
+                apparmor: templates.resolve(paths::TEMPLATE_APPARMOR_APP)?,
+                service: templates.resolve(paths::TEMPLATE_SYSTEMD_APP)?,
+                project_service: templates.resolve(paths::TEMPLATE_SYSTEMD_PROJECT)?,
                 install_mise: server
                     .installers
                     .iter()
                     .any(|installer| installer.managed_runtime().is_some())
-                    .then(|| templates.resolve("scripts/install-mise-runtime.sh"))
+                    .then(|| templates.resolve(paths::ASSET_INSTALL_MISE_RUNTIME))
                     .transpose()?,
             },
             RuntimePlan::PhpFpm(plan) => Self::PhpFpm {
                 nginx: match &plan.nginx_template {
                     Some(template) => templates.resolve_framework(template)?,
-                    None => templates.resolve("nginx/php-site-nginx.conf.j2")?,
+                    None => templates.resolve(paths::TEMPLATE_NGINX_PHP_SITE)?,
                 },
-                service: templates.resolve("systemd/project.service.j2")?,
-                php_pool: templates.resolve("php/php-fpm-pool.conf.j2")?,
-                cleanup_pools: templates.resolve("scripts/cleanup-orphaned-php-pools.sh.j2")?,
+                service: templates.resolve(paths::TEMPLATE_SYSTEMD_PROJECT)?,
+                php_pool: templates.resolve(paths::TEMPLATE_PHP_FPM_POOL)?,
+                cleanup_pools: templates.resolve(paths::TEMPLATE_SCRIPTS_CLEANUP_ORPHANED_PHP_POOLS)?,
             },
         })
     }

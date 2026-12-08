@@ -64,7 +64,7 @@ impl TemplateResolver {
     /// # Errors
     /// Returns an error for traversal or a missing template.
     pub fn resolve_framework(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        resolve_within(&self.project_root.join(paths::LOCAL_INFRA_DIR).join("framework/templates"), relative.as_ref())
+        resolve_within(&self.project_root.join(paths::LOCAL_INFRA_FRAMEWORK_TEMPLATES_DIR), relative.as_ref())
     }
 }
 

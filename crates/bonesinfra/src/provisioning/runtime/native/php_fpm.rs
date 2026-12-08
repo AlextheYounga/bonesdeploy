@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use bonesdeploy_core::names;
+use bonesdeploy_core::paths;
 use rustinfra::api::FileMode;
 use rustinfra::operations::apt::{Packages, PackagesInput};
 use rustinfra::operations::files::{Download, DownloadInput};
@@ -98,7 +99,7 @@ fn install_php(host: &mut DeployHost<'_>, plan: &PhpFpmPlan) -> Result<(), Deplo
     let mut prerequisites = PackagesInput::new(["apt-transport-https", "ca-certificates", "curl", "lsb-release"]);
     prerequisites.update = true;
     host.add_stateful(Packages, prerequisites, named("Install PHP repo prerequisites"))?;
-    let keyring_package = "/tmp/debsuryorg-archive-keyring.deb";
+    let keyring_package = paths::PHP_SURY_KEYRING_DOWNLOAD;
     host.add_stateful(
         Download,
         DownloadInput::new("https://packages.sury.org/debsuryorg-archive-keyring.deb", keyring_package),
@@ -108,7 +109,10 @@ fn install_php(host: &mut DeployHost<'_>, plan: &PhpFpmPlan) -> Result<(), Deplo
     shell(
         host,
         "Add PHP apt repository",
-        ". /etc/os-release; printf 'deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php %s main\\n' \"$VERSION_CODENAME\" > /etc/apt/sources.list.d/php.list",
+        &format!(
+            ". /etc/os-release; printf 'deb [signed-by={}] https://packages.sury.org/php %s main\\n' \"$VERSION_CODENAME\" > /etc/apt/sources.list.d/php.list",
+            paths::PHP_SURY_GPG_KEYRING,
+        ),
     )?;
     let prefix = format!("php{}", plan.version);
     let mut packages = vec![format!("{prefix}-cli"), format!("{prefix}-fpm")];

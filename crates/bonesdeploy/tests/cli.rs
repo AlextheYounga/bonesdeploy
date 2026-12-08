@@ -1,6 +1,7 @@
 mod common;
 
 use anyhow::Result;
+use bonesdeploy_core::paths;
 
 #[test]
 fn version_flag_prints_the_package_version() -> Result<()> {
@@ -84,7 +85,7 @@ fn init_rejects_invalid_config_before_writing_project_files() -> Result<()> {
 
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("Invalid project name"));
-    assert!(!env.repo().join(".env").exists());
-    assert!(!env.repo().join("infra").exists());
+    assert!(!env.repo().join(paths::DOT_ENV).exists());
+    assert!(!env.repo().join(paths::LOCAL_INFRA_DIR).exists());
     Ok(())
 }

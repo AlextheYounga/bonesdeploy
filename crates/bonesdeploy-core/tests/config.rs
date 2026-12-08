@@ -10,6 +10,7 @@ use bonesdeploy_core::config::{
     production_application_keys, validate_host, validate_runtime,
 };
 use bonesdeploy_core::framework::{self, FrameworkValue};
+use bonesdeploy_core::paths;
 use tempfile::tempdir;
 
 #[test]
@@ -78,7 +79,7 @@ fn build_timeout_parses_from_ron() -> Result<()> {
 fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     let dir = tempdir()?;
     fs::create_dir(dir.path().join("infra"))?;
-    let config_path = dir.path().join("infra/config.ron");
+    let config_path = dir.path().join(paths::CONFIG_FILE);
     let env_path = dir.path().join(".env");
     let mut expected = Bones::for_site("atlas");
     expected.ssh_user = "deploy".into();
@@ -146,13 +147,13 @@ fn dotenv_preserves_application_text_and_config_like_names() -> Result<()> {
 #[test]
 fn dotenv_rejects_public_bonesdeploy_configuration() {
     let error = config::validate_dotenv("BONES_BRANCH=main\n").expect_err("public config must be rejected");
-    assert!(error.to_string().contains("config.ron"));
+    assert!(error.to_string().contains(paths::CONFIG_FILE));
 }
 
 #[test]
 fn ron_rejects_unknown_fields() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("config.ron");
+    let config_path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
     config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
     let source = fs::read_to_string(&config_path)?.replace("project_name: \"atlas\"", "typo: \"atlas\"");
     fs::write(&config_path, source)?;
@@ -165,7 +166,7 @@ fn ron_rejects_unknown_fields() -> Result<()> {
 #[test]
 fn load_requires_the_sibling_environment_file() -> Result<()> {
     let dir = tempdir()?;
-    let config_path = dir.path().join("config.ron");
+    let config_path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
     config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
     assert!(config::load(&config_path).is_err());
     Ok(())

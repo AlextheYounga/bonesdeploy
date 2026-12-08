@@ -211,9 +211,9 @@ fn derived_system_path(context: &ProvisioningContext, path: &Path) -> Result<boo
         return Ok(true);
     }
     for prefix in [
-        format!("/etc/systemd/system/{}-", context.project_name),
-        format!("/etc/apparmor.d/bonesdeploy-{}-", context.project_name),
-        format!("/etc/bonesinfra/services/{}-", context.project_name),
+        format!("{}/{}-", paths::ETC_SYSTEMD_SYSTEM, context.project_name),
+        format!("{}/bonesdeploy-{}-", paths::ETC_APPARMOR_D, context.project_name),
+        format!("{}/{}-", paths::BONESINFRA_SERVICES_ROOT, context.project_name),
     ] {
         if value.starts_with(&prefix) {
             return Ok(true);
@@ -250,7 +250,8 @@ fn project_nginx_entry(context: &ProvisioningContext, path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
-    name == format!("{}.conf", context.project_name) || name.starts_with(&format!("{}-", context.project_name))
+    name == paths::nginx_site_config_name(&context.project_name)
+        || name.starts_with(&format!("{}-", context.project_name))
 }
 
 fn deletion_artifact(name: &str, path: &str, kind: ArtifactKind, owner: &str) -> DeletionArtifact {

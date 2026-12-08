@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 use bonesdeploy_core::config::{self, Bones, RuntimeBackend};
+use bonesdeploy_core::paths;
 use bonesremote::control_plane::{load, override_control_plane_root, snapshot_path, store};
 
 fn config_ron(site: &str) -> Result<String> {
@@ -52,7 +53,7 @@ fn storing_configuration_for_another_project_is_refused() -> Result<()> {
 fn previous_snapshot_is_reported_until_configuration_is_synchronized() -> Result<()> {
     let root = tempfile::tempdir()?;
     let _scope = override_control_plane_root(root.path().to_path_buf());
-    let previous = snapshot_path("atlas").with_file_name("bones.json");
+    let previous = snapshot_path("atlas").with_file_name(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT);
     fs::create_dir_all(previous.parent().ok_or_else(|| anyhow::anyhow!("snapshot has no parent"))?)?;
     fs::write(&previous, "{}")?;
 

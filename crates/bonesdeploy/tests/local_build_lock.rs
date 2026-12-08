@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use bonesdeploy::build;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::paths;
 
 #[test]
 fn same_site_package_fails_immediately_while_another_package_is_building() -> Result<()> {
@@ -159,7 +160,7 @@ fn test_path(tools: &Path) -> Result<OsString> {
 
 fn initialize_project(project: &Path) -> Result<()> {
     run_git(project, ["init", "--quiet", "--initial-branch=main"])?;
-    let build = project.join("infra/deployment/build");
+    let build = project.join(paths::LOCAL_INFRA_DEPLOYMENT_DIR).join("build");
     fs::create_dir_all(&build)?;
     fs::write(build.join("01_wait.sh"), "true\n")?;
     fs::write(project.join("artifact-barrier-input"), "barrier")?;
