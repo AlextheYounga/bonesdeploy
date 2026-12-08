@@ -33,18 +33,24 @@ pub fn export(config: &Bones) -> Result<BuildContext> {
     Ok(BuildContext { context, revision })
 }
 
-/// Removes the local sensitive environment before anything can read the export.
+/// Removes the local sensitive environment and committed configuration before
+/// anything can read the export.
 pub fn sanitize_exported_context(source_context: &Path) -> Result<()> {
-    let root_env = source_context.join(paths::DOT_ENV);
-    match fs::symlink_metadata(&root_env) {
+    remove_exported_root_file(source_context, paths::DOT_ENV)?;
+    remove_exported_root_file(source_context, paths::CONFIG_FILE)
+}
+
+fn remove_exported_root_file(source_context: &Path, name: &str) -> Result<()> {
+    let path = source_context.join(name);
+    match fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.file_type().is_file() || metadata.file_type().is_symlink() => {
-            fs::remove_file(&root_env).with_context(|| format!("Failed to remove exported {}", paths::DOT_ENV))?;
+            fs::remove_file(&path).with_context(|| format!("Failed to remove exported {name}"))?;
         }
         Ok(metadata) => {
-            bail!("Exported {} has unsupported file type: {:?}", paths::DOT_ENV, metadata.file_type());
+            bail!("Exported {name} has unsupported file type: {:?}", metadata.file_type());
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => return Err(error).with_context(|| format!("Failed to inspect exported {}", paths::DOT_ENV)),
+        Err(error) => return Err(error).with_context(|| format!("Failed to inspect exported {name}")),
     }
     Ok(())
 }

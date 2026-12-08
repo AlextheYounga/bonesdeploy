@@ -173,10 +173,10 @@ async fn run(
 
 fn resolve_assets(templates: &TemplateResolver) -> Result<TunnelAssets> {
     Ok(TunnelAssets {
-        package_source: templates.resolve("shared/apt/cloudflared.list.j2")?,
-        nginx_route: templates.resolve("shared/nginx/cloudflared.conf.j2")?,
-        enable_nginx_site: templates.resolve("shared/scripts/enable-nginx-site.sh")?,
-        service: templates.resolve("shared/systemd/cloudflared.service.j2")?,
+        package_source: templates.resolve("apt/cloudflared.list.j2")?,
+        nginx_route: templates.resolve("nginx/cloudflared.conf.j2")?,
+        enable_nginx_site: templates.resolve("scripts/enable-nginx-site.sh")?,
+        service: templates.resolve("systemd/cloudflared.service.j2")?,
         nginx_validation: templates.resolve(names::NGINX_VALIDATION_SCRIPT)?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     })

@@ -22,14 +22,14 @@ use common::{RecordingConnector, run_plan};
 async fn server_setup_file_modes_render_as_chmod_permission_digits() -> Result<()> {
     let project = tempfile::tempdir()?;
     for path in [
-        "shared/modprobe/disable-algif.conf.j2",
-        "shared/fail2ban/jail.local.j2",
-        "shared/unattended-upgrades/20auto-upgrades.j2",
-        "shared/unattended-upgrades/50unattended-upgrades.j2",
-        "shared/scripts/copy-ssh-authorized-keys.sh.j2",
-        "shared/scripts/install-bonesremote.sh.j2",
-        "shared/sshd/99-bonesdeploy-root-login.conf.j2",
-        "shared/sudoers/bonesdeploy.j2",
+        "modprobe/disable-algif.conf.j2",
+        "fail2ban/jail.local.j2",
+        "unattended-upgrades/20auto-upgrades.j2",
+        "unattended-upgrades/50unattended-upgrades.j2",
+        "scripts/copy-ssh-authorized-keys.sh.j2",
+        "scripts/install-bonesremote.sh.j2",
+        "sshd/99-bonesdeploy-root-login.conf.j2",
+        "sudoers/bonesdeploy.j2",
         names::ETCKEEPER_TEMPLATE,
     ] {
         let target = project.path().join("infra/templates").join(path);
@@ -198,7 +198,7 @@ async fn site_setup_uploads_the_backup_passphrase_without_putting_it_in_shell_co
     let project = tempfile::tempdir()?;
     for (path, content) in [
         (names::INDEX_TEMPLATE, "{{ project_name }}"),
-        ("shared/cron/backup.cron.j2", "{{ backup_schedule }} root {{ bonesremote_path }}"),
+        ("cron/backup.cron.j2", "{{ backup_schedule }} root {{ bonesremote_path }}"),
         (names::ETCKEEPER_TEMPLATE, "#!/bin/sh\n"),
     ] {
         let path = project.path().join("infra/templates").join(path);

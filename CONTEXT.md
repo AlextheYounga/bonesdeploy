@@ -89,7 +89,7 @@ deployment is running.
 config.ron                # committed framework, deployment, and public build configuration
 .env                      # gitignored application environment + four local BONES_* values
 infra/secrets/.env.gpg    # encrypted production application environment
-deployment/
+infra/deployment/
 ├── build/
 │   ├── 01_install_build_deps.sh
 │   └── 02_run_build.sh
@@ -97,7 +97,7 @@ deployment/
     └── 01_prepare.sh
 ```
 
-BonesInfra is a native Rust provisioning library under `crates/bonesinfra/src/`. BonesDeploy calls its async entry points directly; BonesInfra derives typed context from `Bones`, builds RustInfra plans, and executes them over SSH. Managed sources under `crates/bonesinfra/templates/` are fully materialized under `infra/templates/`, then unselected framework paths declared in `crates/bonesinfra/src/framework_paths.rs` are pruned. No Python, wheel, subprocess request, pip environment, or virtualenv participates in provisioning. See `crates/bonesinfra/src/lib.rs`.
+BonesInfra is a native Rust provisioning library under `crates/bonesinfra/src/`. BonesDeploy calls its async entry points directly; BonesInfra derives typed context from `Bones`, builds RustInfra plans, and executes them over SSH. Managed sources under `crates/bonesinfra/templates/` are fully materialized under `infra/templates/`. No Python, wheel, subprocess request, pip environment, or virtualenv participates in provisioning. See `crates/bonesinfra/src/lib.rs`.
 
 ### Project Configuration and Environment
 Rust is the sole parser of project configuration. Committed, non-secret settings
@@ -148,6 +148,7 @@ Config(
 
 Rules:
 - `config.ron` is committed to Git and visible in plaintext.
+- The exported build tree excludes the root `.env` and `config.ron`; build inputs arrive only through the build environment contract.
 - Build values are never copied into runtime `shared/`.
 - `BONES_*` names are reserved and cannot be used.
 - Duplicate keys and invalid names fail clearly during the build.
@@ -174,8 +175,8 @@ push` atomically replaces that file without reading or merging another
 environment file. The remote environment is application runtime data, not
 BonesRemote control-plane configuration.
 
-### Update Patches
-`bonesdeploy update` calls the native `bonesinfra::patches` boundary after each local or remote binary update. Rust owns version gates, safe local migrations, remote RustInfra marker operations, and per-project/per-scope completion markers. Completed patches are recorded per project and scope, so interrupted updates retry safely without rerunning successful patches. Local markers use the project data directory; remote markers use `/var/lib/bonesdeploy/patches/<site>/`. `--skip-local` and `--skip-remote` also skip their respective patches.
+### Update
+`bonesdeploy update` refreshes the installed `bonesdeploy` and `bonesremote` binaries and the managed project template snapshot. It does not migrate legacy Python-era `.bones` or wheel project layouts; projects must already use the `config.ron` plus `infra/` layout.
 
 ### Scheduled Backups
 Newly initialized projects get one encrypted Borg repository per site at `/var/lib/bonesdeploy/backups/<site>.borg` (`repokey-blake2`). `bonesdeploy init` generates `BONES_BORG_PASSPHRASE` in `.env`; schedule and retention live in `config.ron`. Re-initializing preserves both. Server setup installs Borg. Site provisioning writes the passphrase to the root-only `/root/.config/bonesremote/sites/<site>/.borg_passphrase` (mode `0600`), creates the repository, and renders `/etc/cron.d/bonesdeploy-<site>-backup` from the configured schedule.
@@ -312,7 +313,7 @@ certificates, and `flock`; mise extracts the supported runtime archives without
 definition without framework-name dispatch; Rust continues to own privileged
 capabilities and system paths.
 
-Projects materialize shared managed templates under `infra/templates/` and
+Projects materialize managed templates under `infra/templates/` and
 keep the installed package under `infra/framework/`. Rust BonesInfra resolves
 only these project-local copies. Site setup uses one generic static placeholder
 instead of framework-specific placeholder applications. Custom provisioning is
@@ -376,7 +377,7 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
   - Runs packages plus the configuration that depends on them (firewall, fail2ban, unattended upgrades, BonesRemote, sudoers) in one chain while deploy identity, kernel-module, and SSH hardening operations run in a second chain; the etckeeper record waits for both.
   - Provisions shared packages, hardening (including an sshd drop-in that disables password login for root), firewall, deploy identity, BonesRemote roots and binary, and sudoers.
   - Installs etckeeper and initializes `/etc` as a Git-backed etckeeper repository using package defaults.
-  - Every successful mutating BonesInfra provisioning flow (server, site, services, runtime, SSL, helpers) ends with an etckeeper commit of its resulting `/etc` changes; read-only `manifest` and patch flows do not commit.
+  - Every successful mutating BonesInfra provisioning flow (server, site, services, runtime, SSL, helpers) ends with an etckeeper commit of its resulting `/etc` changes; read-only `manifest` flows do not commit.
   - Does not read project runtime, service, framework, DNS, or release settings.
 
 - **site setup**
@@ -389,9 +390,10 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
    - Can provision a site afresh after deletion because completed deletion removes the prior BonesRemote registration.
 
 `bonesdeploy update` resolves the latest published GitHub release, validates that
-its `v<version>` tag matches both package manifests, clones that exact tag for
-patches and scaffold updates, installs the matching crates.io `bonesdeploy`, and
-downloads the matching static `x86_64` `bonesremote` asset. ARM hosts fail
+its `v<version>` tag matches both package manifests, installs the matching
+crates.io `bonesdeploy`, and
+downloads the matching static `x86_64` `bonesremote` asset. It also
+materializes the managed template snapshot into the project. ARM hosts fail
 clearly because release binaries currently support only `x86_64` Debian/Ubuntu.
 
 - **site runtime**:

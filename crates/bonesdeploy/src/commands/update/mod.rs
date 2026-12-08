@@ -6,7 +6,6 @@ use console::style;
 use tempfile::TempDir;
 
 use bonesdeploy_core::paths;
-use bonesinfra::patches::apply_local;
 
 use crate::config;
 use crate::infra::git;
@@ -54,7 +53,6 @@ pub async fn run(options: Options) -> Result<()> {
         let template = if Path::new(paths::CONFIG_FILE).exists() {
             let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
             bonesinfra::materialize_project_artifacts(Path::new("."), &cfg.runtime)?;
-            apply_local(&cfg, Path::new("."), &release_versions.bonesdeploy)?;
             let template = cfg.runtime.template;
             (!template.is_empty()).then_some(template)
         } else {

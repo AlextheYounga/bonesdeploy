@@ -20,7 +20,7 @@ fn config() -> Bones {
 fn write_templates(project: &Path) -> Result<()> {
     for (path, content) in [
         (names::INDEX_TEMPLATE, "{{ project_name }}"),
-        ("shared/cron/backup.cron.j2", "{{ backup_schedule }} root {{ bonesremote_path }}"),
+        ("cron/backup.cron.j2", "{{ backup_schedule }} root {{ bonesremote_path }}"),
         (names::ETCKEEPER_TEMPLATE, "#!/bin/sh\netckeeper commit '{{ message }}' || true\n"),
     ] {
         let target = project.join("infra/templates").join(path);

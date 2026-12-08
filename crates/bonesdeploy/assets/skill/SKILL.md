@@ -68,7 +68,6 @@ mount. Named volumes persist across rollback, but their data is not rolled back.
 
 - `bonesdeploy rollback` — repoint `current` to the previous release. One command.
 - `bonesdeploy site releases kill <release>` — cancel a stuck build.
-- `bonesdeploy pull` — restore local `.bones/` from remote site state.
 
 ## How to push secrets
 

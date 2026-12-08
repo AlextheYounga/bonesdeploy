@@ -83,7 +83,6 @@ behavior such as installing a backup passphrase or resolving a site manifest.
 | Shared operation registration and quoting | `crates/bonesinfra/src/provisioning/operations.rs` |
 | Cross-process config/resource names | `crates/bonesdeploy-core/src/names.rs` |
 | Manifest declarations, inspection, deletion safety | `crates/bonesinfra/src/manifest/` |
-| Version-gated infrastructure migrations | `crates/bonesinfra/src/patches.rs` |
 | Release lifecycle and site mutation locks | `crates/bonesremote/src/release` |
 | Managed template sources | `crates/bonesinfra/templates/` |
 | Project-authoritative template snapshot | `infra/templates/` |
@@ -96,11 +95,11 @@ Initialized projects contain:
 infra/
 ├── deployment/  # framework build and prepare scripts
 ├── framework/   # optional package templates
-├── templates/   # managed shared privileged rendering inputs
+├── templates/   # managed privileged rendering inputs
 └── secrets/     # encrypted project secrets
 ```
 
-BonesDeploy embeds shared privileged templates from `crates/bonesinfra/templates/`
+BonesDeploy embeds managed privileged templates from `crates/bonesinfra/templates/`
 and atomically refreshes `infra/templates/`. The framework definition and
 selected answers live in root `config.ron`; package templates are installed
 under `infra/framework/` and resolved only within that directory.
@@ -139,7 +138,7 @@ configured. BonesRemote remains responsible for release-time Compose commands.
 
 1. A command loads and validates `Bones`.
 2. BonesInfra derives `ProvisioningContext` and canonical `DeploymentPaths`.
-3. `TemplateResolver` resolves shared templates from committed
+3. `TemplateResolver` resolves managed templates from committed
    `infra/templates/` and optional package templates from
    `infra/framework/templates/`, without permitting traversal.
 4. A focused provisioning module builds a phased `ProvisioningPlan` of typed

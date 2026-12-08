@@ -277,7 +277,7 @@ Read them when something breaks.
 `bonesdeploy site runtime` calls the Rust BonesInfra library directly. The
 framework definition and selected answers are stored in `config.ron`. Edit and
 commit project-local package templates when needed; use
-`bonesdeploy update` to refresh the managed shared template snapshot.
+`bonesdeploy update` to refresh the managed template snapshot.
 
 For native proxy and PHP-FPM apps, declare required server libraries in the selected
 variant's `install` list. For example, a Django app with PostgreSQL can add
@@ -724,7 +724,7 @@ runtime.
 ## Project Structure
 
 ```text
-deployment/
+infra/deployment/
 ├── build/
 │   └── 01_*.sh      # build scripts (run sequentially in local Docker)
 └── prepare/
@@ -743,11 +743,11 @@ lock, and release boundaries; prepare scripts run as the site runtime user.
 Hosts provisioned with the former `git` or `bonesdeploy` deploy identity must be
 reprovisioned; BonesDeploy does not migrate those accounts or fall back to them.
 
-Build scripts in `deployment/build/` must be numbered (for example `01_install_deps.sh`, `02_build.sh`) and run in order. `bonesdeploy` resolves the configured branch to its exact committed Git revision, exports that tree, and runs the native build contract in a local Docker container using the pinned `linux/amd64` builder image. Each local Docker build operation is capped at 300 seconds by default; a configured timeout of `0` disables that per-operation limit. The local cache, installed dependency trees, and build output are disposable. BonesDeploy packages the complete post-build tree as a `tar.gz` artifact and streams it over SSH. Prepare scripts in `deployment/prepare/` still run in order on the host as the site runtime user after shared paths are wired and before activation. BonesRemote streams the shared functions into each prepare shell before the prepare script.
+Build scripts in `infra/deployment/build/` must be numbered (for example `01_install_deps.sh`, `02_build.sh`) and run in order. `bonesdeploy` resolves the configured branch to its exact committed Git revision, exports that tree, and runs the native build contract in a local Docker container using the pinned `linux/amd64` builder image. Each local Docker build operation is capped at 300 seconds by default; a configured timeout of `0` disables that per-operation limit. The local cache, installed dependency trees, and build output are disposable. BonesDeploy packages the complete post-build tree as a `tar.gz` artifact and streams it over SSH. Prepare scripts in `infra/deployment/prepare/` still run in order on the host as the site runtime user after shared paths are wired and before activation. BonesRemote streams the shared functions into each prepare shell before the prepare script.
 
 Build scripts can set runtime options such as `NODE_OPTIONS=--max-old-space-size=<MiB>` when a project needs a V8 heap limit. Node does not provide a general CPU-percentage limit; `UV_THREADPOOL_SIZE` only changes libuv's file-system, crypto, DNS, and zlib worker pool.
 
-BonesDeploy exposes fixed public contract metadata and safe derived `BONES_*` values to the build container (for example, `BONES_RUNTIME_IS_STATIC` and `BONES_RUNTIME_TEMPLATE`). The build does not inherit ambient host variables or receive the root `.env`, decrypted production environment, backup credentials, SSH agent, credential stores, host home, or Docker socket. Runtime permissions, shared paths, service identities, server connection details, and DNS/SSL configuration are excluded. Use `deployment.build.env` in `config.ron` for public build configuration; use remote `shared/.env` for runtime secrets.
+BonesDeploy exposes fixed public contract metadata and safe derived `BONES_*` values to the build container (for example, `BONES_RUNTIME_IS_STATIC` and `BONES_RUNTIME_TEMPLATE`). The build does not inherit ambient host variables or receive the root `.env`, decrypted production environment, backup credentials, SSH agent, credential stores, host home, or Docker socket. Runtime permissions, shared paths, service identities, server connection details, and DNS/SSL configuration are excluded. Use `deployment.build.env` in `config.ron` for public build configuration; use remote `shared/.env` for runtime secrets. The exported source tree excludes the root `.env` and `config.ron`; build scripts receive configuration only through the environment contract.
 
 The runtime application user remains a separate home-less, non-login account. Production provisioning creates no native build user, build cache, image store, or local-container state.
 

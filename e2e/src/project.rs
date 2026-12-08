@@ -41,8 +41,8 @@ impl SampleProject {
             }
         }
 
-        if !self.dir.join("infra/templates/shared/nginx/index.html.j2").is_file() {
-            bail!("{template} fixture is missing generated infra/templates/shared/nginx/index.html.j2");
+        if !self.dir.join("infra/templates/nginx/index.html.j2").is_file() {
+            bail!("{template} fixture is missing generated infra/templates/nginx/index.html.j2");
         }
         if self.dir.join("infra/custom").exists() {
             bail!("{template} fixture contains unsupported legacy infra/custom/");

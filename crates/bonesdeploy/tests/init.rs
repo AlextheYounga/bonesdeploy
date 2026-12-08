@@ -35,7 +35,7 @@ fn assert_project_infra(repo: &Path) -> Result<()> {
     assert!(!fs::read_dir(&infra)?.any(|entry| {
         entry.ok().is_some_and(|entry| entry.path().extension().is_some_and(|extension| extension == "whl"))
     }));
-    assert!(infra.join("templates/shared/nginx/index.html.j2").is_file());
+    assert!(infra.join("templates/nginx/index.html.j2").is_file());
     assert!(!infra.join("framework").exists());
     assert!(!infra.join(".framework").exists());
     assert!(!infra.join("custom").exists());
@@ -166,7 +166,7 @@ fn initializes_angular_static_framework_package() -> Result<()> {
     assert!(output.status.success(), "Angular init failed: {}", String::from_utf8_lossy(&output.stderr));
     let repo = env.repo();
     assert!(
-        ["infra/deployment/build/02_run_build.sh", "infra/templates/shared/nginx/static-site-nginx.conf.j2",]
+        ["infra/deployment/build/02_run_build.sh", "infra/templates/nginx/static-site-nginx.conf.j2",]
             .iter()
             .all(|path| repo.join(path).is_file())
     );
@@ -290,7 +290,7 @@ fn init_preserves_existing_application_environment_values() -> Result<()> {
 #[test]
 fn rerun_preserves_existing_bones_assets() -> Result<()> {
     let env = TestEnv::new()?;
-    let sentinel = env.repo().join("infra/templates/shared/nginx/index.html.j2");
+    let sentinel = env.repo().join("infra/templates/nginx/index.html.j2");
 
     init_success(&env)?;
     let original = fs::read_to_string(&sentinel)?;

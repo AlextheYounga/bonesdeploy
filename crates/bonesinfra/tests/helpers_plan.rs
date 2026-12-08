@@ -11,11 +11,11 @@ use bonesinfra::{ProvisioningRuntime, ServerContext, TemplateResolver};
 fn helper_plan_installs_packages_tools_and_records_etc() -> Result<()> {
     let project = tempfile::tempdir()?;
     for path in [
-        "shared/scripts/install-debian-aliases.sh",
-        "shared/scripts/install-neovim.sh",
-        "shared/scripts/install-neovim-config.sh",
-        "shared/starship.toml",
-        "shared/profile.d/bonesinfra-shell.sh",
+        "scripts/install-debian-aliases.sh",
+        "scripts/install-neovim.sh",
+        "scripts/install-neovim-config.sh",
+        "starship.toml",
+        "profile.d/bonesinfra-shell.sh",
         names::ETCKEEPER_TEMPLATE,
     ] {
         let target = project.path().join("infra/templates").join(path);

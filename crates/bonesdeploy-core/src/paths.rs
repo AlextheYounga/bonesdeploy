@@ -30,7 +30,6 @@ pub const APPARMOR_ENABLED_PARAM: &str = "/sys/module/apparmor/parameters/enable
 pub const APPARMOR_PROFILES: &str = "/sys/kernel/security/apparmor/profiles";
 pub const USR_LOCAL_BIN: &str = "/usr/local/bin";
 pub const BONESDEPLOY_LOG_ROOT: &str = "/var/log/bonesdeploy";
-pub const PATCHES_ROOT: &str = "/var/lib/bonesdeploy/patches";
 pub const RUNTIME_SOCKET_PARENT: &str = "/run";
 
 pub const OLD_BONES_DIR: &str = ".bones";
