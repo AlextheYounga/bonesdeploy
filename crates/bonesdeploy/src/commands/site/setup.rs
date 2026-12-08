@@ -17,14 +17,14 @@ pub async fn run(yes: bool) -> Result<()> {
 
     server::doctor(false).await.context("Server baseline is not ready.\n\nNext: bonesdeploy server setup --yes")?;
     println!("Provisioning site base...");
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     apply_site_setup(&cfg, Path::new(".")).await?;
     super::runtime::apply().await?;
 
     super::doctor::run_after_setup(false).await.context("Site setup failed while checking site")?;
     println!();
     println!("{} Site setup complete.", output::success_marker());
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     print_next_step(&cfg).await;
     Ok(())
 }

@@ -47,7 +47,7 @@ pub(super) fn add(
                     .filter_map(|installer| installer.managed_runtime())
                     .map(|(tool, version)| json!({
                         "root": mise::runtime_root(tool, version),
-                        "executable": format!("{}/bin/{tool}", mise::runtime_root(tool, version)),
+                        "executable": mise::runtime_binary(tool, version),
                     }))
                     .collect::<Vec<_>>()
             ),
@@ -86,16 +86,16 @@ pub(super) fn add(
 
     let mut service_data = data.clone();
     service_data.extend([
-        ("runtime_name".to_owned(), json!(plan.name)),
-        ("runtime_label".to_owned(), json!(plan.label)),
-        ("runtime_exec".to_owned(), json!(plan.command)),
+        (names::RUNTIME_NAME.to_owned(), json!(plan.name)),
+        (names::RUNTIME_LABEL.to_owned(), json!(plan.label)),
+        (names::RUNTIME_EXEC.to_owned(), json!(plan.command)),
         (names::APPARMOR_PROFILE_NAME.to_owned(), json!(profile_name)),
-        ("runtime_write_paths".to_owned(), json!(plan.writable_paths.join(" "))),
+        (names::RUNTIME_WRITE_PATHS.to_owned(), json!(plan.writable_paths.join(" "))),
         (
             "runtime_address_families".to_owned(),
             json!(if plan.tcp_port.is_some() { names::AF_UNIX_INET } else { names::AF_UNIX }),
         ),
-        ("runtime_condition_path".to_owned(), Value::Null),
+        (names::RUNTIME_CONDITION_PATH.to_owned(), Value::Null),
     ]);
     template(
         host,
@@ -109,11 +109,11 @@ pub(super) fn add(
     for process in &plan.project_services {
         let mut process_data = data.clone();
         process_data.extend([
-            ("runtime_name".to_owned(), json!(process.name)),
-            ("runtime_label".to_owned(), json!(process.label)),
-            ("runtime_exec".to_owned(), json!(process.command)),
-            ("runtime_write_paths".to_owned(), json!(process.writable_paths.join(" "))),
-            ("runtime_condition_path".to_owned(), json!(process.start_when)),
+            (names::RUNTIME_NAME.to_owned(), json!(process.name)),
+            (names::RUNTIME_LABEL.to_owned(), json!(process.label)),
+            (names::RUNTIME_EXEC.to_owned(), json!(process.command)),
+            (names::RUNTIME_WRITE_PATHS.to_owned(), json!(process.writable_paths.join(" "))),
+            (names::RUNTIME_CONDITION_PATH.to_owned(), json!(process.start_when)),
         ]);
         template(
             host,

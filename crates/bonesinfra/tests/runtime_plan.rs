@@ -4,7 +4,7 @@ use std::fs;
 
 use anyhow::Result;
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
-use bonesdeploy_core::framework::RuntimeCapability;
+use bonesdeploy_core::framework::{Framework, Installer, RuntimeCapability, built_in};
 use bonesinfra::frameworks;
 use bonesinfra::provisioning::{ProvisioningPlan, prepare_runtime, prepare_site_setup};
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
@@ -17,11 +17,12 @@ fn config(framework: &str) -> Bones {
     let mut config = Bones::for_site("atlas");
     config.host = "server.example.com".to_owned();
     config.runtime.template = framework.to_owned();
+    config.framework = built_in::find(framework).ok().flatten();
     config
 }
 
 #[test]
-fn provisions_unknown_static_framework_from_installed_definition() -> Result<()> {
+fn provisions_unknown_static_framework_from_config_definition() -> Result<()> {
     let project = tempfile::tempdir()?;
     let definition = project.path().join("infra/framework/framework.ron");
     fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
@@ -34,7 +35,8 @@ fn provisions_unknown_static_framework_from_installed_definition() -> Result<()>
     variants: [(web_root: "public", web: Static)],
 )"#,
     )?;
-    let config = config("acme");
+    let mut config = config("acme");
+    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
@@ -48,7 +50,7 @@ fn provisions_unknown_static_framework_from_installed_definition() -> Result<()>
 
 // doc: docs/specs/feature/extensible-framework-packages.md#prepares-an-unknown-framework-from-its-installed-definition
 #[test]
-fn provisions_unknown_service_framework_from_installed_definition() -> Result<()> {
+fn provisions_unknown_service_framework_from_config_definition() -> Result<()> {
     let project = tempfile::tempdir()?;
     let definition = project.path().join("infra/framework/framework.ron");
     fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
@@ -79,7 +81,8 @@ fn provisions_unknown_service_framework_from_installed_definition() -> Result<()
     )],
 )"#,
     )?;
-    let config = config("acme-server");
+    let mut config = config("acme-server");
+    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
@@ -96,14 +99,11 @@ fn provisions_unknown_service_framework_from_installed_definition() -> Result<()
 #[test]
 fn framework_libraries_are_installed_before_the_managed_runtime_is_validated() -> Result<()> {
     let project = tempfile::tempdir()?;
-    let config = config("rails");
+    let mut config = config("rails");
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    let source = fs::read_to_string(&definition)?.replace(
-        "RubyVersion(version: \"ruby_version\")",
-        "RubyVersion(version: \"ruby_version\"), Apt(packages: [\"libpq5\"])",
-    );
-    fs::write(&definition, source)?;
+    if let Some(framework) = config.framework.as_mut() {
+        framework.variants[0].install.push(Installer::Apt { packages: vec!["libpq5".into()] });
+    }
     let context = ProvisioningContext::from_bones(&config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
     let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
@@ -135,7 +135,7 @@ fn node_25_runtime_provisions_libatomic_before_installing_node() -> Result<()> {
 }
 
 #[test]
-fn provisions_legacy_django_snapshots_from_the_framework_default() -> Result<()> {
+fn provisions_django_snapshots_from_the_framework_default() -> Result<()> {
     let project = tempfile::tempdir()?;
     let definition = project.path().join("infra/framework/framework.ron");
     fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
@@ -159,7 +159,8 @@ fn provisions_legacy_django_snapshots_from_the_framework_default() -> Result<()>
     )],
 )"#,
     )?;
-    let config = config("django");
+    let mut config = config("django");
+    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
@@ -195,7 +196,8 @@ fn rejects_unversioned_python_without_a_declared_default() -> Result<()> {
     )],
 )"#,
     )?;
-    let config = config("acme-python");
+    let mut config = config("acme-python");
+    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
     let context = ProvisioningContext::from_bones(&config)?;
 
     let Err(error) = frameworks::plan(&context, project.path()) else {
@@ -225,7 +227,8 @@ fn rejects_php_versions_that_could_escape_the_managed_runtime() -> Result<()> {
     )],
 )"#,
     )?;
-    let config = config("acme-php");
+    let mut config = config("acme-php");
+    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
     let context = ProvisioningContext::from_bones(&config)?;
 
     let Err(error) = frameworks::plan(&context, project.path()) else {
@@ -257,7 +260,9 @@ fn php_framework_can_declare_extra_runtime_packages() -> Result<()> {
     )],
 )"#,
     )?;
-    let context = ProvisioningContext::from_bones(&config("acme-php"))?;
+    let mut config = config("acme-php");
+    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
+    let context = ProvisioningContext::from_bones(&config)?;
     let frameworks::RuntimePlan::PhpFpm(plan) = frameworks::plan(&context, project.path())? else {
         return Err(anyhow::anyhow!("expected PHP-FPM plan"));
     };

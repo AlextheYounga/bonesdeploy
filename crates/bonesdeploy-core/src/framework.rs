@@ -7,18 +7,47 @@ mod validation;
 
 pub use model::*;
 
+use crate::names::{MANAGED_ENV_PREFIX, NODE_VERSION};
 use anyhow::{Context, Result, bail};
 use std::collections::BTreeSet;
 use std::iter::once;
 
 use validation::{
-    config_key, identifier, safe_package_name, validate_mode, validate_relative, validate_service_path, validate_wsgi,
+    config_key, identifier, safe_package_name, validate_interpolations, validate_mode, validate_optional_template,
+    validate_relative, validate_service_path, validate_value_reference, validate_wsgi,
 };
 
 pub const SCHEMA_VERSION: u16 = 1;
 pub const DEFINITION_PATH: &str = "infra/framework/framework.ron";
 
 impl Framework {
+    /// Minimal project-owned framework used when initialization does not select
+    /// a built-in package.
+    #[must_use]
+    pub fn custom() -> Self {
+        Self {
+            schema: SCHEMA_VERSION,
+            id: "custom".to_owned(),
+            name: "Custom".to_owned(),
+            settings: Default::default(),
+            build_env: Default::default(),
+            defaults: Default::default(),
+            questions: Vec::new(),
+            permissions: Vec::new(),
+            shared: Vec::new(),
+            build_packages: Vec::new(),
+            build_php_extensions: Vec::new(),
+            build_corepack: true,
+            variants: vec![Variant {
+                when: None,
+                web_root: "public".to_owned(),
+                install: Vec::new(),
+                web: Web::Static,
+                services: Vec::new(),
+            }],
+        }
+    }
+
     /// Parses and validates one framework definition.
     ///
     /// # Errors
@@ -61,6 +90,30 @@ impl Framework {
                 bail!("framework value {key} is declared as both a question and a default");
             }
         }
+        for (key, value) in &self.settings {
+            config_key(key, "framework setting key")?;
+            if key == NODE_VERSION {
+                if !matches!(value, FrameworkValue::String(version) if !version.is_empty()) {
+                    bail!("framework setting node_version must be a string");
+                }
+                continue;
+            }
+            let question = self.question(key);
+            if question.is_none() && !self.defaults.values.contains_key(key) {
+                bail!("framework setting {key} is not declared");
+            }
+            if let Some(question) = question {
+                question.validate_value(value)?;
+            }
+        }
+        for (key, value) in &self.build_env {
+            if !valid_environment_name(key)
+                || key.starts_with(MANAGED_ENV_PREFIX)
+                || value.chars().any(char::is_control)
+            {
+                bail!("framework build environment contains an invalid or reserved value");
+            }
+        }
         for (key, value) in &self.defaults.values {
             if matches!(value, FrameworkValue::String(value) if value.chars().any(char::is_control)) {
                 bail!("framework default {key} may not contain control characters");
@@ -73,12 +126,7 @@ impl Framework {
         for shared in &self.shared {
             validate_relative(&shared.path, "shared path")?;
         }
-        if self
-            .build_packages
-            .iter()
-            .flatten()
-            .chain(self.build_php_extensions.iter().flatten())
-            .any(|package| !safe_package_name(package))
+        if self.build_packages.iter().chain(self.build_php_extensions.iter()).any(|package| !safe_package_name(package))
         {
             bail!("build package declarations contain an invalid package name");
         }
@@ -93,24 +141,35 @@ impl Framework {
         self.questions.iter().find(|question| question.key == key)
     }
 
-    /// Fills build inputs that older installed definitions predate from the
-    /// built-in package with the same identifier, so an updated BonesDeploy
-    /// keeps existing projects building without rewriting their definition.
+    /// Returns the sole variant selected by saved framework settings.
     ///
     /// # Errors
-    /// Returns an error when the built-in definition for the identifier is
-    /// invalid.
-    pub fn with_build_input_fallbacks(mut self) -> Result<Self> {
-        if self.build_packages.is_some() && self.build_php_extensions.is_some() {
-            return Ok(self);
+    /// Returns an error when settings select zero or multiple variants.
+    pub fn selected_variant(&self) -> Result<&Variant> {
+        let matches = self
+            .variants
+            .iter()
+            .filter(|variant| match &variant.when {
+                None => true,
+                Some(Condition::Bool { key, equals }) => {
+                    let value =
+                        self.settings.get(key).cloned().or_else(|| self.question(key).map(Question::default_value));
+                    matches!(value, Some(FrameworkValue::Bool(value)) if value == *equals)
+                }
+            })
+            .collect::<Vec<_>>();
+        match matches.as_slice() {
+            [variant] => Ok(*variant),
+            [] => bail!("framework settings do not select a runtime variant"),
+            _ => bail!("framework settings select more than one runtime variant"),
         }
-        let Some(built_in) = built_in::find(&self.id)? else {
-            return Ok(self);
-        };
-        self.build_packages = self.build_packages.or(built_in.build_packages);
-        self.build_php_extensions = self.build_php_extensions.or(built_in.build_php_extensions);
-        Ok(self)
     }
+}
+
+fn valid_environment_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|character| character.is_ascii_alphabetic() || character == '_')
+        && chars.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
 impl Question {
@@ -318,50 +377,4 @@ impl Command {
         }
         Ok(())
     }
-}
-
-fn validate_interpolations(value: &str, framework: &Framework) -> Result<()> {
-    let mut remainder = value;
-    while let Some(start) = remainder.find('{') {
-        let after = &remainder[start + 1..];
-        let Some(end) = after.find('}') else {
-            bail!("unterminated framework value reference in {value}");
-        };
-        let key = &after[..end];
-        if !matches!(
-            key,
-            "current"
-                | "releases"
-                | "shared"
-                | "socket"
-                | "runtime_dir"
-                | "port"
-                | "site_url"
-                | "site_logs"
-                | "node"
-                | "python"
-                | "ruby"
-        ) {
-            validate_value_reference(framework, key)?;
-        }
-        remainder = &after[end + 1..];
-    }
-    if remainder.contains('}') {
-        bail!("unmatched closing brace in {value}");
-    }
-    Ok(())
-}
-
-fn validate_value_reference(framework: &Framework, key: &str) -> Result<()> {
-    if key == "node_version" || framework.question(key).is_some() || framework.defaults.values.contains_key(key) {
-        return Ok(());
-    }
-    bail!("framework references unknown value {key}")
-}
-
-fn validate_optional_template(template: &Option<String>) -> Result<()> {
-    if let Some(template) = template {
-        validate_relative(template, "framework template")?;
-    }
-    Ok(())
 }

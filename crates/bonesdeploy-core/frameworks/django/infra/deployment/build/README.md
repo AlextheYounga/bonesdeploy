@@ -8,7 +8,7 @@ the committed revision.
 - Working directory: `/workspace/source`
 - No access to the root `.env`, runtime secrets, `shared/`, `releases/`, the
   database, host services, Docker socket, host home, or credentials.
-- Committed public `.env.build` values are explicit build inputs.
+- Public values in `deployment.build.env` in `config.ron` are explicit build inputs.
 
 ## Contract
 
@@ -31,4 +31,4 @@ Name them with a numbered prefix so the order is clear:
 02_build_assets.sh
 ```
 
-No secrets or runtime state. `.env.build` is public build configuration only.
+No secrets or runtime state. `deployment.build.env` is public build configuration only.

@@ -2,6 +2,9 @@
 
 use std::path::{Component, Path};
 
+use super::Framework;
+use crate::names::NODE_VERSION;
+use crate::names::{RUNTIME_DIR, SITE_LOGS, SITE_URL};
 use anyhow::{Result, bail};
 
 pub(super) fn validate_relative(value: &str, label: &str) -> Result<()> {
@@ -12,6 +15,52 @@ pub(super) fn validate_relative(value: &str, label: &str) -> Result<()> {
         || path.components().any(|component| !matches!(component, Component::Normal(_)))
     {
         bail!("{label} must be a non-empty relative path: {value}");
+    }
+    Ok(())
+}
+
+pub(super) fn validate_interpolations(value: &str, framework: &Framework) -> Result<()> {
+    let mut remainder = value;
+    while let Some(start) = remainder.find('{') {
+        let after = &remainder[start + 1..];
+        let Some(end) = after.find('}') else {
+            bail!("unterminated framework value reference in {value}");
+        };
+        let key = &after[..end];
+        if !matches!(
+            key,
+            "current"
+                | "releases"
+                | "shared"
+                | "socket"
+                | RUNTIME_DIR
+                | "port"
+                | SITE_URL
+                | SITE_LOGS
+                | "node"
+                | "python"
+                | "ruby"
+        ) {
+            validate_value_reference(framework, key)?;
+        }
+        remainder = &after[end + 1..];
+    }
+    if remainder.contains('}') {
+        bail!("unmatched closing brace in {value}");
+    }
+    Ok(())
+}
+
+pub(super) fn validate_value_reference(framework: &Framework, key: &str) -> Result<()> {
+    if key == NODE_VERSION || framework.question(key).is_some() || framework.defaults.values.contains_key(key) {
+        return Ok(());
+    }
+    bail!("framework references unknown value {key}")
+}
+
+pub(super) fn validate_optional_template(template: &Option<String>) -> Result<()> {
+    if let Some(template) = template {
+        validate_relative(template, "framework template")?;
     }
     Ok(())
 }

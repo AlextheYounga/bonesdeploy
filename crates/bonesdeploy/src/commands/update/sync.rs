@@ -15,10 +15,12 @@ pub fn refresh_local_infrastructure(source_dir: &Path, project_root: &Path, temp
     sync_kit_deployment_functions(source_dir, &infra_dir)?;
     if let Some(template) = template {
         if is_framework_id(template) {
-            let built_in =
-                source_dir.join("crates/bonesdeploy-core/frameworks").join(template).join("infra/deployment");
+            let built_in = source_dir
+                .join("crates/bonesdeploy-core/frameworks")
+                .join(template)
+                .join(paths::LOCAL_INFRA_DEPLOYMENT_DIR);
             if built_in.is_dir() {
-                sync_tree(&built_in, &infra_dir.join("deployment"), true)?;
+                sync_tree(&built_in, &infra_dir.join(paths::DEPLOYMENT_DIR), true)?;
             }
         }
     }
@@ -32,7 +34,7 @@ fn is_framework_id(value: &str) -> bool {
 }
 
 fn sync_kit_deployment_functions(source_dir: &Path, infra_dir: &Path) -> Result<()> {
-    for name in ["functions.sh", "mise.sh"] {
+    for name in [paths::DEPLOYMENT_FUNCTIONS_FILE, paths::DEPLOYMENT_MISE_FILE] {
         let source = source_dir.join("crates/bonesdeploy/assets/kit/deployment").join(name);
         if source.is_file() {
             copy_file(&source, &infra_dir.join("deployment").join(name), true)?;

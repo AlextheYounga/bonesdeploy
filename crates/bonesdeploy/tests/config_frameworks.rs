@@ -5,7 +5,8 @@ use std::fs;
 use anyhow::{Result, bail};
 use bonesdeploy::config::{Bones, bootstrap_ssh_user, load, write_local_environment, write_project_config};
 use bonesdeploy::frameworks::{Framework, Question, QuestionKind};
-use bonesdeploy_core::config::{Runtime, RuntimeBackend};
+use bonesdeploy_core::config::RuntimeBackend;
+use bonesdeploy_core::framework;
 use serde_json::{Map, Value, json};
 
 fn sample_config(project_name: &str) -> Bones {
@@ -44,7 +45,7 @@ fn bootstrap_ssh_user_resolves_defaults_config_and_whitespace() {
 #[test]
 fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let path = temp.path().join("bonesdeploy.json");
+    let path = temp.path().join("config.ron");
     let env_path = temp.path().join(".env");
     let mut config = sample_config("phoenix");
     config.domain = String::from("app.example.com");
@@ -52,6 +53,9 @@ fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     config.runtime.template = String::from("next");
     config.runtime.backend = RuntimeBackend::Docker;
     config.runtime.web_root = String::from("dist");
+    let mut framework = framework::built_in::definition("next")?;
+    framework.variants[0].web_root = "dist".into();
+    config.framework = Some(framework);
     config.runtime.compose_port = Some(8080);
     config.runtime.compose_wait_timeout = 240;
 
@@ -146,36 +150,15 @@ fn environment_examples_use_project_name_in_shared_paths() -> Result<()> {
 }
 
 #[test]
-fn build_environments_use_selected_language_versions() -> Result<()> {
-    let (framework, key, version, expected, old) =
-        ("laravel", names::PHP_VERSION, "8.3", "PHP_VERSION=8.3", "PHP_VERSION=8.5");
-    let runtime: Runtime = serde_json::from_value(Value::Object(
-        [(key.to_string(), Value::String(version.to_string()))].into_iter().collect(),
-    ))?;
-    let environment = Framework::parse(framework)?
-        .build_environment_example(&runtime)?
-        .ok_or_else(|| anyhow::anyhow!("missing build environment"))?;
-    assert!(environment.contains(expected));
-    assert!(!environment.contains(old));
+fn framework_build_environment_defaults_are_declared_in_the_definition() -> Result<()> {
+    let next = Framework::parse("next")?;
+    assert_eq!(next.package().definition.build_env.get("NEXT_PUBLIC_API_URL").map(String::as_str), Some(""));
+    assert!(!next.package().definition.build_env.contains_key("NODE_VERSION"));
 
-    let rails = Framework::parse("rails")?
-        .build_environment_example(&Runtime::default())?
-        .ok_or_else(|| anyhow::anyhow!("missing Rails build environment"))?;
-    assert!(!rails.contains("RUBY_VERSION"));
-    Ok(())
-}
-
-#[test]
-fn django_selects_a_managed_python_version_without_build_env_duplication() -> Result<()> {
     let django = Framework::parse("django")?;
-    let defaults = django.runtime_defaults()?;
-    let environment = django
-        .build_environment_example(&Runtime::default())?
-        .ok_or_else(|| anyhow::anyhow!("missing Django build environment"))?;
-
-    assert_eq!(defaults.get("python_version"), Some(&Value::String("3.14.0".to_owned())));
+    assert_eq!(django.runtime_defaults()?.get("python_version"), Some(&Value::String("3.14.0".to_owned())));
     assert!(django.questions().iter().any(|question| question.key == "python_version"));
-    assert!(!environment.contains("PYTHON_VERSION"));
+    assert!(!django.package().definition.build_env.contains_key("PYTHON_VERSION"));
     Ok(())
 }
 

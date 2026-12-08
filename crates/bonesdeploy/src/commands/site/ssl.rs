@@ -10,7 +10,7 @@ use crate::ui::output;
 use crate::ui::prompts;
 
 pub async fn run(yes: bool, domain: Option<String>, email: Option<String>) -> Result<()> {
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
     let loaded = config::load_local(config_file)?;
     let mut cfg = loaded.environment;
     if let Some(value) = domain {

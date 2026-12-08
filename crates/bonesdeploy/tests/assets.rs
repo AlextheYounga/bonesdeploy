@@ -136,31 +136,15 @@ fn every_framework_scaffolds_deployment_assets() -> Result<()> {
 }
 
 #[test]
-fn every_framework_has_a_build_environment_example() -> Result<()> {
+fn framework_build_environment_defaults_live_in_the_definition() -> Result<()> {
     for framework in framework_names() {
         let selected = Framework::parse(&framework)?;
-        let content = selected
-            .build_environment_example(&Runtime::default())?
-            .ok_or_else(|| anyhow::anyhow!("{framework} is missing .env.build"))?;
-        assert!(content.contains("Committed, non-secret"), "{framework} must include build environment header");
         assert!(
-            content.contains("Runtime versions are selected in bonesdeploy.json"),
-            "{framework} must document runtime source"
+            selected.package().definition.build_env.keys().all(|key| !key.starts_with("BONES_")),
+            "{framework} declares a reserved build variable"
         );
-        assert!(!content.contains("NODE_VERSION="), "{framework} must not duplicate managed runtime configuration");
     }
-    Ok(())
-}
-
-#[test]
-fn next_and_nuxt_build_environments_do_not_duplicate_the_selected_node_version() -> Result<()> {
-    let runtime = Runtime { node_version: "25.8.0".into(), ..Runtime::default() };
-    for framework in ["next", "nuxt"] {
-        let content = Framework::parse(framework)?
-            .build_environment_example(&runtime)?
-            .ok_or_else(|| anyhow::anyhow!("{framework} is missing .env.build"))?;
-        assert!(!content.contains("NODE_VERSION"));
-    }
+    assert!(Framework::parse("next")?.package().definition.build_env.contains_key("NEXT_PUBLIC_API_URL"));
     Ok(())
 }
 

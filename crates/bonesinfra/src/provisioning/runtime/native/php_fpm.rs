@@ -75,11 +75,11 @@ pub(super) fn add(
     for process in &plan.services {
         let mut service_data = data.clone();
         service_data.extend([
-            ("runtime_name".to_owned(), json!(process.name)),
-            ("runtime_label".to_owned(), json!(process.label)),
-            ("runtime_exec".to_owned(), json!(process.command)),
-            ("runtime_write_paths".to_owned(), json!(process.writable_paths.join(" "))),
-            ("runtime_condition_path".to_owned(), json!(process.start_when)),
+            (names::RUNTIME_NAME.to_owned(), json!(process.name)),
+            (names::RUNTIME_LABEL.to_owned(), json!(process.label)),
+            (names::RUNTIME_EXEC.to_owned(), json!(process.command)),
+            (names::RUNTIME_WRITE_PATHS.to_owned(), json!(process.writable_paths.join(" "))),
+            (names::RUNTIME_CONDITION_PATH.to_owned(), json!(process.start_when)),
         ]);
         template(
             host,

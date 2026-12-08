@@ -22,7 +22,7 @@ pub async fn run(yes: bool) -> Result<()> {
 
 pub(super) async fn apply() -> Result<()> {
     println!("Applying runtime...");
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     apply_runtime(&cfg, Path::new(".")).await?;
     Ok(())
 }

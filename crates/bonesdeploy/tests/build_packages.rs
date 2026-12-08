@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use bonesdeploy::assets::frameworks::FrameworkPackage;
 use bonesdeploy_core::build_contract;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::framework::Framework;
 
 #[test]
 fn project_declared_build_packages_replace_framework_defaults() -> Result<()> {
@@ -14,8 +15,9 @@ fn project_declared_build_packages_replace_framework_defaults() -> Result<()> {
         for package in ["libpq-dev", "default-libmysqlclient-dev"] {
             let project = tempfile::tempdir()?;
             FrameworkPackage::built_in(framework)?.materialize(project.path())?;
-            declare_build_packages(&project.path().join("infra/framework/framework.ron"), package)?;
-            let environment = build_environment(framework, project.path())?;
+            let mut definition = FrameworkPackage::built_in(framework)?.definition;
+            definition.build_packages = vec![package.to_owned()];
+            let environment = build_environment(definition, project.path())?;
             assert_eq!(declared(&environment, "BONES_BUILD_APT_PACKAGES")?, package);
             let log = run_builder_bootstrap(project.path(), package)?;
             assert_eq!(
@@ -33,10 +35,9 @@ fn laravel_build_installs_only_declared_php_extensions() -> Result<()> {
     for database in ["sqlite3", "mysql", "pgsql"] {
         let project = tempfile::tempdir()?;
         FrameworkPackage::built_in("laravel")?.materialize(project.path())?;
-        let definition = project.path().join("infra/framework/framework.ron");
-        let source = fs::read_to_string(&definition)?.replacen("\"sqlite3\"", &format!("\"{database}\""), 1);
-        fs::write(&definition, source)?;
-        let environment = build_environment("laravel", project.path())?;
+        let mut definition = FrameworkPackage::built_in("laravel")?.definition;
+        definition.build_php_extensions = vec![database.to_owned()];
+        let environment = build_environment(definition, project.path())?;
         let bin = project.path().join("bin");
         fs::create_dir_all(&bin)?;
         let apt = bin.join("apt-get");
@@ -81,11 +82,9 @@ fn node_build_can_skip_corepack_or_install_it_when_enabled() -> Result<()> {
     for enabled in [false, true] {
         let project = tempfile::tempdir()?;
         FrameworkPackage::built_in("vue")?.materialize(project.path())?;
-        let definition = project.path().join("infra/framework/framework.ron");
-        let source = fs::read_to_string(&definition)?
-            .replace("name: \"Vue\",", &format!("name: \"Vue\",\n    build_corepack: {enabled},"));
-        fs::write(&definition, source)?;
-        let environment = build_environment("vue", project.path())?;
+        let mut definition = FrameworkPackage::built_in("vue")?.definition;
+        definition.build_corepack = enabled;
+        let environment = build_environment(definition, project.path())?;
         let node = project.path().join("node");
         let bin = node.join("bin");
         fs::create_dir_all(&bin)?;
@@ -130,7 +129,8 @@ fn builder_bootstrap_requests_only_the_frameworks_declared_packages() -> Result<
     ] {
         let project = tempfile::tempdir()?;
         FrameworkPackage::built_in(framework)?.materialize(project.path())?;
-        let environment = build_environment(framework, project.path())?;
+        let definition = FrameworkPackage::built_in(framework)?.definition;
+        let environment = build_environment(definition, project.path())?;
         let packages = declared(&environment, "BONES_BUILD_APT_PACKAGES")?;
         assert_eq!(expected, (!packages.is_empty()).then_some(packages), "{framework} default build packages changed");
         let log = run_builder_bootstrap(project.path(), packages)?;
@@ -146,20 +146,11 @@ fn builder_bootstrap_requests_only_the_frameworks_declared_packages() -> Result<
     Ok(())
 }
 
-/// Replaces any `build_packages` declaration with the supplied package so the
-/// scenarios do not depend on the bundled defaults.
-fn declare_build_packages(definition: &Path, package: &str) -> Result<()> {
-    let source = fs::read_to_string(definition)?;
-    let source =
-        source.lines().filter(|line| !line.trim_start().starts_with("build_packages:")).collect::<Vec<_>>().join("\n");
-    let source = source.replacen("    questions:", &format!("    build_packages: [\"{package}\"],\n    questions:"), 1);
-    fs::write(definition, source)?;
-    Ok(())
-}
-
-fn build_environment(framework: &str, project: &Path) -> Result<Vec<(String, String)>> {
+fn build_environment(framework: Framework, project: &Path) -> Result<Vec<(String, String)>> {
     let mut config = Bones::for_site("atlas");
-    config.runtime.template = framework.into();
+    config.runtime.template = framework.id.clone();
+    config.build.env = framework.build_env.clone();
+    config.framework = Some(framework);
     build_contract::environment(&config, project)
 }
 

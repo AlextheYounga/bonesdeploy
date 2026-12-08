@@ -50,6 +50,11 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
     let infra_dir = Path::new(paths::LOCAL_INFRA_DIR);
     let is_fresh = !infra_dir.exists();
     if !is_fresh {
+        if !Path::new(paths::CONFIG_FILE).is_file() {
+            anyhow::bail!(
+                "Existing infra/ has no config.ron. Previous project layouts are unsupported; create config.ron before initializing."
+            );
+        }
         println!("Using existing infra/ configuration.");
     }
 
@@ -68,7 +73,6 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
     }
 
     scaffold::update_gitignore()?;
-    scaffold::ensure_env_build()?;
     apply_derived_defaults(&mut cfg);
     ensure_backup_configuration(&mut cfg)?;
     if !Path::new(paths::DOT_ENV).exists() {
@@ -77,7 +81,7 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
         }
     }
     bones_config::write_local_environment(&cfg, Path::new(paths::DOT_ENV))?;
-    bones_config::write_project_config(&cfg, Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    bones_config::write_project_config(&cfg, Path::new(paths::CONFIG_FILE))?;
     secrets::initialize_defaults(&cfg)?;
 
     if is_fresh {

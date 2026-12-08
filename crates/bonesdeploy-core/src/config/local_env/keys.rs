@@ -1,5 +1,7 @@
+use crate::names::MANAGED_ENV_PREFIX;
+
 /// Reserved prefix for local BonesDeploy values in the root `.env`.
-pub(crate) const MANAGED_PREFIX: &str = "BONES_";
+pub(crate) const MANAGED_PREFIX: &str = MANAGED_ENV_PREFIX;
 
 pub(super) const HOST: &str = "HOST";
 pub(super) const DOMAIN: &str = "DOMAIN";

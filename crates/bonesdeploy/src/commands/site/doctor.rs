@@ -37,7 +37,7 @@ pub(super) async fn run_after_setup(verbose: bool) -> Result<bool> {
 async fn run_with_pending(scope: Scope, verbose: bool) -> Result<bool> {
     println!("{} Checking deployment...", console::style("bonesdeploy site doctor").bold());
 
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE)).ok();
+    let cfg = config::load(Path::new(paths::CONFIG_FILE)).ok();
     let mut issues = 0usize;
     let mut pending = false;
 
@@ -165,9 +165,9 @@ fn check_local_layout() -> Option<String> {
         return Some(String::from("Missing root .env; run `bonesdeploy init`"));
     }
 
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
     if !config_file.is_file() {
-        return Some(String::from("Missing bonesdeploy.json; run `bonesdeploy init`"));
+        return Some(String::from("Missing config.ron; run `bonesdeploy init`"));
     }
 
     if let Err(error) = config::load(config_file) {

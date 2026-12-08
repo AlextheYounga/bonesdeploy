@@ -15,7 +15,7 @@ pub async fn run(yes: bool) -> Result<()> {
     }
 
     println!("Setting up server baseline...");
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     apply_server_setup(&cfg, Path::new("."), env!("CARGO_PKG_VERSION")).await?;
     doctor(false).await?;
     println!("{} Server baseline is ready.", output::success_marker());

@@ -1,10 +1,11 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use bonesdeploy_core::build_contract;
 use bonesdeploy_core::build_contract::TargetPlatform;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::framework::{self, FrameworkValue};
 use tempfile::tempdir;
 
 #[test]
@@ -43,14 +44,15 @@ fn cache_path_uses_a_docker_volume_safe_builder_key() {
 #[test]
 fn environment_projection_excludes_sensitive_and_controlled_values() -> Result<()> {
     let dir = tempdir()?;
-    fs::write(dir.path().join(".env.build"), "PUBLIC_VALUE=ok\nPROJECT_NAME=override\n")?;
     let mut config = Bones::for_site("atlas");
     config.host = "secret.example".into();
+    config.build.env.insert("PUBLIC_VALUE".into(), "ok".into());
+    config.build.env.insert("PROJECT_NAME".into(), "override".into());
 
     let error = build_contract::environment(&config, dir.path()).expect_err("controlled variable");
     assert!(error.to_string().contains("PROJECT_NAME"));
 
-    fs::write(dir.path().join(".env.build"), "PUBLIC_VALUE=ok\n")?;
+    config.build.env.remove("PROJECT_NAME");
     let values = build_contract::environment(&config, dir.path())?;
     assert!(values.iter().any(|(key, value)| key == "PUBLIC_VALUE" && value == "ok"));
     assert!(!values.iter().any(|(key, _)| key == "BONES_APP_HOST"));
@@ -70,109 +72,41 @@ fn environment_uses_exact_configured_runtime_versions_and_rejects_build_override
     }
     assert!(values.iter().any(|(key, value)| key == "BONES_MISE_VERSION" && value == "2026.10.0"));
 
-    fs::write(dir.path().join(".env.build"), "RUBY_VERSION=3.3.8\n")?;
+    config.build.env.insert("RUBY_VERSION".into(), "3.3.8".into());
     let error = build_contract::environment(&config, dir.path()).expect_err("runtime override must be rejected");
-    assert!(error.to_string().contains("conflicts with runtime.ruby_version"));
+    assert!(error.to_string().contains("selected by the framework"));
     Ok(())
 }
 
 #[test]
-fn environment_accepts_a_v_prefix_on_a_matching_node_build_override() -> Result<()> {
+fn environment_rejects_runtime_versions_in_build_environment() -> Result<()> {
     let dir = tempdir()?;
-    fs::write(dir.path().join(".env.build"), "NODE_VERSION=v20.19.2\n")?;
     let mut config = Bones::for_site("atlas");
     config.runtime.node_version = "20.19.2".to_owned();
+    config.build.env.insert("NODE_VERSION".into(), "v20.19.2".into());
 
-    let values = build_contract::environment(&config, dir.path())?;
-
-    assert!(values.iter().any(|(key, value)| key == "NODE_VERSION" && value == "20.19.2"));
+    let error = build_contract::environment(&config, dir.path()).expect_err("toolchain versions have one source");
+    assert!(error.to_string().contains("selected by the framework"));
     Ok(())
 }
 
 #[test]
-fn environment_uses_only_packages_declared_in_the_installed_framework() -> Result<()> {
+fn environment_uses_and_validates_the_embedded_framework_build_inputs() -> Result<()> {
     let dir = tempdir()?;
-    let definition = dir.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
     let mut config = Bones::for_site("atlas");
     config.runtime.template = "django".into();
-    for (packages, expected) in [
-        (r#""build-essential", "libsqlite3-dev""#, "build-essential libsqlite3-dev"),
-        (r#""build-essential", "libpq-dev""#, "build-essential libpq-dev"),
-        ("", ""),
-    ] {
-        fs::write(
-            &definition,
-            format!(
-                r#"Framework(schema: 1, id: "django", name: "Django",
-                build_packages: [{packages}], variants: [(web_root: "public", web: Static)])"#
-            ),
-        )?;
-        let values = build_contract::environment(&config, dir.path())?;
-        assert!(values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value == expected));
-    }
-    fs::write(dir.path().join(".env.build"), "BONES_BUILD_APT_PACKAGES=untrusted\n")?;
+    let mut framework = framework::built_in::definition("django")?;
+    framework.build_packages = vec!["build-essential".into(), "libpq-dev".into()];
+    config.framework = Some(framework);
+    let values = build_contract::environment(&config, dir.path())?;
+    assert!(
+        values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value == "build-essential libpq-dev")
+    );
+
+    config.framework.as_mut().expect("framework").build_packages = vec!["libpq-dev;touch".into()];
+    assert!(format!("{:#}", build_contract::environment(&config, dir.path()).unwrap_err()).contains("invalid package"));
+    config.build.env.insert("BONES_BUILD_APT_PACKAGES".into(), "untrusted".into());
     assert!(build_contract::environment(&config, dir.path()).is_err());
-    Ok(())
-}
-
-#[test]
-fn environment_keeps_definitions_written_before_build_inputs_existed() -> Result<()> {
-    let dir = tempdir()?;
-    let definition = dir.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
-    let mut config = Bones::for_site("atlas");
-    config.runtime.template = "rails".into();
-
-    fs::write(
-        &definition,
-        r#"Framework(schema: 1, id: "rails", name: "Rails", variants: [(web_root: "public", web: Static)])"#,
-    )?;
-    let values = build_contract::environment(&config, dir.path())?;
-    assert!(
-        values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value == "build-essential"),
-        "a definition without build inputs must inherit the built-in package"
-    );
-
-    fs::write(
-        &definition,
-        r#"Framework(schema: 1, id: "rails", name: "Rails", build_packages: [],
-        variants: [(web_root: "public", web: Static)])"#,
-    )?;
-    let values = build_contract::environment(&config, dir.path())?;
-    assert!(
-        values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value.is_empty()),
-        "an explicit empty declaration must not fall back"
-    );
-
-    fs::remove_file(&definition)?;
-    let values = build_contract::environment(&config, dir.path())?;
-    assert!(
-        values.iter().any(|(key, value)| key == "BONES_BUILD_APT_PACKAGES" && value == "build-essential"),
-        "a missing definition must use the built-in package"
-    );
-    Ok(())
-}
-
-#[test]
-fn environment_rejects_unsafe_build_package_names() -> Result<()> {
-    let dir = tempdir()?;
-    let definition = dir.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
-    fs::write(
-        &definition,
-        r#"Framework(schema: 1, id: "django", name: "Django",
-        build_packages: ["libpq-dev;touch"], variants: [(web_root: "public", web: Static)])"#,
-    )?;
-    let mut config = Bones::for_site("atlas");
-    config.runtime.template = "django".into();
-    assert!(format!("{:#}", build_contract::environment(&config, dir.path()).unwrap_err()).contains("invalid package"));
-    fs::write(
-        &definition,
-        r#"Framework(schema: 1, id: "django", name: "Django",
-        build_php_extensions: ["curl;touch"], variants: [(web_root: "public", web: Static)])"#,
-    )?;
-    assert!(format!("{:#}", build_contract::environment(&config, dir.path()).unwrap_err()).contains("invalid package"));
     Ok(())
 }
 
@@ -188,7 +122,7 @@ fn environment_rejects_runtime_versions_that_are_not_exact_patch_releases() -> R
 }
 
 #[test]
-fn environment_supplies_the_django_python_default_for_legacy_snapshots() -> Result<()> {
+fn environment_supplies_the_django_python_default_from_its_framework() -> Result<()> {
     let dir = tempdir()?;
     let mut config = Bones::for_site("atlas");
     config.runtime.template = "django".to_owned();
@@ -196,33 +130,25 @@ fn environment_supplies_the_django_python_default_for_legacy_snapshots() -> Resu
     let values = build_contract::environment(&config, dir.path())?;
     assert!(
         values.iter().any(|(key, value)| key == "PYTHON_VERSION" && value == "3.14.0"),
-        "legacy Django builds must select the framework-declared Python default"
+        "Django builds must select the framework-declared Python default"
     );
     Ok(())
 }
 
 #[test]
-fn environment_prefers_the_installed_framework_default_over_the_builtin() -> Result<()> {
+fn environment_uses_the_embedded_framework_setting_over_its_default() -> Result<()> {
     let dir = tempdir()?;
-    let definition = dir.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().context("missing framework parent")?)?;
-    fs::write(
-        &definition,
-        r#"Framework(
-    schema: 1,
-    id: "django",
-    name: "Legacy Django",
-    questions: [(key: "python_version", label: "Python version", kind: Text(default: "3.13.1"))],
-    variants: [(web_root: "public", web: Static)],
-)"#,
-    )?;
     let mut config = Bones::for_site("atlas");
     config.runtime.template = "django".to_owned();
+    let mut framework = framework::built_in::definition("django")?;
+    framework.settings.insert("python_version".into(), FrameworkValue::String("3.13.1".into()));
+    config.runtime.extra.insert("python_version".into(), serde_json::json!("3.13.1"));
+    config.framework = Some(framework);
 
     let values = build_contract::environment(&config, dir.path())?;
     assert!(
         values.iter().any(|(key, value)| key == "PYTHON_VERSION" && value == "3.13.1"),
-        "the installed definition must be authoritative over the built-in default"
+        "the project framework setting must be authoritative over its default"
     );
     Ok(())
 }

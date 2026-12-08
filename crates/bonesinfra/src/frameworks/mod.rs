@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Component, Path};
 
 use anyhow::{Context, Result, bail};
@@ -15,34 +14,28 @@ use crate::shell_quote;
 mod model;
 pub use model::{PhpFpmPlan, ProjectServicePlan, RuntimeInstaller, RuntimePlan, ServerPlan};
 
-/// Loads and interprets the project's installed framework definition.
+/// Interprets the framework definition embedded in the provisioning context.
 ///
 /// # Errors
 /// Returns an error for a missing or invalid definition, an unselected
 /// variant, or values that cannot be converted into a native runtime plan.
-pub fn plan(context: &ProvisioningContext, project_root: &Path) -> Result<RuntimePlan> {
-    let definition = project_root.join(paths::LOCAL_INFRA_DIR).join("framework/framework.ron");
-    if context.framework.is_empty() || context.framework == "custom" {
-        if !definition.is_file() {
-            return Ok(RuntimePlan::Custom);
-        }
-    }
-    let source = fs::read_to_string(&definition)
-        .with_context(|| format!("Installed framework definition {} is missing", definition.display()))?;
-    let framework = Framework::from_ron(&source)?;
+pub fn plan(context: &ProvisioningContext, _project_root: &Path) -> Result<RuntimePlan> {
+    let framework = context
+        .framework_definition
+        .as_ref()
+        .with_context(|| format!("config.ron does not contain a definition for framework {}", context.framework))?;
     if !context.framework.is_empty() && context.framework != framework.id {
         bail!(
-            "bonesdeploy.json selects framework {} but {} declares {}",
+            "config.ron selects framework {} but its embedded definition declares {}",
             context.framework,
-            definition.display(),
             framework.id
         );
     }
-    let values = Values::new(context, &framework);
-    let variant = select_variant(&framework, &values)?;
+    let values = Values::new(context, framework);
+    let variant = select_variant(framework, &values)?;
     match &variant.web {
         Web::Static => Ok(RuntimePlan::Static { root: variant.web_root.clone() }),
-        Web::Proxy { .. } => Ok(RuntimePlan::Server(server_plan(context, &framework, variant, &values)?)),
+        Web::Proxy { .. } => Ok(RuntimePlan::Server(server_plan(context, framework, variant, &values)?)),
         Web::FastCgi { version, template } => {
             let version = values.string(version)?;
             validate_php_version(&version)?;
@@ -182,22 +175,22 @@ fn runtime_installers(variant: &Variant, values: &Values<'_>) -> Result<Vec<Runt
                 })
             }
             Installer::Python => {
-                let has_selected_version = values.framework.question("python_version").is_some()
-                    || values.framework.defaults.values.contains_key("python_version")
-                    || values.context.extra.contains_key("python_version");
+                let has_selected_version = values.framework.question(names::PYTHON_VERSION).is_some()
+                    || values.framework.defaults.values.contains_key(names::PYTHON_VERSION)
+                    || values.context.extra.contains_key(names::PYTHON_VERSION);
                 let version = if has_selected_version {
-                    values.string("python_version")?
+                    values.string(names::PYTHON_VERSION)?
                 } else {
-                    built_in::default_version(&values.context.framework, "python_version")?
+                    built_in::default_version(&values.context.framework, names::PYTHON_VERSION)?
                         .with_context(|| {
-                            "framework definition installs Python without a version; set runtime.python_version in bonesdeploy.json"
+                            "framework definition installs Python without a version; set runtime.python_version in config.ron"
                         })?
                 };
                 mise::validate_version(&version)?;
                 Ok(RuntimeInstaller::Python { version })
             }
             Installer::Ruby => {
-                let version = values.string("ruby_version")?;
+                let version = values.string(names::RUBY_VERSION)?;
                 mise::validate_version(&version)?;
                 Ok(RuntimeInstaller::Ruby { version })
             }
@@ -356,16 +349,16 @@ impl<'a> Renderer<'a> {
             ("current", self.context.paths.current.clone()),
             ("releases", self.context.paths.releases.clone()),
             ("shared", self.context.paths.shared.clone()),
-            ("runtime_dir", self.context.paths.runtime_service_dir(&self.service.name)),
+            (names::RUNTIME_DIR, self.context.paths.runtime_service_dir(&self.service.name)),
             (
-                "site_url",
+                names::SITE_URL,
                 if self.context.domain.is_empty() {
                     "https://localhost".to_owned()
                 } else {
-                    format!("https://{}", self.context.domain)
+                    format!("{}{}", names::HTTPS_PREFIX, self.context.domain)
                 },
             ),
-            ("site_logs", self.context.paths.site_log_dir.clone()),
+            (names::SITE_LOGS, self.context.paths.site_log_dir.clone()),
             ("node", mise::site_binary(&self.context.paths.project_root, "node")),
             ("python", mise::site_binary(&self.context.paths.project_root, "python")),
             ("ruby", mise::site_binary(&self.context.paths.project_root, "ruby")),

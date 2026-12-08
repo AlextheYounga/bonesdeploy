@@ -19,9 +19,14 @@ pub fn collect_fresh_config(args: &super::Args) -> Result<config::Bones> {
 }
 
 fn existing_config() -> Result<Option<config::Bones>> {
-    let config_path = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_path = Path::new(paths::CONFIG_FILE);
     if config_path.is_file() {
         return config::load(config_path).map(Some);
+    }
+    if Path::new("bonesdeploy.json").is_file() {
+        anyhow::bail!(
+            "bonesdeploy.json is an old config format and is unsupported. Create a root config.ron with `bonesdeploy init`; automatic migration is not available."
+        );
     }
     Ok(None)
 }

@@ -109,11 +109,11 @@ impl DeployOperations for ProductionDeployOperations {
 }
 
 pub fn local_bones_load_error() -> String {
-    format!("Failed to load root {}", paths::BONESDEPLOY_CONFIG_FILE)
+    format!("Failed to load root {}", paths::CONFIG_FILE)
 }
 
 pub async fn run() -> Result<()> {
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
     let config = config::load(config_file).context(local_bones_load_error())?;
 
     println!(

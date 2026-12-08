@@ -9,7 +9,7 @@ use crate::infra::git;
 pub(super) fn ensure_project_ready() -> Result<()> {
     git::ensure_git_repository()?;
     let env_file = Path::new(paths::DOT_ENV);
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
     if !config_file.exists() || !env_file.exists() || !Path::new(paths::LOCAL_INFRA_DIR).is_dir() {
         bail!(PROJECT_SETUP_ERROR);
     }

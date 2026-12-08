@@ -1,16 +1,15 @@
 //! Shared local native build contract.
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::de::Error as DeError;
 use serde_json::Value;
 
-use crate::config::{Bones, RuntimeBackend, build_env, is_numbered_shell_script, variables};
-use crate::framework::{self, DEFINITION_PATH, Framework};
-use crate::{mise, paths};
+use crate::config::{Bones, RuntimeBackend, is_numbered_shell_script, variables};
+use crate::framework;
+use crate::{mise, names, paths};
 
 /// The immutable builder image used by local builds.
 pub const BUILDER_IMAGE: &str = paths::IMAGE_STORE_BASE_IMAGE;
@@ -86,6 +85,8 @@ const DERIVED_ENV_DENYLIST: &[&str] = &[
     "app.branch",
     "app.project_root",
     "runtime.permissions",
+    "framework",
+    "build.env",
     "runtime.backend",
     "runtime.node_version",
     "app.server.host",
@@ -95,61 +96,40 @@ const DERIVED_ENV_DENYLIST: &[&str] = &[
     "build.timeout_seconds",
 ];
 
-/// Projects safe derived configuration and committed `.env.build` values.
+/// Projects safe derived configuration and committed `build.env` values.
 /// Container-controlled variables cannot be overridden by project files.
 ///
 /// # Errors
-/// Returns an error when `.env.build` cannot be loaded or attempts to replace
+/// Returns an error when `build.env` contains invalid or reserved values, or attempts to replace
 /// a variable owned by the container contract.
-pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, String)>> {
+pub fn environment(cfg: &Bones, _source_context: &Path) -> Result<Vec<(String, String)>> {
     let mut values = derived_environment(cfg)?;
-    for (key, value) in build_env::load(source_context)? {
+    for (key, value) in &cfg.build.env {
         if variables::CONTAINER_CONTROLLED.contains(&key.as_str()) {
-            bail!(".env.build variable `{key}` is reserved for the build container contract");
+            bail!("build.env variable `{key}` is reserved for the build container contract");
         }
-        let runtime_key = match key.as_str() {
-            "NODE_VERSION" => Some("node_version"),
-            "PYTHON_VERSION" => Some("python_version"),
-            "RUBY_VERSION" => Some("ruby_version"),
-            _ => None,
-        };
-        if let Some(runtime_key) = runtime_key {
-            let selected = if runtime_key == "node_version" {
-                Some(cfg.runtime.node_version.as_str())
-            } else {
-                cfg.runtime.extra.get(runtime_key).and_then(serde_json::Value::as_str)
-            };
-            let matches_selected = match (runtime_key, selected) {
-                ("node_version", Some(selected)) => {
-                    value.strip_prefix('v').unwrap_or(&value) == selected.strip_prefix('v').unwrap_or(selected)
-                }
-                (_, Some(selected)) => selected == value,
-                (_, None) => false,
-            };
-            if !value.is_empty() && !matches_selected {
-                bail!(
-                    ".env.build `{key}` conflicts with runtime.{runtime_key}; select the version in bonesdeploy.json and remove this override"
-                );
-            }
-            continue;
+        if matches!(key.as_str(), "NODE_VERSION" | "PHP_VERSION" | "PYTHON_VERSION" | "RUBY_VERSION") {
+            bail!("build.env `{key}` is selected by the framework; change its setting in config.ron");
         }
         if key.starts_with("MISE_") {
-            bail!(".env.build `{key}` is reserved for the managed runtime installer");
+            bail!("build.env `{key}` is reserved for the managed runtime installer");
         }
-        values.push((key, value));
+        values.push((key.clone(), value.clone()));
     }
     mise::validate_version(&cfg.runtime.node_version)?;
     values.push(("NODE_VERSION".to_owned(), cfg.runtime.node_version.clone()));
-    let definition_path = source_context.join(DEFINITION_PATH);
+    if let Some(version) = runtime_version(cfg, names::PHP_VERSION)? {
+        values.push(("PHP_VERSION".to_owned(), version));
+    }
     let (build_packages, build_php_extensions, build_corepack) = match cfg.runtime.backend {
         RuntimeBackend::Docker => (String::new(), String::new(), true),
-        RuntimeBackend::Native => native_build_inputs(cfg, &definition_path)?,
+        RuntimeBackend::Native => native_build_inputs(cfg)?,
     };
     values.push((variables::BUILD_APT_PACKAGES.to_owned(), build_packages));
     values.push((variables::BUILD_PHP_EXTENSIONS.to_owned(), build_php_extensions));
     values.push((variables::BUILD_COREPACK.to_owned(), build_corepack.to_string()));
-    for (key, variable) in [("python_version", "PYTHON_VERSION"), ("ruby_version", "RUBY_VERSION")] {
-        if let Some(version) = runtime_version(cfg, source_context, key)? {
+    for (key, variable) in [(names::PYTHON_VERSION, "PYTHON_VERSION"), (names::RUBY_VERSION, "RUBY_VERSION")] {
+        if let Some(version) = runtime_version(cfg, key)? {
             mise::validate_version(&version)?;
             values.push((variable.to_owned(), version));
         }
@@ -162,70 +142,41 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
     Ok(values)
 }
 
-/// Resolves the build inputs a native build installs: the installed
-/// definition, filled from the built-in package for fields the definition
-/// predates, or the built-in package alone when no definition is installed.
+/// Resolves build inputs from the project definition, or a built-in definition
+/// for callers that have not loaded a project config.
 ///
 /// # Errors
 /// Returns an error when the installed definition is invalid, names a
 /// different framework than the selected template, or cannot be read.
-fn native_build_inputs(cfg: &Bones, definition_path: &Path) -> Result<(String, String, bool)> {
-    let installed = match fs::read_to_string(definition_path) {
-        Ok(source) => Some(Framework::from_ron(&source)?),
-        Err(error) if error.kind() == ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(error).with_context(|| format!("Failed to read {}", definition_path.display()));
+fn native_build_inputs(cfg: &Bones) -> Result<(String, String, bool)> {
+    if let Some(definition) = &cfg.framework {
+        definition.validate()?;
+        if !cfg.runtime.template.is_empty() && definition.id != cfg.runtime.template {
+            bail!("config.ron framework {} does not match selected framework {}", definition.id, cfg.runtime.template);
         }
-    };
-    let definition = match installed {
-        Some(definition) => {
-            if !cfg.runtime.template.is_empty() && definition.id != cfg.runtime.template {
-                bail!(
-                    "installed framework {} does not match selected framework {}",
-                    definition.id,
-                    cfg.runtime.template
-                );
-            }
-            Some(definition.with_build_input_fallbacks()?)
-        }
-        None => framework::built_in::find(&cfg.runtime.template)?,
-    };
-    let Some(definition) = definition else {
+        return Ok((
+            definition.build_packages.join(" "),
+            definition.build_php_extensions.join(" "),
+            definition.build_corepack,
+        ));
+    }
+    let Some(definition) = framework::built_in::find(&cfg.runtime.template)? else {
         return Ok((String::new(), String::new(), true));
     };
-    Ok((
-        definition.build_packages.unwrap_or_default().join(" "),
-        definition.build_php_extensions.unwrap_or_default().join(" "),
-        definition.build_corepack,
-    ))
+    Ok((definition.build_packages.join(" "), definition.build_php_extensions.join(" "), definition.build_corepack))
 }
 
-/// Resolves a managed runtime version the way provisioning does: explicit
-/// `runtime` configuration, then the installed framework definition, then the
-/// built-in framework default that keeps legacy snapshots building.
+/// Resolves the managed runtime version from project settings and definition.
 ///
 /// # Errors
 /// Returns an error when a configured or declared version is not a string or
-/// the installed definition cannot be read.
-fn runtime_version(cfg: &Bones, source_context: &Path, key: &str) -> Result<Option<String>> {
+fn runtime_version(cfg: &Bones, key: &str) -> Result<Option<String>> {
     if let Some(value) = cfg.runtime.extra.get(key) {
         let version = value.as_str().with_context(|| format!("runtime.{key} must be an exact version string"))?;
         return Ok(Some(version.to_owned()));
     }
-    let definition_path = source_context.join(DEFINITION_PATH);
-    let source = match fs::read_to_string(&definition_path) {
-        Ok(source) => source,
-        Err(error) if error.kind() == ErrorKind::NotFound => {
-            return framework::built_in::default_version(&cfg.runtime.template, key);
-        }
-        Err(error) => {
-            return Err(error).with_context(|| format!("Failed to read {}", definition_path.display()));
-        }
-    };
-    let definition = Framework::from_ron(&source)?;
-    let selects_definition = cfg.runtime.template.is_empty() || definition.id == cfg.runtime.template;
-    if selects_definition && let Some(version) = framework::built_in::declared_version(&definition, key)? {
-        return Ok(Some(version));
+    if let Some(definition) = &cfg.framework {
+        return framework::built_in::declared_version(definition, key);
     }
     framework::built_in::default_version(&cfg.runtime.template, key)
 }

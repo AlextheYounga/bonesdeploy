@@ -70,7 +70,7 @@ pub async fn run_next(format: GuideFormat) -> Result<()> {
 
 pub async fn build_report() -> Result<Report> {
     let project = config::repo_directory_name()?;
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
 
     if !config_file.exists() {
         return Ok(uninitialized_report(&project));

@@ -86,9 +86,8 @@ deployment is running.
 
 ## Bones Scaffolding
 ```
-bonesdeploy.json          # committed, non-secret BonesDeploy configuration
+config.ron                # committed framework, deployment, and public build configuration
 .env                      # gitignored application environment + four local BONES_* values
-.env.build                # committed, non-secret build inputs
 infra/secrets/.env.gpg    # encrypted production application environment
 deployment/
 ├── build/
@@ -102,67 +101,70 @@ BonesInfra is a native Rust provisioning library under `crates/bonesinfra/src/`.
 
 ### Project Configuration and Environment
 Rust is the sole parser of project configuration. Committed, non-secret settings
-live in `bonesdeploy.json`; the gitignored root `.env` stores application values
+live in `config.ron`; the gitignored root `.env` stores application values
 plus four local `BONES_*` values: host, domain, email, and Borg passphrase.
 
-- `bonesdeploy.json` owns project identity, SSH user and port, deployment branch,
-  framework and runtime settings, build limits, and backup schedule/retention.
+- `config.ron` owns project identity, SSH user and port, deployment branch,
+  framework capabilities and answers, build settings, and backup schedule/retention.
 - `LocalEnvironment` preserves application-owned `.env` content and overlays
   `BONES_HOST`, `BONES_DOMAIN`, `BONES_EMAIL`, and `BONES_BORG_PASSPHRASE`.
 - `ProductionEnvironment` is the decrypted `infra/secrets/.env.gpg`, conceptually `.env.production`, published to the host as `shared/.env` only by `bonesdeploy secrets push`. It contains application runtime keys and never `BONES_*` keys.
 
-Build-only public settings live in the committed `.env.build`. Framework templates declare `NODE_VERSION`; when set, this value is passed to build scripts as `NODE_VERSION` and takes precedence over version files in the repository. Provisioning defaults to `24.19.0`.
+Public build inputs live in `deployment.build.env` in `config.ron`.
+Framework runtime versions and answers live in `config.ron` under
+`framework.settings`. Provisioning defaults to `24.19.0`.
 
 BonesDeploy does not select or provision built-in databases and caches. Native
 sites use independently managed services. Compose sites declare supporting
 services in their Compose file.
 
-Example local `.env` block:
+Example local `.env`:
 ```dotenv
 # Local environment for the application.
 APP_URL=http://app.example.test
 
-# >>> BonesDeploy local configuration >>>
 BONES_HOST=deploy.example.com
 BONES_DOMAIN=app.example.com
 BONES_EMAIL=ops@example.com
 BONES_BORG_PASSPHRASE=<generated>
-# <<< BonesDeploy local configuration <<<
 ```
 
 ### Build-time configuration
-`.env.build` at the project root declares non-secret values injected into the build container at build time. It is committed to Git and parsed without shell evaluation.
+`deployment.build.env` in `config.ron` declares non-secret values injected into
+the build container at build time.
 
 ```env
-# .env.build
-# Committed, non-secret values used while building this project.
-# Do not place passwords, tokens, or private keys here.
-NEXT_PUBLIC_API_URL=https://api.example.com
-NEXT_PUBLIC_SITE_NAME=Example
-# Laravel only: pin the Composer release used by the build.
-COMPOSER_VERSION=2.8.12
+Config(
+    schema: 1,
+    framework: Framework(...),
+    deployment: Deployment(
+        build: Build(env: {
+            "NEXT_PUBLIC_API_URL": "https://api.example.com",
+            "NEXT_PUBLIC_SITE_NAME": "Example",
+        }),
+    ),
+)
 ```
 
 Rules:
-- `.env.build` is committed to Git and visible in plaintext.
-- It is never copied into runtime `shared/`.
-- Missing `.env.build` means no additional build variables — existing projects do not break.
+- `config.ron` is committed to Git and visible in plaintext.
+- Build values are never copied into runtime `shared/`.
 - `BONES_*` names are reserved and cannot be used.
 - Duplicate keys and invalid names fail clearly during the build.
 
 The build environment consists of:
 1. Existing generic variables (`PROJECT_NAME`, `WEB_ROOT`, etc.).
-2. Values from committed `.env.build`.
+2. Values from `deployment.build.env` in `config.ron`.
 3. Safe derived `BONES_*` values projected directly from local `Bones`
    configuration.
 4. Fixed internal values such as `BUILD_CACHE_DIR`.
 
 Laravel builds use Composer `2.8.12` by default. Set `COMPOSER_VERSION` in
-`.env.build` to select another stable `x.y.z` Composer release compatible with
+`deployment.build.env` to select another stable `x.y.z` Composer release compatible with
 the selected PHP version. Builds download the pinned PHAR directly with curl,
 verify its SHA-256 checksum, and use bounded network timeouts.
 
-Derived `BONES_*` values win over `.env.build` collisions because they represent
+Derived `BONES_*` values win over build environment collisions because they represent
 canonical local Bones configuration. Separately, config sync sends a narrow
 `RemoteDeploymentConfig` containing release retention and only the selected
 backend's remotely consumed values. The encrypted `infra/secrets/.env.gpg` is
@@ -175,7 +177,7 @@ BonesRemote control-plane configuration.
 `bonesdeploy update` calls the native `bonesinfra::patches` boundary after each local or remote binary update. Rust owns version gates, safe local migrations, remote RustInfra marker operations, and per-project/per-scope completion markers. Completed patches are recorded per project and scope, so interrupted updates retry safely without rerunning successful patches. Local markers use the project data directory; remote markers use `/var/lib/bonesdeploy/patches/<site>/`. `--skip-local` and `--skip-remote` also skip their respective patches.
 
 ### Scheduled Backups
-Newly initialized projects get one encrypted Borg repository per site at `/var/lib/bonesdeploy/backups/<site>.borg` (`repokey-blake2`). `bonesdeploy init` generates `BONES_BORG_PASSPHRASE` in `.env`; schedule and retention live in `bonesdeploy.json`. Re-initializing preserves both. Server setup installs Borg. Site provisioning writes the passphrase to the root-only `/root/.config/bonesremote/sites/<site>/.borg_passphrase` (mode `0600`), creates the repository, and renders `/etc/cron.d/bonesdeploy-<site>-backup` from the configured schedule.
+Newly initialized projects get one encrypted Borg repository per site at `/var/lib/bonesdeploy/backups/<site>.borg` (`repokey-blake2`). `bonesdeploy init` generates `BONES_BORG_PASSPHRASE` in `.env`; schedule and retention live in `config.ron`. Re-initializing preserves both. Server setup installs Borg. Site provisioning writes the passphrase to the root-only `/root/.config/bonesremote/sites/<site>/.borg_passphrase` (mode `0600`), creates the repository, and renders `/etc/cron.d/bonesdeploy-<site>-backup` from the configured schedule.
 
 The cron entry runs `bonesremote backup run --site <site> --keep-days <retention>` as root, piped to journald through `systemd-cat`; there is no user-facing backup command and no other trigger. Each run archives only the site's `shared/` directory under the site lock as `<site>_<YYYYMMDD_HHMMSS>` (UTC), then prunes archives older than the configured retention (default 30 days). Projects without a passphrase (initialized before this feature) keep their previous behavior. Backups are local to the deployment server: external replication, restoration workflows, and database dumps are the user's responsibility and are not automated.
 
@@ -189,7 +191,7 @@ operation; a value of `0` leaves those operations unbounded. Failed or timed-out
 native builds restore mounted ownership before their temporary container state is
 removed. Compose builds similarly clean up their generated release image tags.
 build receives fixed public contract metadata and values explicitly declared in
-the committed `.env.build`; it does not inherit ambient variables or receive the
+`deployment.build.env`; it does not inherit ambient variables or receive the
 root `.env`, runtime environment, credentials, host home, SSH agent, or Docker
 socket.
 
@@ -210,7 +212,7 @@ resumable upload are deferred; the current transport is a complete artifact
 over SSH with a verified manifest and payload digest.
 
 ### Deployment Folder
-This folder stores build and prepare scripts. Build scripts live in `deployment/build/`, must use the `NN_name.sh` convention (for example, `01_install_deps.sh`, `02_run_build.sh`), and run in lexical order in local Docker with `cwd=/workspace/source`. Other files, including `README.md`, are ignored. The build container receives the exported source tree, scoped local cache, fixed public contract metadata, and committed public `.env.build` values. It does not receive the root `.env`, runtime secrets, `shared/`, `current`, `releases/`, any production application repository, host home, SSH agent, credential stores, or Docker socket. Prepare scripts live in `deployment/prepare/`, use the same naming convention, run in lexical order as the site runtime user with `cwd` set to a runtime-owned candidate release, and are the right place for migrations, cache warmups, and other runtime-state work.
+This folder stores build and prepare scripts. Build scripts live in `deployment/build/`, must use the `NN_name.sh` convention (for example, `01_install_deps.sh`, `02_run_build.sh`), and run in lexical order in local Docker with `cwd=/workspace/source`. Other files, including `README.md`, are ignored. The build container receives the exported source tree, scoped local cache, fixed public contract metadata, and public values from `deployment.build.env` in `config.ron`. It does not receive the root `.env`, runtime secrets, `shared/`, `current`, `releases/`, any production application repository, host home, SSH agent, credential stores, or Docker socket. Prepare scripts live in `deployment/prepare/`, use the same naming convention, run in lexical order as the site runtime user with `cwd` set to a runtime-owned candidate release, and are the right place for migrations, cache warmups, and other runtime-state work.
 
 ## Crate Structure
 This Cargo workspace has four crates under `crates/`:
@@ -261,8 +263,8 @@ bonesdeploy/
 ### Framework Packages
 Built-in framework packages live under `crates/bonesdeploy-core/frameworks/<fw>/`
 directories. Each package installs a validated
-`infra/framework/framework.ron`, optional package templates and environment
-examples under `infra/framework/`, and build or prepare scripts under
+`infra/framework/framework.ron` source definition, optional package templates
+under `infra/framework/`, and build or prepare scripts under
 `infra/deployment/`. A local package directory passed to
 `bonesdeploy init --template <directory>` uses the same contract:
 
@@ -320,18 +322,18 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 
 ### BonesDeploy CLI Commands
 - **init**:
-  - Loads `bonesdeploy.json` plus root `.env`, or collects user input via prompts.
+  - Loads `config.ron` plus root `.env`, or collects user input via prompts.
   - Validates the project name, host, SSH port, and Git branch before writing project configuration or scaffolding.
-  - For fresh init, waits until prompts complete before writing `bonesdeploy.json`, root `.env`, committed `.env.build`, and `infra/`.
-  - Updates `.gitignore` to keep `.env` local while leaving `.env.build` trackable.
+  - For fresh init, waits until prompts complete before writing `config.ron`, root `.env`, and `infra/`.
+  - Updates `.gitignore` to keep `.env` local.
   - Prints next-step guidance to run `bonesdeploy server setup --yes` and `bonesdeploy site setup --yes` before first deploy.
-  - Saves public settings to `bonesdeploy.json` and host, domain, email, and backup passphrase to root `.env`.
-  - Framework selection and questions come from the built-in or local package's `infra/framework/framework.ron`. BonesDeploy installs package assets under `infra/framework/` and `infra/deployment/`, plus managed shared BonesInfra templates under `infra/templates/`.
-  - `--template <name>` selects a built-in package and `--template <directory>` selects a local package. `--framework-var <key=value>` (repeated) overrides package variables; answers are validated against the package's question schema before writing `bonesdeploy.json`.
+  - Saves public settings to `config.ron` and host, domain, email, and backup passphrase to root `.env`.
+  - Framework selection, definition, and answers are saved into `config.ron`; package templates and scripts are installed under `infra/`.
+  - `--template <name>` selects a built-in package and `--template <directory>` selects a local package. `--framework-var <key=value>` (repeated) overrides package variables; answers are validated against the package's question schema before writing `config.ron`.
 
 - **doctor**
   - Root `bonesdeploy doctor` runs both `server doctor` and `site doctor`, reporting both failures when necessary.
-  - `bonesdeploy site doctor --local` checks `bonesdeploy.json`, local root `.env`, `infra/`, and numbered deployment scripts.
+  - `bonesdeploy site doctor --local` checks `config.ron`, local root `.env`, `infra/`, and numbered deployment scripts.
    - Site remote checks open a privileged SSH session, synchronize the narrow backend-specific control-plane snapshot to `/srv/conf/<site>/bones.json`, then run `bonesremote doctor --site <project>`.
     - `bonesremote doctor --site <project>` requires root and reads the synchronized `/srv/conf/<project>/bones.json` snapshot for the runtime backend and Docker ingress port (missing snapshot is reported as pending with guidance). It checks AppArmor availability, imported control-plane state under `/root/.config/bonesremote/sites/<project>/`, runtime user/group constraints, `shared/` and `releases/` layout, and `<project>-nginx.service`. Docker daemon and image checks run only when the synchronized descriptor declares the Docker backend — never inferred from `/run/<site>`.
     - The security audit is read-only and fail-closed. It verifies site identity isolation (unique UIDs/GIDs, no login shells, no cross-site group membership, deploy not in runtime groups), runtime sudo absence, privileged configuration root-control (recursively inspecting systemd, sudoers, nginx, AppArmor, and BonesRemote state plus their parent chains without following symlink targets), and release activation (current must be a valid symlink resolving inside the site's releases directory; active release roots and activation parents must be immutable to the runtime identity). `bonesremote doctor --site <project> --exhaustive` additionally inspects every entry in that active release for permission drift; this can take time on large releases. BonesInfra renders and validates the deploy-user sudoers policy during provisioning rather than probing with fabricated commands during doctor. POSIX ACLs on protected paths are detected through extended attributes and reported as UNVERIFIED. Supplementary groups are collected through `id -G`. Required evidence that cannot be collected is reported as UNVERIFIED and causes doctor to fail.
@@ -392,7 +394,7 @@ downloads the matching static `x86_64` `bonesremote` asset. ARM hosts fail
 clearly because release binaries currently support only `x86_64` Debian/Ubuntu.
 
 - **site runtime**:
-  - Reapplies the configured runtime settings from `bonesdeploy.json` to the host and provisions the selected framework's runtime.
+  - Reapplies the configured runtime settings from `config.ron` to the host and provisions the selected framework's runtime.
     - Calls native `bonesinfra::provisioning::apply_runtime` against the configured host as the configured `ssh_user`.
   - Native server frameworks and Compose runtimes execute a phased plan: the slow package or language-runtime install runs beside independent filesystem, systemd, nginx, and AppArmor configuration, and service activation waits for both chains.
   - Native sites run project and framework provisioning. Compose sites configure Docker's official Debian/Ubuntu apt repository, install Docker Engine and the Compose plugin, render the generic Compose systemd unit, and optionally configure nginx for `runtime.compose_port`.

@@ -9,11 +9,28 @@ use super::file::atomic_write;
 use super::local_env::{LoadedLocal, load_sensitive_environment};
 use super::model::{App, Backup, Bones, Build, Runtime, RuntimeBackend, parse_port, validate_host, validate_runtime};
 use super::validation::{validate_domain, validate_email, validate_project_name};
+use crate::framework::{DEFINITION_PATH, Framework, FrameworkValue};
+use crate::names::NODE_VERSION;
 use crate::paths;
+use ron::ser::{PrettyConfig, to_string_pretty};
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Config {
+    schema: u16,
+    framework: Framework,
+    deployment: Deployment,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self { schema: 1, framework: Framework::custom(), deployment: Deployment::default() }
+    }
+}
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
-struct ProjectConfig {
+struct Deployment {
     app: ProjectApp,
     runtime: ProjectRuntime,
     build: ProjectBuild,
@@ -24,15 +41,18 @@ struct ProjectConfig {
 #[serde(default, deny_unknown_fields)]
 struct ProjectRuntime {
     backend: RuntimeBackend,
+    #[serde(skip_serializing)]
     template: String,
+    #[serde(skip_serializing)]
     web_root: String,
+    #[serde(skip_serializing)]
     node_version: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing)]
     permissions: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     compose_port: Option<u16>,
     compose_wait_timeout: u16,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(skip_serializing)]
     extra: BTreeMap<String, serde_json::Value>,
 }
 
@@ -107,11 +127,13 @@ struct ProjectBackup {
 #[serde(default, deny_unknown_fields)]
 struct ProjectBuild {
     timeout_seconds: u64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    env: BTreeMap<String, String>,
 }
 
 impl Default for ProjectBuild {
     fn default() -> Self {
-        Self { timeout_seconds: Build::default().timeout_seconds }
+        Self { timeout_seconds: Build::default().timeout_seconds, env: BTreeMap::new() }
     }
 }
 
@@ -122,47 +144,90 @@ impl Default for ProjectBackup {
     }
 }
 
-impl From<&Bones> for ProjectConfig {
+impl From<&Bones> for Config {
     fn from(config: &Bones) -> Self {
+        let mut framework = config.framework.clone().unwrap_or_else(Framework::custom);
+        framework.settings = config
+            .runtime
+            .extra
+            .iter()
+            .filter_map(|(key, value)| {
+                let value = match value {
+                    serde_json::Value::String(value) => FrameworkValue::String(value.clone()),
+                    serde_json::Value::Bool(value) => FrameworkValue::Bool(*value),
+                    serde_json::Value::Number(value) => FrameworkValue::Integer(value.as_i64()?),
+                    _ => return None,
+                };
+                Some((key.clone(), value))
+            })
+            .collect();
+        framework.settings.insert(NODE_VERSION.to_owned(), FrameworkValue::String(config.runtime.node_version.clone()));
         Self {
-            app: ProjectApp {
-                project_name: config.project_name.clone(),
-                ssh_user: config.ssh_user.clone(),
-                port: config.port.clone(),
-                branch: config.branch.clone(),
-                releases_keep: config.releases_keep,
-            },
-            runtime: ProjectRuntime::from(config.runtime.clone()),
-            build: ProjectBuild { timeout_seconds: config.build.timeout_seconds },
-            backup: ProjectBackup {
-                schedule: config.backup.schedule.clone(),
-                retention_days: config.backup.retention_days,
+            schema: 1,
+            framework,
+            deployment: Deployment {
+                app: ProjectApp {
+                    project_name: config.project_name.clone(),
+                    ssh_user: config.ssh_user.clone(),
+                    port: config.port.clone(),
+                    branch: config.branch.clone(),
+                    releases_keep: config.releases_keep,
+                },
+                runtime: ProjectRuntime::from(config.runtime.clone()),
+                build: ProjectBuild { timeout_seconds: config.build.timeout_seconds, env: config.build.env.clone() },
+                backup: ProjectBackup {
+                    schedule: config.backup.schedule.clone(),
+                    retention_days: config.backup.retention_days,
+                },
             },
         }
     }
 }
 
-impl ProjectConfig {
-    fn into_bones(self) -> Bones {
-        let project_name = self.app.project_name;
-        Bones {
+impl Config {
+    fn into_bones(self) -> Result<Bones> {
+        let project_name = self.deployment.app.project_name.clone();
+        let mut runtime: Runtime = self.deployment.runtime.into();
+        {
+            runtime.template = self.framework.id.clone();
+            runtime.extra = self
+                .framework
+                .settings
+                .iter()
+                .map(|(key, value)| {
+                    let value = match value {
+                        FrameworkValue::String(value) => serde_json::Value::String(value.clone()),
+                        FrameworkValue::Bool(value) => serde_json::Value::Bool(*value),
+                        FrameworkValue::Integer(value) => serde_json::json!(value),
+                    };
+                    (key.clone(), value)
+                })
+                .collect();
+            runtime.web_root = self.framework.selected_variant()?.web_root.clone();
+            runtime.node_version = match self.framework.settings.get(NODE_VERSION) {
+                Some(FrameworkValue::String(version)) => version.clone(),
+                _ => self.framework.defaults.node_version.clone().unwrap_or_else(super::model::default_node_version),
+            };
+        }
+        Ok(Bones {
+            framework: Some(self.framework),
             app: App {
                 project_root: paths::default_project_root_for(&project_name),
                 project_name,
-                ssh_user: self.app.ssh_user,
-                port: self.app.port,
-                branch: self.app.branch,
-                releases_keep: self.app.releases_keep,
+                ssh_user: self.deployment.app.ssh_user,
+                port: self.deployment.app.port,
+                branch: self.deployment.app.branch,
+                releases_keep: self.deployment.app.releases_keep,
                 ..App::default()
             },
-            runtime: self.runtime.into(),
-            build: Build { timeout_seconds: self.build.timeout_seconds },
+            runtime,
+            build: Build { timeout_seconds: self.deployment.build.timeout_seconds, env: self.deployment.build.env },
             backup: Backup {
-                schedule: self.backup.schedule,
-                retention_days: self.backup.retention_days,
+                schedule: self.deployment.backup.schedule,
+                retention_days: self.deployment.backup.retention_days,
                 ..Backup::default()
             },
-        }
+        })
     }
 }
 
@@ -181,9 +246,13 @@ pub fn load(path: &Path) -> Result<Bones> {
 /// Returns an error when either file cannot be read or contains invalid values.
 pub fn load_local(path: &Path) -> Result<LoadedLocal> {
     let content = fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
-    let project: ProjectConfig =
-        serde_json::from_str(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
-    let mut config = project.into_bones();
+    reject_previous_layout_files(path)?;
+    let project: Config = ron::from_str(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
+    if project.schema != 1 {
+        bail!("Unsupported config.ron schema {}", project.schema);
+    }
+    project.framework.validate()?;
+    let mut config = project.into_bones()?;
     let env_path = path.parent().unwrap_or_else(|| Path::new(".")).join(paths::DOT_ENV);
     let applications = load_sensitive_environment(&mut config, &env_path)?;
     validate_project_name(&config.project_name)?;
@@ -199,16 +268,34 @@ pub fn load_local(path: &Path) -> Result<LoadedLocal> {
         validate_email(&config.email)?;
     }
     validate_runtime(&config.runtime)?;
+    super::build_env::validate_entries(&config.build.env)?;
     Ok(LoadedLocal { environment: config, applications })
 }
 
-/// Atomically writes the non-sensitive portion of project configuration as JSON.
+fn reject_previous_layout_files(config_path: &Path) -> Result<()> {
+    let root = config_path.parent().unwrap_or_else(|| Path::new("."));
+    for (previous_file, replacement) in [
+        ("bonesdeploy.json", "config.ron"),
+        (".env.build", "deployment.build.env in config.ron"),
+        (DEFINITION_PATH, "the framework field in config.ron"),
+    ] {
+        if root.join(previous_file).exists() {
+            bail!(
+                "Previous project file `{previous_file}` is unsupported; store its settings in {replacement} and remove the old file"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Atomically writes the non-sensitive portion of project configuration as RON.
 ///
 /// # Errors
 /// Returns an error when serialization or writing fails.
 pub fn write_project_config(config: &Bones, path: &Path) -> Result<()> {
-    let mut content = serde_json::to_string_pretty(&ProjectConfig::from(config))
+    let serialized = to_string_pretty(&Config::from(config), PrettyConfig::default())
         .context("Failed to serialize BonesDeploy project configuration")?;
+    let mut content = format!("Config{serialized}");
     content.push('\n');
     atomic_write(path, content.as_bytes())
 }

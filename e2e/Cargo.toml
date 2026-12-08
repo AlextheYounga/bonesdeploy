@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.103"
+bonesdeploy-core = { path = "../crates/bonesdeploy-core" }
 mdpack = "0.1.2"
 serde_json = "1.0.150"
 

@@ -5,6 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use bonesdeploy_core::config;
 
 use crate::session::Session;
 use crate::{keep_artifacts, scratch_dir, status_ok, unique_suffix};
@@ -34,7 +35,7 @@ impl SampleProject {
     }
 
     pub fn assert_infrastructure(&self, template: &str) -> Result<()> {
-        for path in [".env", ".env.build", "infra/secrets/.env.gpg"] {
+        for path in [".env", "config.ron", "infra/secrets/.env.gpg"] {
             if !self.dir.join(path).is_file() {
                 bail!("{template} fixture is missing generated {path}");
             }
@@ -57,28 +58,19 @@ impl SampleProject {
     }
 
     pub fn pin_node_version(&self, version: &str) -> Result<()> {
-        let path = self.dir.join(".env.build");
-        let source = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path.display()))?;
-        let mut found = false;
-        let mut updated = String::with_capacity(source.len() + version.len());
-        for line in source.split_inclusive('\n') {
-            let content = line.strip_suffix('\n').unwrap_or(line);
-            let (content, line_ending) = content
-                .strip_suffix('\r')
-                .map_or_else(|| (content, if line.ends_with('\n') { "\n" } else { "" }), |content| (content, "\r\n"));
-
-            if !found && content.starts_with("NODE_VERSION=") {
-                updated.push_str(&format!("NODE_VERSION={version}{line_ending}"));
-                found = true;
-            } else {
-                updated.push_str(line);
-            }
+        let path = self.dir.join("config.ron");
+        let mut project = config::load(&path)?;
+        let Some(framework) = project.framework.as_mut() else {
+            bail!("config.ron has no framework definition in {}", self.dir.display());
+        };
+        let Some(setting) = framework.settings.get_mut("node_version") else {
+            bail!("config.ron has no node_version setting in {}", self.dir.display());
+        };
+        if !matches!(setting, bonesdeploy_core::framework::FrameworkValue::String(_)) {
+            bail!("config.ron node_version setting is not a string in {}", self.dir.display());
         }
-
-        if !found {
-            bail!(".env.build does not contain a NODE_VERSION assignment in {}", self.dir.display());
-        }
-        fs::write(&path, updated).with_context(|| format!("Failed to write {}", path.display()))?;
+        *setting = bonesdeploy_core::framework::FrameworkValue::String(version.to_owned());
+        config::write_project_config(&project, &path)?;
         Ok(())
     }
 

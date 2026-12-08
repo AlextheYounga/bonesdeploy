@@ -11,9 +11,6 @@ use crate::paths;
 
 pub(crate) mod keys;
 
-const BEGIN: &str = "# >>> BonesDeploy local configuration >>>";
-const END: &str = "# <<< BonesDeploy local configuration <<<";
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParsedDotEnv {
     pub managed: BTreeMap<String, String>,
@@ -37,25 +34,8 @@ pub struct LoadedLocal {
 /// unmatched blocks, or duplicates.
 pub fn parse_dotenv(content: &str) -> Result<ParsedDotEnv> {
     let mut parsed = ParsedDotEnv { managed: BTreeMap::new(), applications: BTreeMap::new(), needs_rewrite: false };
-    let mut in_block = false;
-    let mut saw_block = false;
     for (number, raw) in content.lines().enumerate() {
         let trimmed = raw.trim();
-        if trimmed == BEGIN {
-            if in_block {
-                bail!("Nested BonesDeploy block on line {}", number + 1);
-            }
-            in_block = true;
-            saw_block = true;
-            continue;
-        }
-        if trimmed == END {
-            if !in_block {
-                bail!("Unexpected BonesDeploy block end on line {}", number + 1);
-            }
-            in_block = false;
-            continue;
-        }
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
@@ -69,27 +49,18 @@ pub fn parse_dotenv(content: &str) -> Result<ParsedDotEnv> {
         let value = strip_quotes(value.trim()).to_string();
         if let Some(logical) = key.strip_prefix(keys::MANAGED_PREFIX) {
             if !keys::LOCAL.contains(&logical) {
-                bail!(
-                    "BONES_{logical} is not a local setting; place public configuration in {}",
-                    paths::BONESDEPLOY_CONFIG_FILE
-                );
+                bail!("BONES_{logical} is not a local setting; place public configuration in {}", paths::CONFIG_FILE);
             }
             if parsed.managed.insert(logical.to_string(), value).is_some() {
                 bail!("Duplicate .env key `{key}` on line {}", number + 1);
             }
         } else {
-            if in_block {
-                bail!("BonesDeploy block key `{key}` must start with BONES_");
-            }
             if parsed.applications.insert(key.to_string(), value).is_some() {
                 bail!("Duplicate .env key `{key}` on line {}", number + 1);
             }
         }
     }
-    if in_block {
-        bail!("Unclosed BonesDeploy block");
-    }
-    parsed.needs_rewrite = !saw_block;
+    parsed.needs_rewrite = keys::LOCAL.iter().any(|key| !parsed.managed.contains_key(*key));
     Ok(parsed)
 }
 
@@ -131,49 +102,60 @@ pub fn write_local_environment(config: &Bones, path: &Path) -> Result<()> {
         Err(error) => return Err(error).with_context(|| format!("Failed to read {}", path.display())),
     };
     parse_dotenv(&old)?;
-    let mut application = retain_application_text(&old);
-    if application.trim().is_empty() {
-        application = String::from("# Local environment for the application.\n");
-    }
-    let application = application.trim_end_matches(['\r', '\n']);
-    let mut output = format!("{application}\n\n{BEGIN}\n");
+    let mut output = replace_managed_lines(&old, config)?;
     for (key, value) in [
         (keys::HOST, config.host.as_str()),
         (keys::DOMAIN, config.domain.as_str()),
         (keys::EMAIL, config.email.as_str()),
         (keys::BORG_PASSPHRASE, config.backup.passphrase.as_str()),
     ] {
-        append_value(&mut output, key, value)?;
+        if !output.lines().any(|line| line.trim_start().starts_with(&format!("{}{}=", keys::MANAGED_PREFIX, key))) {
+            append_value(&mut output, key, value)?;
+        }
     }
-    output.push_str(END);
-    output.push('\n');
     atomic_write(path, output.as_bytes())
 }
 
-fn retain_application_text(content: &str) -> String {
+fn replace_managed_lines(content: &str, config: &Bones) -> Result<String> {
+    let managed = [
+        (keys::HOST, config.host.as_str()),
+        (keys::DOMAIN, config.domain.as_str()),
+        (keys::EMAIL, config.email.as_str()),
+        (keys::BORG_PASSPHRASE, config.backup.passphrase.as_str()),
+    ]
+    .into_iter()
+    .collect::<BTreeMap<_, _>>();
     let mut output = String::new();
-    let mut in_block = false;
+    let mut found = BTreeMap::new();
     for raw in content.split_inclusive('\n') {
-        let line = raw.trim_end_matches(['\r', '\n']).trim();
-        if line == BEGIN {
-            in_block = true;
+        let trimmed = raw.trim();
+        if matches!(trimmed, "# >>> BonesDeploy local configuration >>>" | "# <<< BonesDeploy local configuration <<<")
+        {
             continue;
         }
-        if line == END {
-            in_block = false;
-            continue;
-        }
-        if in_block {
-            continue;
-        }
-        if let Some((key, _)) = line.split_once('=') {
-            if key.trim().strip_prefix(keys::MANAGED_PREFIX).is_some_and(|key| keys::LOCAL.contains(&key)) {
-                continue;
+        if let Some((key, _)) = trimmed.split_once('=') {
+            if let Some(logical) = key.trim().strip_prefix(keys::MANAGED_PREFIX) {
+                if let Some(value) = managed.get(logical) {
+                    append_value(&mut output, logical, value)?;
+                    if raw.ends_with('\n') && !output.ends_with('\n') {
+                        output.push('\n');
+                    }
+                    found.insert(logical, ());
+                    continue;
+                }
             }
         }
         output.push_str(raw);
     }
-    output
+    for (key, value) in managed {
+        if !found.contains_key(key) {
+            if !output.is_empty() && !output.ends_with('\n') {
+                output.push('\n');
+            }
+            append_value(&mut output, key, value)?;
+        }
+    }
+    Ok(output)
 }
 
 fn append_value(output: &mut String, key: &str, value: &str) -> Result<()> {

@@ -7,12 +7,13 @@ use std::ops::{Deref, DerefMut};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::framework::Framework;
+use crate::names::{PYTHON_VERSION, RUBY_VERSION};
 use crate::paths;
 
-pub const PROJECT_SETUP_ERROR: &str =
-    "bonesdeploy.json, root .env, and infra/ are required. Run `bonesdeploy init` first.";
-pub const RUNTIME_PYTHON_VERSION: &str = "python_version";
-pub const RUNTIME_RUBY_VERSION: &str = "ruby_version";
+pub const PROJECT_SETUP_ERROR: &str = "config.ron, root .env, and infra/ are required. Run `bonesdeploy init` first.";
+pub const RUNTIME_PYTHON_VERSION: &str = PYTHON_VERSION;
+pub const RUNTIME_RUBY_VERSION: &str = RUBY_VERSION;
 pub const BACKUP_SCHEDULE_DEFAULT: &str = "0 0 * * *";
 pub const BACKUP_RETENTION_DAYS_DEFAULT: u16 = 30;
 pub const COMPOSE_WAIT_TIMEOUT_DEFAULT: u16 = 120;
@@ -88,6 +89,8 @@ pub struct Bones {
     pub runtime: Runtime,
     pub build: Build,
     pub backup: Backup,
+    /// The project-local framework definition embedded in config.ron.
+    pub framework: Option<Framework>,
 }
 
 impl Bones {
@@ -226,11 +229,15 @@ pub struct Build {
     /// `0` disables the timeout.
     #[serde(default = "default_build_timeout_seconds")]
     pub timeout_seconds: u64,
+    /// Public values injected into local build scripts.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
 }
 
 impl Default for Build {
     fn default() -> Self {
-        Self { timeout_seconds: BUILD_TIMEOUT_SECONDS_DEFAULT }
+        Self { timeout_seconds: BUILD_TIMEOUT_SECONDS_DEFAULT, env: BTreeMap::new() }
     }
 }
 

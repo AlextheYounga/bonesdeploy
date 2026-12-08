@@ -60,19 +60,40 @@ fn materializes_base_bones_assets() -> Result<()> {
     assert!(!repo.join(".bones").exists());
     assert!(!repo.join("bones.toml").exists());
 
-    let env_build = repo.join(".env.build");
-    assert!(env_build.is_file(), ".env.build should be created");
-    let env_build_content = fs::read_to_string(&env_build)?;
-    assert!(env_build_content.contains("Do not place passwords"));
-
-    let gitignore = fs::read_to_string(repo.join(".gitignore"))?;
-    assert!(gitignore.lines().any(|line| line.trim() == "!.env.build"));
+    let config = fs::read_to_string(repo.join("config.ron"))?;
+    assert!(config.starts_with("Config("));
+    assert!(config.contains("deployment:"));
 
     let gitignore = fs::read_to_string(repo.join(".gitignore"))?;
     assert!(gitignore.lines().any(|line| line.trim() == ".env"));
     assert!(gitignore.lines().any(|line| line.trim() == "infra/secrets/.env.gpg"));
     assert!(!atlas_config_root(&env).exists());
 
+    Ok(())
+}
+
+#[test]
+fn init_rejects_old_bonesdeploy_json_with_a_clear_message() -> Result<()> {
+    let env = TestEnv::new()?;
+    fs::write(env.repo().join("bonesdeploy.json"), "{}")?;
+
+    let output = env.run(&[
+        "init",
+        "--non-interactive",
+        "--project-name",
+        "atlas",
+        "--host",
+        "deploy.example.com",
+        "--template",
+        "none",
+    ])?;
+
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("bonesdeploy.json is an old config format and is unsupported"),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     Ok(())
 }
 
@@ -93,7 +114,7 @@ fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() ->
     ])?;
 
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
-    assert!(fs::read_to_string(env.repo().join("bonesdeploy.json"))?.contains("\"backend\": \"docker\""));
+    assert!(fs::read_to_string(env.repo().join("config.ron"))?.contains("backend: docker"));
     assert!(!env.repo().join("infra/framework").exists());
 
     Ok(())
@@ -117,11 +138,10 @@ fn initializes_laravel_framework_package() -> Result<()> {
     assert!(output.status.success(), "{framework} init failed: {}", String::from_utf8_lossy(&output.stderr));
     let infra = env.repo().join("infra");
     assert!(
-        ["framework/framework.ron", "deployment/functions.sh", "framework/.env.example"]
-            .iter()
-            .all(|path| infra.join(path).is_file()),
+        ["deployment/functions.sh"].iter().all(|path| infra.join(path).is_file()),
         "{framework} package is incomplete"
     );
+    assert!(fs::read_to_string(env.repo().join("config.ron"))?.contains("id: \"laravel\""));
     let dotenv = fs::read_to_string(env.repo().join(".env"))?;
     assert!(dotenv.contains("APP_URL=\n") && dotenv.contains("DB_CONNECTION=sqlite\n"));
     assert!(!infra.join("custom").exists() && !env.repo().join(".bones").exists());
@@ -146,16 +166,12 @@ fn initializes_angular_static_framework_package() -> Result<()> {
     assert!(output.status.success(), "Angular init failed: {}", String::from_utf8_lossy(&output.stderr));
     let repo = env.repo();
     assert!(
-        [
-            "infra/deployment/build/02_run_build.sh",
-            "infra/framework/framework.ron",
-            "infra/templates/shared/nginx/static-site-nginx.conf.j2",
-        ]
-        .iter()
-        .all(|path| repo.join(path).is_file())
+        ["infra/deployment/build/02_run_build.sh", "infra/templates/shared/nginx/static-site-nginx.conf.j2",]
+            .iter()
+            .all(|path| repo.join(path).is_file())
     );
-    let config = fs::read_to_string(repo.join("bonesdeploy.json"))?;
-    assert!(config.contains("\"template\": \"angular\"") && config.contains("\"web_root\": \"dist/browser\""));
+    let config = fs::read_to_string(repo.join("config.ron"))?;
+    assert!(config.contains("id: \"angular\"") && config.contains("web_root: \"dist/browser\""));
     let environment = fs::read_to_string(repo.join(".env"))?;
     assert!(environment.contains("NODE_ENV=production\n"));
     Ok(())
@@ -174,12 +190,12 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
     schema: 1,
     id: "acme",
     name: "Acme",
+    build_env: {"PUBLIC_ACME": "yes"},
     variants: [(web_root: "public", web: Static)],
 )"#,
     )?;
     fs::write(package.join("infra/framework/templates/acme.j2"), "acme")?;
     fs::write(package.join("infra/framework/.env.example"), "APP_NAME={project_name}\n")?;
-    fs::write(package.join("infra/framework/.env.build.example"), "PUBLIC_ACME=yes\n")?;
     fs::write(package.join("infra/deployment/build/01_build.sh"), "#!/bin/sh\n")?;
 
     let package = package.to_string_lossy();
@@ -200,10 +216,12 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
             .all(|path| env.repo().join(path).is_file())
             && fs::metadata(env.repo().join("infra/deployment/build/01_build.sh"))?.permissions().mode() & 0o111 != 0
     );
-    assert!(fs::read_to_string(env.repo().join("bonesdeploy.json"))?.contains("\"template\": \"acme\""));
+    let config = fs::read_to_string(env.repo().join("config.ron"))?;
+    assert!(config.contains("id: \"acme\""));
+    assert!(!config.contains("build_env:"));
     assert!(
         fs::read_to_string(env.repo().join(".env"))?.contains("APP_NAME=atlas")
-            && fs::read_to_string(env.repo().join(".env.build"))?.contains("PUBLIC_ACME=yes")
+            && config.contains("\"PUBLIC_ACME\": \"yes\"")
     );
     Ok(())
 }
@@ -246,7 +264,7 @@ fn rejects_unsafe_framework_package_before_installing_assets() -> Result<()> {
 }
 
 #[test]
-fn init_merges_framework_defaults_without_replacing_existing_environment_values() -> Result<()> {
+fn init_preserves_existing_application_environment_values() -> Result<()> {
     let env = TestEnv::new()?;
     fs::write(env.repo().join(".env"), "APP_URL=https://local.example.test\nAPP_NAME=Existing application\n")?;
 
@@ -265,7 +283,7 @@ fn init_merges_framework_defaults_without_replacing_existing_environment_values(
     let dotenv = fs::read_to_string(env.repo().join(".env"))?;
     assert!(dotenv.contains("APP_URL=https://local.example.test\n"));
     assert!(dotenv.contains("APP_NAME=Existing application\n"));
-    assert!(dotenv.contains("DB_CONNECTION=sqlite\n"));
+    assert!(!dotenv.contains("DB_CONNECTION=sqlite\n"));
     Ok(())
 }
 
@@ -285,13 +303,11 @@ fn rerun_preserves_existing_bones_assets() -> Result<()> {
 }
 
 #[test]
-fn init_preserves_existing_env_build() -> Result<()> {
+fn init_does_not_create_a_separate_build_environment_file() -> Result<()> {
     let env = TestEnv::new()?;
-    let env_build = env.repo().join(".env.build");
-    fs::write(&env_build, "CUSTOM_VAR=custom_value\n")?;
 
     init_success(&env)?;
-    assert_eq!(fs::read_to_string(&env_build)?, "CUSTOM_VAR=custom_value\n");
+    assert!(!env.repo().join(".env.build").exists());
 
     Ok(())
 }
@@ -314,10 +330,10 @@ fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let passphrase = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     init_success(&env)?;
 
-    let config_path = env.repo().join("bonesdeploy.json");
+    let config_path = env.repo().join("config.ron");
     let config = fs::read_to_string(&config_path)?
-        .replace("\"schedule\": \"0 0 * * *\"", "\"schedule\": \"30 3 * * 0\"")
-        .replace("\"retention_days\": 30", "\"retention_days\": 14");
+        .replace("schedule: \"0 0 * * *\"", "schedule: \"30 3 * * 0\"")
+        .replace("retention_days: 30", "retention_days: 14");
     fs::write(&config_path, config)?;
     let env_path = env.repo().join(".env");
     let dotenv = fs::read_to_string(&env_path)?;
@@ -332,8 +348,8 @@ fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let dotenv = fs::read_to_string(&env_path)?;
     assert!(dotenv.contains(&format!("BONES_BORG_PASSPHRASE={passphrase}\n")), "{dotenv}");
     let config = fs::read_to_string(&config_path)?;
-    assert!(config.contains("\"retention_days\": 14"), "{config}");
-    assert!(config.contains("\"schedule\": \"30 3 * * 0\""), "{config}");
+    assert!(config.contains("retention_days: 14"), "{config}");
+    assert!(config.contains("schedule: \"30 3 * * 0\""), "{config}");
     Ok(())
 }
 

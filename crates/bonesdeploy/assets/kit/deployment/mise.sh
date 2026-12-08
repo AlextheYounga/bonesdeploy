@@ -45,7 +45,7 @@ mise_export_environment() {
 
 mise_install_runtime() {
 	local tool="$1" version="$2"
-	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$tool requires an exact X.Y.Z version in bonesdeploy.json"
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$tool requires an exact X.Y.Z version in config.ron"
 	mise_bootstrap
 	# Never discover or execute project mise configuration, hooks, or plugins.
 	(
@@ -66,7 +66,7 @@ mise_install_runtime() {
 
 ruby_enable_toolchain() {
 	local version="${RUBY_VERSION:-}"
-	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Ruby requires an exact X.Y.Z version in bonesdeploy.json"
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Ruby requires an exact X.Y.Z version in config.ron"
 	RUBY_DIR="$BUILD_MISE_ROOT/data/installs/ruby/$version"
 	RUBY_BIN="$RUBY_DIR/bin/ruby"
 	if [ ! -x "$RUBY_BIN" ]; then
@@ -81,7 +81,7 @@ ruby_enable_toolchain() {
 
 python_enable_toolchain() {
 	local version="${PYTHON_VERSION:-}"
-	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Python requires an exact X.Y.Z version in bonesdeploy.json"
+	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Python requires an exact X.Y.Z version in config.ron"
 	PYTHON_DIR="$BUILD_MISE_ROOT/data/installs/python/$version"
 	PYTHON_BIN="$PYTHON_DIR/bin/python"
 	if [ ! -x "$PYTHON_BIN" ]; then

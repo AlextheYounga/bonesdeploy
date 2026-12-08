@@ -40,8 +40,7 @@ pub const LOCAL_INFRA_TEMPLATES_DIR: &str = "infra/templates";
 pub const LOCAL_INFRA_SECRETS_DIR: &str = "infra/secrets";
 pub const LOCAL_INFRA_ENV_SECRET: &str = "infra/secrets/.env.gpg";
 pub const DOT_ENV: &str = ".env";
-pub const ENV_BUILD_FILE: &str = ".env.build";
-pub const BONESDEPLOY_CONFIG_FILE: &str = "bonesdeploy.json";
+pub const CONFIG_FILE: &str = "config.ron";
 
 pub const BONES_DIR: &str = "bones";
 pub const NGINX_CONF: &str = "nginx.conf";
@@ -49,6 +48,7 @@ pub const INDEX_HTML: &str = "index.html";
 pub const GIT_HEAD: &str = "HEAD";
 pub const DEPLOYMENT_DIR: &str = "deployment";
 pub const DEPLOYMENT_FUNCTIONS_FILE: &str = "functions.sh";
+pub const DEPLOYMENT_MISE_FILE: &str = "mise.sh";
 pub const DEPLOYMENT_BUILD_DIR: &str = "build";
 pub const DEPLOYMENT_PREPARE_DIR: &str = "prepare";
 pub const RELEASES_DIR: &str = "releases";

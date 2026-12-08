@@ -62,7 +62,7 @@ fn append_tree<W: Write>(archive: &mut tar::Builder<W>, root: &Path, relative: &
         let entry = entry?;
         let name = entry.file_name();
         let child = relative.join(&name);
-        if child == Path::new(paths::DOT_ENV) || child == Path::new(paths::ENV_BUILD_FILE) {
+        if child == Path::new(paths::DOT_ENV) || child == Path::new(paths::CONFIG_FILE) {
             continue;
         }
         let source = root.join(&child);

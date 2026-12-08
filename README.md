@@ -117,7 +117,7 @@ You can use Docker Compose as an explicit runtime backend. Docker remains option
 
 BonesDeploy can run applications directly on Linux or inside Docker. Native is
 the default. Select the backend during initialization or set `runtime.backend`
-in `bonesdeploy.json`:
+in `config.ron`:
 
 ```json
 {
@@ -260,12 +260,11 @@ This creates:
 
 ```text
 .
-├── bonesdeploy.json        # committed, non-secret BonesDeploy configuration
+├── config.ron              # committed framework, deployment, and public build configuration
 ├── .env                    # application environment and local sensitive inputs; do not commit
-├── .env.build              # committed, non-secret build inputs
 └── infra/                  # committed project infrastructure
     ├── deployment/          # committed build and prepare scripts
-    ├── framework/           # installed framework.ron and package templates
+    ├── framework/           # framework package templates
     ├── templates/           # committed managed templates
     └── secrets/             # encrypted project secrets
 ```
@@ -276,8 +275,8 @@ Commit them.
 Read them when something breaks.
 
 `bonesdeploy site runtime` calls the Rust BonesInfra library directly. The
-installed `infra/framework/framework.ron` is authoritative for native runtime
-selection. Edit and commit project-local package files when needed; use
+framework definition and selected answers are stored in `config.ron`. Edit and
+commit project-local package templates when needed; use
 `bonesdeploy update` to refresh the managed shared template snapshot.
 
 For native proxy and PHP-FPM apps, declare required server libraries in the selected
@@ -315,11 +314,9 @@ on the server.
 Node builds enable Corepack by default; set `build_corepack: false` in the
 framework definition if the app and its build scripts use neither pnpm nor Yarn.
 
-Existing framework snapshots are not rewritten automatically. Missing build
-inputs fall back to the built-in package so older snapshots keep building, but
-runtime libraries are taken from the installed definition: declare what your app
-needs before re-provisioning. Provisioning does not uninstall packages already
-present on a host.
+Every initialized project stores its framework definition and selected answers
+in `config.ron`; build inputs and deployment policy are stored there too.
+Provisioning does not uninstall packages already present on a host.
 
 To initialize from a package on disk, pass its directory:
 
@@ -327,8 +324,8 @@ To initialize from a package on disk, pass its directory:
 bonesdeploy init --template ../my-framework-package
 ```
 
-The package may contain `infra/framework/framework.ron`, framework-owned
-templates and environment examples under `infra/framework/`, and scripts under
+The package may contain `infra/framework/framework.ron` as its source definition,
+framework-owned templates under `infra/framework/`, and scripts under
 `infra/deployment/`. Package files cannot target other project paths.
 
 Deployment scripts run in filename order:
@@ -589,7 +586,7 @@ application and archive.
 
 Projects initialized by BonesDeploy get one encrypted Borg repository per site
 at `/var/lib/bonesdeploy/backups/<site>.borg`. A root-only cron entry runs
-nightly by default (configurable with `backup.schedule` in `bonesdeploy.json`, a five-field
+nightly by default (configurable with `backup.schedule` in `config.ron`, a five-field
 crontab expression) and archives the site's `shared/` directory, then prunes
 archives older than the retention window (`backup.retention_days`, 30
 days by default).
@@ -611,50 +608,44 @@ days by default).
 ## Config
 
 `bonesdeploy init` creates committed, non-secret project configuration in
-`bonesdeploy.json`:
+`config.ron`:
 
-```json
-{
-    "app": {
-        "project_name": "myproject",
-        "ssh_user": "root",
-        "port": "22",
-        "branch": "main",
-        "releases_keep": 5
-    },
-    "runtime": {
-        "backend": "native",
-        "template": "custom",
-        "web_root": "public",
-        "node_version": "24.19.0",
-        "compose_wait_timeout": 120
-    },
-    "build": {
-        "timeout_seconds": 300
-    },
-    "backup": {
-        "schedule": "0 0 * * *",
-        "retention_days": 30
-    }
-}
+```ron
+Config(
+    schema: 1,
+    framework: (
+        schema: 1,
+        id: "custom",
+        name: "Custom",
+        settings: {"node_version": String("24.19.0")},
+        variants: [(web_root: "public", web: Static)],
+    ),
+    deployment: (
+        app: (project_name: "myproject", ssh_user: "root", port: "22",
+              branch: "main", releases_keep: 5),
+        runtime: (backend: native, compose_wait_timeout: 120),
+        build: (timeout_seconds: 300, env: {
+            "PUBLIC_API_URL": "https://api.example.com",
+        }),
+        backup: (schedule: "0 0 * * *", retention_days: 30),
+    ),
+)
 ```
 
 Framework packages that manage file permissions write them under
-`runtime.permissions` as an array of objects. The structure stays readable as it
-grows:
+`framework.permissions` in the same RON configuration:
 
-```json
-"permissions": [
-    {"path": "*", "type": "dir", "mode": 750, "recursive": false},
-    {"path": "storage", "type": "dir", "mode": 770, "recursive": true},
-    {"path": "database/database.sqlite", "type": "file", "mode": 660, "recursive": false}
+```ron
+permissions: [
+    Directory(path: "*", mode: 750, recursive: false),
+    Directory(path: "storage", mode: 770, recursive: true),
 ]
 ```
 
-Projects using the former `bonesdeploy.toml` or `bonesdeploy.ron` must convert
-their configuration to JSON and save it as `bonesdeploy.json`; renaming the file
-alone is not enough. Only `bonesdeploy.json` is read. Keep the existing `.env`
-unchanged.
+Projects must use the root `config.ron` format with a top-level `Config(...)`
+value. Legacy configuration files are not read; convert settings to the new
+framework/deployment structure. Keep `.env` for application values and local
+host/domain/email/Borg settings.
 
 The gitignored `.env` remains the application's local environment and stores
 only sensitive or environment-specific BonesDeploy values:
@@ -668,15 +659,14 @@ BONES_BORG_PASSPHRASE=<generated>
 
 Application-owned content, including comments and config-like unprefixed names
 such as `HOST`, is preserved by `init`. Other `BONES_*` names are rejected;
-public settings belong in `bonesdeploy.json`. `.env.build` remains the committed,
-non-secret build configuration.
+public settings and build inputs belong in `config.ron`.
 Runtime secrets are edited through `bonesdeploy secrets edit`, stored encrypted
 at `infra/secrets/.env.gpg`, and explicitly sent as the complete protected
 remote `shared/.env` with `bonesdeploy secrets push`. The push atomically
 replaces the remote file through the same site mutation lock used by shared
 imports; it does not read, merge, or upload the local root
-`.env`. `bonesdeploy deploy` does not push environment values. The merged JSON
-and local configuration supplies the values used to derive BonesRemote's narrow deployment
+`.env`. `bonesdeploy deploy` does not push environment values. The merged
+configuration supplies the values used to derive BonesRemote's narrow deployment
 descriptor at deploy time. Only release retention and the selected backend's
 remotely consumed settings are mirrored to `/srv/conf/<site>/bones.json` for
 remote-only commands; the encrypted file contains only values the application
@@ -708,7 +698,7 @@ Build scripts in `deployment/build/` must be numbered (for example `01_install_d
 
 Build scripts can set runtime options such as `NODE_OPTIONS=--max-old-space-size=<MiB>` when a project needs a V8 heap limit. Node does not provide a general CPU-percentage limit; `UV_THREADPOOL_SIZE` only changes libuv's file-system, crypto, DNS, and zlib worker pool.
 
-BonesDeploy exposes fixed public contract metadata and safe derived `BONES_*` values to the build container (for example, `BONES_RUNTIME_IS_STATIC` and `BONES_RUNTIME_TEMPLATE`). The build does not inherit ambient host variables or receive the root `.env`, decrypted production environment, backup credentials, SSH agent, credential stores, host home, or Docker socket. Runtime permissions, shared paths, service identities, server connection details, and DNS/SSL configuration are excluded. Use committed public `.env.build` for build configuration; use remote `shared/.env` for runtime secrets.
+BonesDeploy exposes fixed public contract metadata and safe derived `BONES_*` values to the build container (for example, `BONES_RUNTIME_IS_STATIC` and `BONES_RUNTIME_TEMPLATE`). The build does not inherit ambient host variables or receive the root `.env`, decrypted production environment, backup credentials, SSH agent, credential stores, host home, or Docker socket. Runtime permissions, shared paths, service identities, server connection details, and DNS/SSL configuration are excluded. Use `deployment.build.env` in `config.ron` for public build configuration; use remote `shared/.env` for runtime secrets.
 
 The runtime application user remains a separate home-less, non-login account. Production provisioning creates no native build user, build cache, image store, or local-container state.
 

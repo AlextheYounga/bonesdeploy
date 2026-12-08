@@ -48,7 +48,7 @@ fn package_in_repository() -> Result<()> {
     fs::write(root.join("nested/run.sh"), "#!/bin/sh\n")?;
     fs::set_permissions(root.join("nested/run.sh"), Permissions::from_mode(0o755))?;
     fs::write(root.join(".env"), "secret")?;
-    fs::write(root.join(".env.build"), "build")?;
+    fs::write(root.join("config.ron"), "Config()")?;
     symlink("run.sh", root.join("nested/current"))?;
     let component = "segment-with-a-realistic-name-".repeat(2);
     let nested = root.join(&component).join(&component).join(&component);
@@ -66,7 +66,7 @@ fn package_in_repository() -> Result<()> {
     for entry in archive.entries()? {
         let entry = entry?;
         let path = entry.path()?;
-        assert!(path != Path::new(".env") && path != Path::new(".env.build"));
+        assert!(path != Path::new(".env") && path != Path::new("config.ron"));
         if path == Path::new("nested/run.sh") {
             executable = entry.header().mode()? & 0o111 != 0;
         }

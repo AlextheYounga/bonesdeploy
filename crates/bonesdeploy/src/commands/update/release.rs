@@ -14,7 +14,7 @@ pub(super) fn current_local_version() -> String {
 }
 
 pub(super) async fn current_remote_version() -> String {
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
     if !config_file.exists() {
         return String::from("unknown");
     }
@@ -51,9 +51,9 @@ pub(super) fn update_local_from_crates_io(version: &str) -> Result<()> {
 }
 
 pub(super) async fn update_remote_from_release(current_version: &str, target_version: &str) -> Result<()> {
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
     if !config_file.exists() {
-        bail!("No {} found. Run from a bonesdeploy project directory.", paths::BONESDEPLOY_CONFIG_FILE);
+        bail!("No {} found. Run from a bonesdeploy project directory.", paths::CONFIG_FILE);
     }
 
     let cfg = config::load(config_file)?;

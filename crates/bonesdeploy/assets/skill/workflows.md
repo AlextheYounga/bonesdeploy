@@ -58,7 +58,7 @@ native-only.
 For a native site, `bonesdeploy deploy` builds the committed revision locally in
 Docker for `linux/amd64` and uploads one complete artifact. Production receives,
 prepares, and activates that artifact; it never runs native application build
-scripts. `.env.build` contains committed public build inputs only. Runtime
+scripts. `deployment.build.env` in `config.ron` contains public build inputs only. Runtime
 secrets require `bonesdeploy secrets push` and never enter the build.
 
 ## Secrets, end to end
@@ -70,7 +70,7 @@ bonesdeploy secrets push
 bonesdeploy deploy
 ```
 
-`.env.build` at the project root holds committed, public build-time values
+`deployment.build.env` in `config.ron` holds committed, public build-time values
 (e.g. `NEXT_PUBLIC_API_URL=https://api.example.com`). Runtime secrets come from
 `shared/.env` via `bonesdeploy secrets push`. The explicit push atomically
 replaces the complete remote environment; it does not merge any `.env` files.

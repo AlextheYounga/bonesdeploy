@@ -7,6 +7,7 @@ use bonesdeploy_core::config::{
     Backup, Bones, RuntimeBackend, runtime_group_for, runtime_user_for, validate_domain, validate_email, validate_host,
     validate_project_name, validate_runtime,
 };
+use bonesdeploy_core::framework::{Framework, built_in};
 use bonesdeploy_core::paths::{self, DeploymentPaths};
 use serde_json::{Map, Value, json};
 
@@ -28,6 +29,7 @@ pub struct ProvisioningContext {
     pub domain: String,
     pub email: String,
     pub framework: String,
+    pub framework_definition: Option<Framework>,
     pub backend: RuntimeBackend,
     pub web_root: String,
     pub node_version: String,
@@ -83,6 +85,11 @@ impl ProvisioningContext {
             domain: config.domain.clone(),
             email: config.email.clone(),
             framework: config.runtime.template.clone(),
+            framework_definition: config
+                .framework
+                .clone()
+                .or(built_in::find(&config.runtime.template)?)
+                .or_else(|| (config.runtime.template == "custom").then(Framework::custom)),
             backend: config.runtime.backend,
             web_root: config.runtime.web_root.clone(),
             node_version: config.runtime.node_version.clone(),

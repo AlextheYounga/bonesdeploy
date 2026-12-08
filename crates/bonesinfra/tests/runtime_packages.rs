@@ -1,8 +1,8 @@
-use std::fs;
 use std::sync::Arc;
 
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::framework::{Installer, built_in};
 use bonesinfra::frameworks::{self, RuntimePlan};
 use bonesinfra::provisioning::prepare_runtime;
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
@@ -19,10 +19,11 @@ async fn laravel_provisioning_installs_php_without_server_composer() -> Result<(
     let mut config = Bones::for_site("atlas");
     config.host = "server.example.com".into();
     config.runtime.template = "laravel".into();
+    config.framework = built_in::find("laravel")?;
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    let source = fs::read_to_string(&definition)?;
-    fs::write(&definition, source.replacen("        )],", "        ), Apt(packages: [\"libpq5\"])],", 1))?;
+    if let Some(framework) = config.framework.as_mut() {
+        framework.variants[0].install.push(Installer::Apt { packages: vec!["libpq5".into()] });
+    }
     let context = ProvisioningContext::from_bones(&config)?;
     let provisioning = ProvisioningRuntime::new(&context.server)?;
     let plan = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
@@ -56,17 +57,12 @@ async fn runtime_provisioning_installs_only_libraries_the_app_declares() -> Resu
         let mut config = Bones::for_site("atlas");
         config.host = "server.example.com".into();
         config.runtime.template = framework.into();
+        config.framework = built_in::find(framework)?;
         bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-        let definition = project.path().join("infra/framework/framework.ron");
         if postgres {
-            let source = fs::read_to_string(&definition)?;
-            fs::write(
-                &definition,
-                source.replace(
-                    "PythonVersion(version: \"python_version\")",
-                    "PythonVersion(version: \"python_version\"), Apt(packages: [\"libpq5\"])",
-                ),
-            )?;
+            if let Some(framework) = config.framework.as_mut() {
+                framework.variants[0].install.push(Installer::Apt { packages: vec!["libpq5".into()] });
+            }
         }
         let context = ProvisioningContext::from_bones(&config)?;
         let provisioning = ProvisioningRuntime::new(&context.server)?;
@@ -93,6 +89,7 @@ fn rails_service_keeps_excluded_bundler_groups_out_of_runtime_resolution() -> Re
     let mut config = Bones::for_site("atlas");
     config.host = "server.example.com".into();
     config.runtime.template = "rails".into();
+    config.framework = built_in::find("rails")?;
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
     let RuntimePlan::Server(plan) = frameworks::plan(&context, project.path())? else {

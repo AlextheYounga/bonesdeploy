@@ -160,7 +160,7 @@ substitute for authentication.
 48. Release rollback does not roll back persistent data or external side effects.
 ```
 
-Containers still share a kernel trust boundary. Local Docker execution does not remove the common kernel from the trusted computing base. BonesDeploy uses a local Docker build environment for native builds and Compose image builds: it receives the exported committed source tree, a scoped cache, fixed public metadata, and committed public `.env.build` values. It does **not** get the root `.env`, runtime secrets, `shared/`, `current/`, `releases/`, production repositories, host home, SSH agent, credential stores, or Docker socket. Build input is disposable. Build output is the artifact BonesRemote verifies before promotion. This is a compatibility and reproducibility boundary, not a complete hardened tenant sandbox.
+Containers still share a kernel trust boundary. Local Docker execution does not remove the common kernel from the trusted computing base. BonesDeploy uses a local Docker build environment for native builds and Compose image builds: it receives the exported committed source tree, a scoped cache, fixed public metadata, and public `deployment.build.env` values from `config.ron`. It does **not** get the root `.env`, runtime secrets, `shared/`, `current/`, `releases/`, production repositories, host home, SSH agent, credential stores, or Docker socket. Build input is disposable. Build output is the artifact BonesRemote verifies before promotion. This is a compatibility and reproducibility boundary, not a complete hardened tenant sandbox.
 
 For Compose sites, the conventional rootful Docker daemon executes the
 project-owned Compose definition. BonesDeploy constrains its own control plane,

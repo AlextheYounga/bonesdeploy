@@ -41,7 +41,7 @@ Do not run host-wide server setup concurrently from multiple projects. Run
 
 ## What you actually own
 
-Committed `bonesdeploy.json` holds public project and runtime settings. Root
+Committed `config.ron` holds public project and runtime settings. Root
 `.env` holds the application environment plus local host, domain, email, and
 backup passphrase values. `infra/` holds committed project infrastructure, and
 `deployment/{build,prepare}/NN_*.sh` holds ordered build and prepare scripts.
@@ -77,7 +77,7 @@ mount. Named volumes persist across rollback, but their data is not rolled back.
 - `bonesdeploy secrets push` — atomically replace remote `shared/.env` with the decrypted complete `.env`.
 
 Never commit plaintext secrets. Never put secret values in `.env`. Use
-`.env.build` for committed public build values; use `shared/.env` for runtime
+`deployment.build.env` in `config.ron` for committed public build values; use `shared/.env` for runtime
 secrets via `bonesdeploy secrets push`.
 
 ## What this tool will not do

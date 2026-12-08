@@ -33,8 +33,7 @@ pub fn export(config: &Bones) -> Result<BuildContext> {
     Ok(BuildContext { context, revision })
 }
 
-/// Removes the committed runtime environment before anything can read the
-/// exported context. Build configuration remains available through `.env.build`.
+/// Removes the local sensitive environment before anything can read the export.
 pub fn sanitize_exported_context(source_context: &Path) -> Result<()> {
     let root_env = source_context.join(paths::DOT_ENV);
     match fs::symlink_metadata(&root_env) {

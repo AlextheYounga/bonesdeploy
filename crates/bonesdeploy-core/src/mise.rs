@@ -11,7 +11,7 @@ pub const INSTALLS: &str = "/opt/bonesdeploy/mise/data/installs";
 pub fn validate_version(version: &str) -> Result<()> {
     let parts = version.split('.').collect::<Vec<_>>();
     if parts.len() != 3 || parts.iter().any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit())) {
-        bail!("Runtime version must be an exact X.Y.Z version, got '{version}'; update bonesdeploy.json");
+        bail!("Runtime version must be an exact X.Y.Z version, got '{version}'; update config.ron");
     }
     Ok(())
 }
@@ -19,6 +19,11 @@ pub fn validate_version(version: &str) -> Result<()> {
 #[must_use]
 pub fn runtime_root(tool: &str, version: &str) -> String {
     format!("{INSTALLS}/{tool}/{version}")
+}
+
+#[must_use]
+pub fn runtime_binary(tool: &str, version: &str) -> String {
+    format!("{}/bin/{tool}", runtime_root(tool, version))
 }
 
 #[must_use]

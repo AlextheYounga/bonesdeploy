@@ -5,6 +5,7 @@ use std::process::Command;
 
 use anyhow::Result;
 use bonesdeploy_core::config::{RuntimeBackend, validate_site_name};
+use bonesdeploy_core::names;
 use bonesdeploy_core::paths;
 use serde::Serialize;
 
@@ -142,7 +143,7 @@ fn preview_status(site: &str) -> Option<PreviewStatus> {
 pub(crate) fn extract_preview_url(journal: &str) -> Option<String> {
     journal
         .split_whitespace()
-        .filter_map(|token| token.strip_prefix("https://"))
+        .filter_map(|token| token.strip_prefix(names::HTTPS_PREFIX))
         .filter_map(|host| host.strip_suffix(".trycloudflare.com"))
         .filter(|host| {
             !host.is_empty()

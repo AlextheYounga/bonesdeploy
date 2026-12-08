@@ -5,19 +5,19 @@ use bonesdeploy::build::source::sanitize_exported_context;
 use bonesdeploy_core::paths;
 
 #[test]
-fn exported_context_removes_root_environment_files_but_keeps_public_build_configuration() -> anyhow::Result<()> {
+fn exported_context_removes_local_environment_and_preserves_a_symlink_target() -> anyhow::Result<()> {
     let context = tempfile::tempdir()?;
     fs::write(context.path().join(paths::DOT_ENV), "SECRET=tracked")?;
-    fs::write(context.path().join(paths::ENV_BUILD_FILE), "NODE_VERSION=24")?;
+    fs::write(context.path().join(paths::CONFIG_FILE), "Config()")?;
 
     sanitize_exported_context(context.path())?;
 
     assert!(!context.path().join(paths::DOT_ENV).exists());
-    assert_eq!(fs::read_to_string(context.path().join(paths::ENV_BUILD_FILE))?, "NODE_VERSION=24");
+    assert_eq!(fs::read_to_string(context.path().join(paths::CONFIG_FILE))?, "Config()");
 
-    symlink(paths::ENV_BUILD_FILE, context.path().join(paths::DOT_ENV))?;
+    symlink(paths::CONFIG_FILE, context.path().join(paths::DOT_ENV))?;
     sanitize_exported_context(context.path())?;
     assert!(!context.path().join(paths::DOT_ENV).exists());
-    assert_eq!(fs::read_to_string(context.path().join(paths::ENV_BUILD_FILE))?, "NODE_VERSION=24");
+    assert_eq!(fs::read_to_string(context.path().join(paths::CONFIG_FILE))?, "Config()");
     Ok(())
 }

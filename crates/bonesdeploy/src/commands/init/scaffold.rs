@@ -2,12 +2,12 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use bonesdeploy_core::framework::{Framework, FrameworkValue};
 use bonesdeploy_core::paths;
 
 use super::FrameworkSelection;
 use crate::assets::kit;
 use crate::config;
-use bonesdeploy_core::config::build_env;
 
 pub(super) fn materialize_project(cfg: &mut config::Bones, framework: FrameworkSelection) -> Result<()> {
     let backend = cfg.runtime.backend;
@@ -18,15 +18,32 @@ pub(super) fn materialize_project(cfg: &mut config::Bones, framework: FrameworkS
 
     if let Some(selected) = &framework.framework {
         selected.configure(cfg)?;
-        selected.package().materialize(Path::new("."))?;
-        if let Some(content) = selected.build_environment_example(&cfg.runtime)? {
-            let path = Path::new(paths::ENV_BUILD_FILE);
-            if !path.exists() {
-                fs::write(path, content)?;
-            }
+        let mut definition = selected.package().definition.clone();
+        for (key, value) in &definition.build_env {
+            cfg.build.env.entry(key.clone()).or_insert_with(|| value.clone());
         }
+        definition.build_env.clear();
+        definition.settings = cfg
+            .runtime
+            .extra
+            .iter()
+            .filter_map(|(key, value)| {
+                let value = match value {
+                    serde_json::Value::String(value) => FrameworkValue::String(value.clone()),
+                    serde_json::Value::Bool(value) => FrameworkValue::Bool(*value),
+                    serde_json::Value::Number(value) => FrameworkValue::Integer(value.as_i64()?),
+                    _ => return None,
+                };
+                Some((key.clone(), value))
+            })
+            .collect();
+        cfg.framework = Some(definition);
+        selected.package().materialize(Path::new("."))?;
         println!("Framework template: {selected}");
     } else {
+        cfg.framework = Some(Framework::custom());
+        cfg.runtime.template = "custom".to_owned();
+        cfg.runtime.web_root = "public".to_owned();
         kit::scaffold_deployment_functions(infra_dir)?;
         println!("Framework template: custom");
     }
@@ -38,7 +55,7 @@ pub(super) fn materialize_project(cfg: &mut config::Bones, framework: FrameworkS
 
 pub(super) fn update_gitignore() -> Result<()> {
     let gitignore = Path::new(paths::GITIGNORE_FILE);
-    let entries = [paths::DOT_ENV, "!.env.build", paths::LOCAL_INFRA_ENV_SECRET];
+    let entries = [paths::DOT_ENV, paths::LOCAL_INFRA_ENV_SECRET];
 
     if gitignore.exists() {
         let content = fs::read_to_string(gitignore)?;
@@ -56,15 +73,5 @@ pub(super) fn update_gitignore() -> Result<()> {
         fs::write(gitignore, format!("{}\n", entries.join("\n")))?;
     }
 
-    Ok(())
-}
-
-pub(super) fn ensure_env_build() -> Result<()> {
-    let env_build_path = Path::new(paths::ENV_BUILD_FILE);
-    if env_build_path.exists() {
-        return Ok(());
-    }
-    fs::write(env_build_path, build_env::default_content())
-        .with_context(|| format!("Failed to write {}", env_build_path.display()))?;
     Ok(())
 }

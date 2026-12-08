@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use bonesdeploy_core::config::Runtime;
-use bonesdeploy_core::framework::{DEFINITION_PATH, assets as framework_assets};
 use bonesdeploy_core::paths;
 use rust_embed::Embed;
 
@@ -35,42 +34,15 @@ const PREVIOUS_FRAMEWORK_PATH: &str = "infra/.framework";
 /// # Errors
 /// Fails for existing custom provisioning, an unknown framework, or filesystem
 /// errors while atomically replacing the managed template directory.
-pub fn materialize_project_artifacts(project_root: &Path, runtime: &Runtime) -> Result<PathBuf> {
+pub fn materialize_project_artifacts(project_root: &Path, _runtime: &Runtime) -> Result<PathBuf> {
     reject_custom_provisioning(project_root)?;
     let infra = project_root.join(paths::LOCAL_INFRA_DIR);
     fs::create_dir_all(&infra).with_context(|| format!("Failed to create {}", infra.display()))?;
     remove_project_wheels(&infra)?;
-    materialize_framework_definition(project_root, runtime)?;
     let templates = project_root.join(paths::LOCAL_INFRA_TEMPLATES_DIR);
     replace_templates(&templates)?;
     remove_path(&project_root.join(PREVIOUS_FRAMEWORK_PATH))?;
     Ok(templates)
-}
-
-fn materialize_framework_definition(project_root: &Path, runtime: &Runtime) -> Result<()> {
-    if runtime.template.is_empty() || runtime.template == "custom" {
-        return Ok(());
-    }
-    let destination = project_root.join(DEFINITION_PATH);
-    if destination.is_file() {
-        return Ok(());
-    }
-    let prefix = format!("{}/infra/framework/", runtime.template);
-    let mut found = false;
-    for embedded in framework_assets::paths().into_iter().filter(|path| path.starts_with(&prefix)) {
-        found = true;
-        let relative = embedded.strip_prefix(&prefix).context("embedded framework prefix changed")?;
-        let asset = framework_assets::get(&embedded).context("embedded framework asset disappeared")?;
-        let target = destination.parent().context("framework definition has no parent")?.join(relative);
-        if let Some(parent) = target.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(target, asset.as_ref())?;
-    }
-    if !found {
-        bail!("Unknown framework package: {}", runtime.template);
-    }
-    Ok(())
 }
 
 /// Stops migration before managed project files are changed when the removed

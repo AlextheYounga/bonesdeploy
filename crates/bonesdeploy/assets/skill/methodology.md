@@ -60,7 +60,7 @@ deploy that fails into a security incident.
 Build scripts run locally in the pinned `buildpack-deps:bookworm-curl` Docker
 image with `cwd=/workspace/source`, targeting `linux/amd64`. The container gets
 the exported committed source tree, a scoped local cache at `/workspace/cache`,
-fixed public build metadata, and committed public `.env.build` values. It does
+fixed public build metadata, and public `deployment.build.env` values from `config.ron`. It does
 *not* get the root `.env`, runtime secrets, `shared/`, `current/`, `releases/`,
 production source repositories, host home, SSH agent, credential stores, or Docker socket. Build
 input is disposable. Build output becomes the checksummed artifact BonesRemote

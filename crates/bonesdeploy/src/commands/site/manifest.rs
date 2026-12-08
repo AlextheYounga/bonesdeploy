@@ -10,7 +10,7 @@ use crate::ui::manifest;
 pub async fn run(format: &str) -> Result<()> {
     super::readiness::ensure_project_ready()?;
 
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     let report = inspect(&cfg, Path::new(".")).await?;
     if format == "json" {
         print!("{}", serde_json::to_string(&report)?);

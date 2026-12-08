@@ -3,6 +3,7 @@ Framework(
     id: "nuxt",
     name: "Nuxt",
     defaults: (node_version: Some("25.9.0")),
+    build_env: {"NUXT_PUBLIC_SITE_URL": ""},
     questions: [(
         key: "is_static",
         label: "Is this Nuxt site static?",

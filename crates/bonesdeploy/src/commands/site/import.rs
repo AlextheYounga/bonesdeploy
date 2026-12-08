@@ -15,8 +15,7 @@ pub async fn run(archive: &Path, yes: bool) -> Result<()> {
     let archive_size = file.metadata()?.len();
     println!("Archive size: {archive_size} bytes.");
 
-    let config =
-        config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE)).context("Failed to load the project configuration")?;
+    let config = config::load(Path::new(paths::CONFIG_FILE)).context("Failed to load the project configuration")?;
     println!("Shared data for {} will be replaced.", config.project_name);
     println!("The archive's .env is ignored and the current environment is preserved.");
     println!("Services will briefly stop during replacement and restart afterward.");

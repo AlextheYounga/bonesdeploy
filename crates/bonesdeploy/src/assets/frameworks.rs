@@ -9,12 +9,12 @@ use anyhow::{Context, Result, bail};
 use bonesdeploy_core::framework::assets as built_in_assets;
 use bonesdeploy_core::framework::built_in as built_in_definition;
 use bonesdeploy_core::framework::{DEFINITION_PATH, Framework};
+use bonesdeploy_core::names;
 use bonesdeploy_core::paths;
 
 use super::{kit, write_asset};
 
 const FRAMEWORK_ROOT: &str = "infra/framework";
-const DEPLOYMENT_ROOT: &str = "infra/deployment";
 
 #[derive(Clone, Debug)]
 pub enum PackageSource {
@@ -123,6 +123,9 @@ fn materialize_embedded(id: &str, project_root: &Path) -> Result<()> {
     let prefix = format!("{id}/");
     for embedded in built_in_assets::paths().into_iter().filter(|path| path.starts_with(&prefix)) {
         let relative = embedded.strip_prefix(&prefix).context("embedded framework prefix changed")?;
+        if relative == DEFINITION_PATH || relative.ends_with("/.env.example") {
+            continue;
+        }
         validate_install_path(Path::new(relative))?;
         let asset = built_in_assets::get(&embedded).context("embedded framework asset disappeared")?;
         write_asset(project_root, relative, asset.as_ref())?;
@@ -146,6 +149,11 @@ fn materialize_directory(root: &Path, project_root: &Path) -> Result<()> {
             }
             let relative = path.strip_prefix(root).context("framework package path escaped its root")?;
             validate_install_path(relative)?;
+            if relative == Path::new(DEFINITION_PATH)
+                || relative.file_name().is_some_and(|name| name == names::ENV_EXAMPLE)
+            {
+                continue;
+            }
             let destination = project_root.join(relative);
             if let Some(parent) = destination.parent() {
                 fs::create_dir_all(parent)?;
@@ -153,7 +161,7 @@ fn materialize_directory(root: &Path, project_root: &Path) -> Result<()> {
             fs::copy(&path, &destination).with_context(|| {
                 format!("Failed to install framework asset {} to {}", path.display(), destination.display())
             })?;
-            if relative.starts_with(DEPLOYMENT_ROOT) {
+            if relative.starts_with(paths::LOCAL_INFRA_DEPLOYMENT_DIR) {
                 fs::set_permissions(&destination, fs::Permissions::from_mode(0o755))
                     .with_context(|| format!("Failed to make {} executable", destination.display()))?;
             }
@@ -190,10 +198,14 @@ fn validate_package_tree(root: &Path) -> Result<()> {
 
 fn validate_install_path(path: &Path) -> Result<()> {
     validate_relative(path)?;
-    if path.starts_with(FRAMEWORK_ROOT) || path.starts_with(DEPLOYMENT_ROOT) {
+    if path.starts_with(FRAMEWORK_ROOT) || path.starts_with(paths::LOCAL_INFRA_DEPLOYMENT_DIR) {
         return Ok(());
     }
-    bail!("Framework package path {} must be under {FRAMEWORK_ROOT}/ or {DEPLOYMENT_ROOT}/", path.display())
+    bail!(
+        "Framework package path {} must be under {FRAMEWORK_ROOT}/ or {}/",
+        path.display(),
+        paths::LOCAL_INFRA_DEPLOYMENT_DIR
+    )
 }
 
 fn validate_relative(path: &Path) -> Result<()> {

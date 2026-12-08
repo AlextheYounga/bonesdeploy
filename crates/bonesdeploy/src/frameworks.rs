@@ -3,6 +3,7 @@ use std::fmt;
 use anyhow::{Context, Result, bail};
 use bonesdeploy_core::config::{Bones, Runtime};
 use bonesdeploy_core::framework::{Condition, FrameworkValue, Permission, Variant};
+use bonesdeploy_core::names;
 use serde_json::{Map, Value, json};
 
 use crate::assets::frameworks::FrameworkPackage;
@@ -55,7 +56,7 @@ impl Framework {
             .context("Failed to serialize base runtime defaults")?;
         values.insert("template".to_owned(), Value::String(self.id().to_owned()));
         if let Some(node_version) = &self.package.definition.defaults.node_version {
-            values.insert("node_version".to_owned(), Value::String(node_version.clone()));
+            values.insert(names::NODE_VERSION.to_owned(), Value::String(node_version.clone()));
         }
         for (key, value) in &self.package.definition.defaults.values {
             values.insert(key.clone(), framework_value_to_json(value));
@@ -65,7 +66,7 @@ impl Framework {
         }
         values.insert("permissions".to_owned(), permissions_json(&self.package.definition.permissions));
         let variant = select_variant(&self.package.definition.variants, &values)?;
-        values.insert("web_root".to_owned(), Value::String(variant.web_root.clone()));
+        values.insert(names::WEB_ROOT.to_owned(), Value::String(variant.web_root.clone()));
         Ok(values)
     }
 
@@ -77,22 +78,10 @@ impl Framework {
     }
 
     pub fn environment_example(&self, project_name: &str, domain: &str) -> Result<Option<String>> {
-        let Some(source) = self.package.asset_text(".env.example")? else {
+        let Some(source) = self.package.asset_text(names::ENV_EXAMPLE)? else {
             return Ok(None);
         };
-        Ok(Some(render(source, &[("project_name", project_name.to_owned()), ("site_url", site_url(domain))])))
-    }
-
-    pub fn build_environment_example(&self, runtime: &Runtime) -> Result<Option<String>> {
-        let Some(source) = self.package.asset_text(".env.build.example")? else {
-            return Ok(None);
-        };
-        let replacements = runtime
-            .extra
-            .iter()
-            .filter_map(|(key, value)| value.as_str().map(|value| (key.as_str(), value.to_owned())))
-            .collect::<Vec<_>>();
-        Ok(Some(render(source, &replacements)))
+        Ok(Some(render(source, &[(names::PROJECT_NAME, project_name.to_owned()), (names::SITE_URL, site_url(domain))])))
     }
 }
 
@@ -119,7 +108,7 @@ fn select_variant<'a>(variants: &'a [Variant], values: &Map<String, Value>) -> R
 
 fn runtime_values(runtime: &Runtime) -> Map<String, Value> {
     let mut values = Map::new();
-    values.insert("node_version".to_owned(), Value::String(runtime.node_version.clone()));
+    values.insert(names::NODE_VERSION.to_owned(), Value::String(runtime.node_version.clone()));
     values.extend(runtime.extra.iter().map(|(key, value)| {
         let value = serde_json::to_value(value).unwrap_or(Value::Null);
         (key.clone(), value)

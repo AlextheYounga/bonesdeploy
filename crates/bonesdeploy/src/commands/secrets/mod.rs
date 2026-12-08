@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
+use bonesdeploy_core::names;
 
 use crate::config;
 use crate::infra::{self, ssh};
@@ -29,7 +30,7 @@ pub fn init() -> Result<()> {
         bail!("Missing infra/ directory\n\n{}", output::next_step("bonesdeploy init"));
     }
 
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     initialize_defaults(&cfg)?;
 
     println!("{} Secrets initialized.", output::success_marker());
@@ -47,7 +48,7 @@ pub fn initialize_defaults(cfg: &config::Bones) -> Result<()> {
     let mut effective_config = cfg.clone();
     shared_config::apply_derived_defaults(&mut effective_config);
     let env_path = Path::new(paths::DOT_ENV);
-    let loaded = config::load_local(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let loaded = config::load_local(Path::new(paths::CONFIG_FILE))?;
     let framework_content = installed_framework_environment(&effective_config)?;
     let plaintext = environment::prepare(env_path, &framework_content, &loaded)?;
 
@@ -83,7 +84,8 @@ fn installed_framework_environment(config: &config::Bones) -> Result<String> {
     if !path.is_file() {
         return Ok(String::new());
     }
-    let site_url = if config.domain.is_empty() { String::new() } else { format!("https://{}", config.domain) };
+    let site_url =
+        if config.domain.is_empty() { String::new() } else { format!("{}{}", names::HTTPS_PREFIX, config.domain) };
     let content = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path.display()))?;
     Ok(content.replace("{project_name}", &config.project_name).replace("{site_url}", &site_url))
 }
@@ -91,7 +93,7 @@ fn installed_framework_environment(config: &config::Bones) -> Result<String> {
 pub fn edit() -> Result<()> {
     gpg::ensure_installed()?;
 
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     let key_fingerprint = gpg::ensure_project_key(&cfg.project_name)?;
 
     let encrypted_path = Path::new(paths::LOCAL_INFRA_ENV_SECRET);
@@ -148,7 +150,7 @@ pub fn edit() -> Result<()> {
 pub async fn push() -> Result<()> {
     gpg::ensure_installed()?;
 
-    let cfg = config::load(Path::new(paths::BONESDEPLOY_CONFIG_FILE))?;
+    let cfg = config::load(Path::new(paths::CONFIG_FILE))?;
     let encrypted_path = Path::new(paths::LOCAL_INFRA_ENV_SECRET);
     if !encrypted_path.is_file() {
         bail!("Missing encrypted secrets\n\n{}", output::next_step("bonesdeploy secrets edit"));

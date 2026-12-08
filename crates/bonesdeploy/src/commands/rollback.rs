@@ -9,7 +9,7 @@ use crate::ui::output;
 use bonesdeploy_core::paths;
 
 pub async fn run() -> Result<()> {
-    let config_file = Path::new(paths::BONESDEPLOY_CONFIG_FILE);
+    let config_file = Path::new(paths::CONFIG_FILE);
     let cfg = config::load(config_file).context(super::deploy::local_bones_load_error())?;
 
     println!(
