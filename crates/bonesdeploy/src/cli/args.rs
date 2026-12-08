@@ -133,6 +133,20 @@ pub enum TunnelCommand {
 }
 
 #[derive(Subcommand)]
+pub enum MaintenanceCommand {
+    /// Serve a maintenance page to every visitor of this site
+    On {
+        /// Skip maintenance-mode confirmation
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Stop serving the maintenance page
+    Off,
+    /// Show whether the site is serving its maintenance page
+    Status,
+}
+
+#[derive(Subcommand)]
 pub enum ServerCommand {
     /// Provision the shared server baseline once per host
     Setup {
@@ -183,6 +197,11 @@ pub enum SiteCommand {
     Tunnel {
         #[command(subcommand)]
         command: TunnelCommand,
+    },
+    /// Serve or stop serving a maintenance page for this site
+    Maintenance {
+        #[command(subcommand)]
+        command: MaintenanceCommand,
     },
     /// Download the remote shared directory as a ZIP archive
     Export {

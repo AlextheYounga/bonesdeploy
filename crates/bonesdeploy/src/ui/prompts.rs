@@ -174,7 +174,7 @@ pub fn confirm_site_rebuild(project_name: &str) -> Result<bool> {
     println!();
     println!("Rebuilding {project_name} reapplies its remote runtime files during a short maintenance window.");
     println!(
-        "It preserves shared data, databases, Docker volumes, TLS, and backups, but the previous runtime configuration cannot be restored."
+        "Visitors see a maintenance page while the switch runs. Shared data, databases, Docker volumes, TLS, and backups are preserved, but the previous runtime configuration cannot be restored."
     );
     confirm_prompt(
         "Rebuild this site now?",
@@ -193,6 +193,15 @@ pub fn confirm_site_tunnel_stop() -> Result<bool> {
     confirm_prompt(
         "Stop and remove the Cloudflare Quick Tunnel?",
         "The current trycloudflare.com URL will stop working.",
+    )
+}
+
+pub fn confirm_site_maintenance_on(project_name: &str) -> Result<bool> {
+    println!();
+    println!("Enabling maintenance mode makes {project_name} return a maintenance page to every visitor.");
+    confirm_prompt(
+        "Serve the maintenance page now?",
+        "The site keeps running; turn maintenance mode off to serve it again.",
     )
 }
 

@@ -191,6 +191,15 @@ impl Harness {
         project.bonesdeploy(&self.session, &self.artifacts.bonesdeploy, &["site", "rebuild", "--yes"])
     }
 
+    #[allow(dead_code, reason = "used by the maintenance scenario binary")]
+    pub fn maintenance(&self, project: &SampleProject, action: &str) -> Result<String> {
+        let mut args = vec!["site", "maintenance", action];
+        if action == "on" {
+            args.push("--yes");
+        }
+        project.bonesdeploy_output(&self.session, &self.artifacts.bonesdeploy, &args)
+    }
+
     pub fn commit(&self, project: &SampleProject, message: &str) -> Result<()> {
         project.commit(&self.session, message)
     }

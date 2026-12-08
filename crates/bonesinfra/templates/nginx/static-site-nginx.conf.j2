@@ -23,7 +23,16 @@ http {
         index index.html;
 
         location / {
+            error_page 503 /__bonesdeploy_maintenance;
+            if (-f {{ paths.maintenance_flag }}) { return 503; }
             try_files $uri $uri/ /index.html;
+        }
+
+        location = /__bonesdeploy_maintenance {
+            internal;
+            root {{ paths.maintenance_dir }};
+            try_files /index.html =503;
+            add_header Retry-After 300 always;
         }
 
         location ^~ /.well-known/acme-challenge/ {

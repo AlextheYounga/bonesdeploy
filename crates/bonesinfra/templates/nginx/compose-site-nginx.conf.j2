@@ -32,6 +32,8 @@ http {
         listen unix:{{ paths.runtime_nginx_socket }};
 
         location / {
+            error_page 503 /__bonesdeploy_maintenance;
+            if (-f {{ paths.maintenance_flag }}) { return 503; }
             proxy_pass {{ app_proxy_target }};
             proxy_set_header Host $host;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -46,6 +48,13 @@ http {
 
         location ^~ /.well-known/acme-challenge/ {
             try_files $uri =404;
+        }
+
+        location = /__bonesdeploy_maintenance {
+            internal;
+            root {{ paths.maintenance_dir }};
+            try_files /index.html =503;
+            add_header Retry-After 300 always;
         }
     }
 }

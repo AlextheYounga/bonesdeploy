@@ -9,6 +9,8 @@ fn deployment_paths_derive_the_complete_site_layout() {
     assert_eq!(paths.placeholder_index, "/srv/sites/example/releases/19700101_000000/public/index.html");
     assert_eq!(paths.nginx_site_available, "/etc/nginx/sites-available/example.conf");
     assert_eq!(paths.runtime_nginx_socket, "/run/example/nginx/nginx.sock");
+    assert_eq!(paths.maintenance_flag, "/srv/conf/example/maintenance/enabled");
+    assert_eq!(paths.maintenance_index, "/srv/conf/example/maintenance/index.html");
     assert_eq!(paths.backup_passphrase_file, "/root/.config/bonesremote/sites/example/.borg_passphrase");
     assert_eq!(paths.systemd_service("worker"), "/etc/systemd/system/example-worker.service");
     assert_eq!(

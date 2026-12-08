@@ -24,6 +24,9 @@ pub struct DeploymentPaths {
     pub site_nginx_config: String,
     pub site_root: String,
     pub conf_root: String,
+    pub maintenance_dir: String,
+    pub maintenance_flag: String,
+    pub maintenance_index: String,
     pub project_root: String,
     pub project_root_parent: String,
     pub releases: String,
@@ -72,6 +75,7 @@ impl DeploymentPaths {
     pub fn new(project_name: &str, project_root: &str, web_root: &str) -> Self {
         let project_root_path = Path::new(project_root);
         let conf_root = Path::new(DEFAULT_CONF_ROOT_PARENT).join(project_name);
+        let maintenance_dir = conf_root.join("maintenance");
         let releases = project_root_path.join(RELEASES_DIR);
         let shared = project_root_path.join(SHARED_DIR);
         let current = project_root_path.join(CURRENT_LINK);
@@ -87,6 +91,9 @@ impl DeploymentPaths {
             site_nginx_config: display(conf_root.join(NGINX_CONF)),
             site_root: display(Path::new(BONESREMOTE_CONFIG_DIR).join(BONESREMOTE_SITES_DIR).join(project_name)),
             conf_root: display(&conf_root),
+            maintenance_dir: display(&maintenance_dir),
+            maintenance_flag: display(maintenance_dir.join("enabled")),
+            maintenance_index: display(maintenance_dir.join(INDEX_HTML)),
             project_root: project_root.to_owned(),
             project_root_parent: project_root_path
                 .parent()

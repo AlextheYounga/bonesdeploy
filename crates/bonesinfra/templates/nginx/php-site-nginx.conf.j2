@@ -33,6 +33,8 @@ http {
         index index.php index.html;
 
         location / {
+            error_page 503 /__bonesdeploy_maintenance;
+            if (-f {{ paths.maintenance_flag }}) { return 503; }
             error_page 418 = @bonesdeploy_placeholder;
             if (-f {{ paths.current }}/.bonesdeploy-placeholder) { return 418; }
             try_files $uri $uri/ /index.php?$query_string;
@@ -40,6 +42,13 @@ http {
 
         location @bonesdeploy_placeholder {
             try_files /index.html =503;
+        }
+
+        location = /__bonesdeploy_maintenance {
+            internal;
+            root {{ paths.maintenance_dir }};
+            try_files /index.html =503;
+            add_header Retry-After 300 always;
         }
 
         location ~ ^/index\.php(/|$) {

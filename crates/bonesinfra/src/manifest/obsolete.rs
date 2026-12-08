@@ -185,6 +185,10 @@ fn protected_paths(context: &ProvisioningContext, project_root: &Path) -> Result
         // demand a redeploy, so cleanup must never erase it.
         Path::new(&context.paths.conf_root).join(paths::CONFIG_FILE).display().to_string(),
         Path::new(&context.paths.conf_root).join(paths::CONTROL_PLANE_PREVIOUS_SNAPSHOT).display().to_string(),
+        // Maintenance state is owned by `site maintenance`, not by the
+        // provisioning declarations, so cleanup must never remove it.
+        context.paths.maintenance_flag.clone(),
+        context.paths.maintenance_index.clone(),
         context.paths.backup_repository.clone(),
         context.paths.backup_passphrase_file.clone(),
         context.paths.backup_cron_file.clone(),

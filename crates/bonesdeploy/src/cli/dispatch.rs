@@ -1,7 +1,8 @@
 use anyhow::Result;
 
 use crate::cli::args::{
-    Cli, Command, ManifestFormat, ReleasesCommand, SecretsCommand, ServerCommand, SiteCommand, TunnelCommand,
+    Cli, Command, MaintenanceCommand, ManifestFormat, ReleasesCommand, SecretsCommand, ServerCommand, SiteCommand,
+    TunnelCommand,
 };
 use crate::commands::{build, deploy, init, rollback, secrets, server, setup, site, skill, update, version};
 
@@ -79,6 +80,11 @@ async fn dispatch_site(command: &SiteCommand) -> Result<()> {
             TunnelCommand::Start { yes } => site::tunnel_start(*yes).await,
             TunnelCommand::Stop { yes } => site::tunnel_stop(*yes).await,
             TunnelCommand::Status => site::tunnel_status().await,
+        },
+        SiteCommand::Maintenance { command } => match command {
+            MaintenanceCommand::On { yes } => site::maintenance_on(*yes).await,
+            MaintenanceCommand::Off => site::maintenance_off().await,
+            MaintenanceCommand::Status => site::maintenance_status().await,
         },
         SiteCommand::Export { output } => site::export(output.as_deref()).await,
         SiteCommand::Import { archive, yes } => site::import(archive, *yes).await,

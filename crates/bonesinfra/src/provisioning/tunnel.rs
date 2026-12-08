@@ -2,8 +2,8 @@ use bonesdeploy_core::names;
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Result, bail};
-use bonesdeploy_core::config::{Bones, RuntimeBackend};
+use anyhow::Result;
+use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::paths;
 use crc32fast::Hasher;
 use rustinfra::api::FileMode;
@@ -15,6 +15,7 @@ use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
 use serde_json::{Map, json};
 
 use super::operations::{directory, escaped, named, service as register_service, shell, template as register_template};
+use super::require_managed_ingress;
 use crate::{
     ProvisioningContext, ProvisioningReport, ProvisioningRuntime, TemplateResolver, reject_custom_provisioning,
 };
@@ -49,7 +50,7 @@ pub fn prepare_tunnel_start(
     runtime: &ProvisioningRuntime,
     templates: &TemplateResolver,
 ) -> Result<PreparedDeploy> {
-    validate_supported(context)?;
+    require_managed_ingress(context, "Quick Tunnel")?;
     let assets = resolve_assets(templates)?;
     let port = tunnel_port(&context.project_name);
     let template_data = context.template_data()?;
@@ -180,13 +181,6 @@ fn resolve_assets(templates: &TemplateResolver) -> Result<TunnelAssets> {
         nginx_validation: templates.resolve(names::NGINX_VALIDATION_SCRIPT)?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     })
-}
-
-fn validate_supported(context: &ProvisioningContext) -> Result<()> {
-    if context.backend == RuntimeBackend::Docker && context.compose_port.is_none() {
-        bail!("Quick Tunnel requires Docker Compose managed nginx ingress (compose_port)");
-    }
-    Ok(())
 }
 
 fn add_install(host: &mut DeployHost<'_>, assets: &TunnelAssets) -> Result<(), DeployError> {

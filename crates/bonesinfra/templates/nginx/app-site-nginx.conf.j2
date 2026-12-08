@@ -25,6 +25,8 @@ http {
         root {{ paths.current_web_root }};
 
         location / {
+            error_page 503 /__bonesdeploy_maintenance;
+            if (-f {{ paths.maintenance_flag }}) { return 503; }
             error_page 418 = @bonesdeploy_placeholder;
             if (-f {{ paths.current }}/.bonesdeploy-placeholder) { return 418; }
             proxy_pass {{ app_proxy_target }};
@@ -40,6 +42,13 @@ http {
         location @bonesdeploy_placeholder {
             root {{ paths.current_web_root }};
             try_files /index.html =503;
+        }
+
+        location = /__bonesdeploy_maintenance {
+            internal;
+            root {{ paths.maintenance_dir }};
+            try_files /index.html =503;
+            add_header Retry-After 300 always;
         }
 
         location ^~ /.well-known/acme-challenge/ {

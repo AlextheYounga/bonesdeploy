@@ -30,6 +30,7 @@ profile {{ apparmor_profile_name | default("bonesdeploy-" ~ project_name ~ "-ngi
   # current is a symlink, so allow the resolved release path too.
   {{ paths.releases }}/*/{{ web_root }}/** r,
   {{ paths.site_nginx_config }} r,
+  {{ paths.maintenance_dir }}/** r,
 
   {{ paths.runtime_nginx_dir }}/ rw,
   {{ paths.runtime_nginx_dir }}/** rwk,
