@@ -119,7 +119,14 @@ pub fn environment(cfg: &Bones, source_context: &Path) -> Result<Vec<(String, St
             } else {
                 cfg.runtime.extra.get(runtime_key).and_then(serde_json::Value::as_str)
             };
-            if !value.is_empty() && selected != Some(value.as_str()) {
+            let matches_selected = match (runtime_key, selected) {
+                ("node_version", Some(selected)) => {
+                    value.strip_prefix('v').unwrap_or(&value) == selected.strip_prefix('v').unwrap_or(selected)
+                }
+                (_, Some(selected)) => selected == value,
+                (_, None) => false,
+            };
+            if !value.is_empty() && !matches_selected {
                 bail!(
                     ".env.build `{key}` conflicts with runtime.{runtime_key}; select the version in bonesdeploy.json and remove this override"
                 );

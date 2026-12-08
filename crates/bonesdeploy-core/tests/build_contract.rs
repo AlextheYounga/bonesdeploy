@@ -77,6 +77,19 @@ fn environment_uses_exact_configured_runtime_versions_and_rejects_build_override
 }
 
 #[test]
+fn environment_accepts_a_v_prefix_on_a_matching_node_build_override() -> Result<()> {
+    let dir = tempdir()?;
+    fs::write(dir.path().join(".env.build"), "NODE_VERSION=v20.19.2\n")?;
+    let mut config = Bones::for_site("atlas");
+    config.runtime.node_version = "20.19.2".to_owned();
+
+    let values = build_contract::environment(&config, dir.path())?;
+
+    assert!(values.iter().any(|(key, value)| key == "NODE_VERSION" && value == "20.19.2"));
+    Ok(())
+}
+
+#[test]
 fn environment_uses_only_packages_declared_in_the_installed_framework() -> Result<()> {
     let dir = tempdir()?;
     let definition = dir.path().join("infra/framework/framework.ron");
