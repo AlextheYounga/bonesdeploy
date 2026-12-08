@@ -28,9 +28,9 @@ pub(super) struct Assets {
 impl Assets {
     pub(super) fn resolve(templates: &TemplateResolver) -> Result<Self> {
         Ok(Self {
-            service: templates.resolve("shared/systemd/compose.service.j2")?,
-            nginx: templates.resolve("shared/nginx/compose-site-nginx.conf.j2")?,
-            docker_source: templates.resolve("shared/apt/docker.sources.j2")?,
+            service: templates.resolve("systemd/compose.service.j2")?,
+            nginx: templates.resolve("nginx/compose-site-nginx.conf.j2")?,
+            docker_source: templates.resolve("apt/docker.sources.j2")?,
             common: common::Assets::resolve(templates)?,
         })
     }

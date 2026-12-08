@@ -80,9 +80,9 @@ impl StatefulOperation for CertificateAwareRouter {
 impl Assets {
     pub(super) fn resolve(templates: &TemplateResolver) -> Result<Self> {
         Ok(Self {
-            nginx_profile: templates.resolve("shared/apparmor/project-nginx-profile.j2")?,
-            site_target: templates.resolve("shared/systemd/site.target.j2")?,
-            nginx_service: templates.resolve("shared/nginx/site-nginx.service.j2")?,
+            nginx_profile: templates.resolve("apparmor/project-nginx-profile.j2")?,
+            site_target: templates.resolve("systemd/site.target.j2")?,
+            nginx_service: templates.resolve("nginx/site-nginx.service.j2")?,
             default_certificate: templates.resolve(names::DEFAULT_CERTIFICATE_TEMPLATE)?,
             default_site: templates.resolve(names::DEFAULT_DENY_TEMPLATE)?,
             router: templates.resolve(names::ROUTER_TEMPLATE)?,

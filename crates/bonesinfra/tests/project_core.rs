@@ -14,7 +14,7 @@ fn native_materialization_does_not_install_a_framework_definition() -> Result<()
 
         assert_eq!(templates, infra.join("templates"));
         assert!(!infra.join("bonesinfra.whl").exists());
-        assert!(infra.join("templates/shared/nginx/index.html.j2").is_file());
+        assert!(infra.join("templates/nginx/index.html.j2").is_file());
         assert!(!infra.join("framework/framework.ron").exists());
         assert!(!infra.join("templates/frameworks").exists());
     }
@@ -29,7 +29,7 @@ fn docker_materialization_removes_every_framework_path() -> Result<()> {
     let infra = project.path().join("infra");
 
     assert_eq!(templates, infra.join("templates"));
-    assert!(infra.join("templates/shared/nginx/index.html.j2").is_file());
+    assert!(infra.join("templates/nginx/index.html.j2").is_file());
     assert!(!infra.join("templates/frameworks").exists());
     Ok(())
 }
@@ -68,7 +68,7 @@ fn rematerialization_does_not_create_framework_definition_files() -> Result<()> 
 fn template_materialization_does_not_resolve_framework_definitions() -> Result<()> {
     let project = tempfile::tempdir()?;
     bonesinfra::materialize_project_artifacts(project.path(), &native_runtime("unknown"))?;
-    assert!(project.path().join("infra/templates/shared/nginx/index.html.j2").is_file());
+    assert!(project.path().join("infra/templates/nginx/index.html.j2").is_file());
     Ok(())
 }
 

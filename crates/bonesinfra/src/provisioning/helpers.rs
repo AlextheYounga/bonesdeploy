@@ -65,11 +65,11 @@ struct HelperAssets {
 /// Returns an error for missing project-local assets or an invalid operation graph.
 pub fn prepare_helpers(runtime: &ProvisioningRuntime, templates: &TemplateResolver) -> Result<PreparedDeploy> {
     let assets = HelperAssets {
-        aliases: templates.resolve("shared/scripts/install-debian-aliases.sh")?,
-        neovim_installer: templates.resolve("shared/scripts/install-neovim.sh")?,
-        neovim_config_installer: templates.resolve("shared/scripts/install-neovim-config.sh")?,
-        starship_config: templates.resolve("shared/starship.toml")?,
-        shell_profile: templates.resolve("shared/profile.d/bonesinfra-shell.sh")?,
+        aliases: templates.resolve("scripts/install-debian-aliases.sh")?,
+        neovim_installer: templates.resolve("scripts/install-neovim.sh")?,
+        neovim_config_installer: templates.resolve("scripts/install-neovim-config.sh")?,
+        starship_config: templates.resolve("starship.toml")?,
+        shell_profile: templates.resolve("profile.d/bonesinfra-shell.sh")?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
     runtime.prepare(|host| {

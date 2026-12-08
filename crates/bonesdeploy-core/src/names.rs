@@ -48,12 +48,12 @@ pub const ANGULAR_BROWSER_DIR: &str = "dist/browser";
 pub const ENV_EXAMPLE: &str = ".env.example";
 
 pub const ETCKEEPER_RECORD_OPERATION: &str = "Record /etc changes with etckeeper";
-pub const DEFAULT_DENY_TEMPLATE: &str = "shared/nginx/default-deny.conf.j2";
-pub const INDEX_TEMPLATE: &str = "shared/nginx/index.html.j2";
-pub const ROUTER_TEMPLATE: &str = "shared/nginx/router.conf.j2";
-pub const DEFAULT_CERTIFICATE_TEMPLATE: &str = "shared/scripts/ensure-default-deny-ssl.sh.j2";
-pub const ETCKEEPER_TEMPLATE: &str = "shared/scripts/etckeeper-record.sh.j2";
-pub const NGINX_VALIDATION_SCRIPT: &str = "shared/scripts/validate-nginx-safety.sh";
+pub const DEFAULT_DENY_TEMPLATE: &str = "nginx/default-deny.conf.j2";
+pub const INDEX_TEMPLATE: &str = "nginx/index.html.j2";
+pub const ROUTER_TEMPLATE: &str = "nginx/router.conf.j2";
+pub const DEFAULT_CERTIFICATE_TEMPLATE: &str = "scripts/ensure-default-deny-ssl.sh.j2";
+pub const ETCKEEPER_TEMPLATE: &str = "scripts/etckeeper-record.sh.j2";
+pub const NGINX_VALIDATION_SCRIPT: &str = "scripts/validate-nginx-safety.sh";
 
 #[must_use]
 pub fn tcp_proxy_target(port: u16) -> String {

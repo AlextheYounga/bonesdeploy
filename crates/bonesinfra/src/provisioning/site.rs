@@ -35,7 +35,7 @@ pub fn prepare_site_setup(
 ) -> Result<ProvisioningPlan> {
     let templates = SiteTemplates {
         placeholder: templates.resolve(names::INDEX_TEMPLATE)?,
-        backup_cron: templates.resolve("shared/cron/backup.cron.j2")?,
+        backup_cron: templates.resolve("cron/backup.cron.j2")?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
     let template_data = context.template_data()?;

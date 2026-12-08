@@ -11,10 +11,10 @@ use rustinfra::operations::PreparedDeploy;
 
 fn write_assets(project: &Path) -> Result<()> {
     for path in [
-        "shared/apt/cloudflared.list.j2",
-        "shared/nginx/cloudflared.conf.j2",
-        "shared/scripts/enable-nginx-site.sh",
-        "shared/systemd/cloudflared.service.j2",
+        "apt/cloudflared.list.j2",
+        "nginx/cloudflared.conf.j2",
+        "scripts/enable-nginx-site.sh",
+        "systemd/cloudflared.service.j2",
         names::NGINX_VALIDATION_SCRIPT,
         names::ETCKEEPER_TEMPLATE,
     ] {

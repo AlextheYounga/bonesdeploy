@@ -76,14 +76,14 @@ pub fn prepare_server_setup(
     bonesremote_version: &str,
 ) -> Result<ProvisioningPlan> {
     let templates = ServerTemplates {
-        disable_algif: templates.resolve("shared/modprobe/disable-algif.conf.j2")?,
-        fail2ban: templates.resolve("shared/fail2ban/jail.local.j2")?,
-        auto_upgrades: templates.resolve("shared/unattended-upgrades/20auto-upgrades.j2")?,
-        unattended_upgrades: templates.resolve("shared/unattended-upgrades/50unattended-upgrades.j2")?,
-        authorized_keys: templates.resolve("shared/scripts/copy-ssh-authorized-keys.sh.j2")?,
-        install_bonesremote: templates.resolve("shared/scripts/install-bonesremote.sh.j2")?,
-        sshd: templates.resolve("shared/sshd/99-bonesdeploy-root-login.conf.j2")?,
-        sudoers: templates.resolve("shared/sudoers/bonesdeploy.j2")?,
+        disable_algif: templates.resolve("modprobe/disable-algif.conf.j2")?,
+        fail2ban: templates.resolve("fail2ban/jail.local.j2")?,
+        auto_upgrades: templates.resolve("unattended-upgrades/20auto-upgrades.j2")?,
+        unattended_upgrades: templates.resolve("unattended-upgrades/50unattended-upgrades.j2")?,
+        authorized_keys: templates.resolve("scripts/copy-ssh-authorized-keys.sh.j2")?,
+        install_bonesremote: templates.resolve("scripts/install-bonesremote.sh.j2")?,
+        sshd: templates.resolve("sshd/99-bonesdeploy-root-login.conf.j2")?,
+        sudoers: templates.resolve("sudoers/bonesdeploy.j2")?,
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
     let packages = runtime.prepare(|host| add_packages_chain(host, server, bonesremote_version, &templates))?;
