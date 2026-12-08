@@ -103,6 +103,13 @@ Wrong runtime:
 bonesdeploy site runtime --yes
 ```
 
+Stale runtime after a tool or template update (keeps shared data, databases,
+Docker volumes, TLS, and backups; does not deploy a release):
+
+```text
+bonesdeploy site rebuild --yes
+```
+
 Wrong SSL:
 
 ```text

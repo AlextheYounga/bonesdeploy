@@ -17,8 +17,8 @@ This is the concrete map of the four Rust components. See
 
 - `cli/`: Clap arguments and async dispatch.
 - `commands/server/`: server setup, helpers, and server doctor orchestration.
-- `commands/site/`: site setup, runtime, manifest, deletion, SSL, Quick Tunnel,
-  status, doctor, import, export, and releases.
+- `commands/site/`: site setup, rebuild, runtime, manifest, deletion, SSL, Quick
+  Tunnel, status, doctor, import, export, and releases.
 - `commands/update/`: binary updates, template refresh, and native
   version-gated patch calls.
 - `infra/ssh.rs`: local-to-server SSH transport for BonesRemote and read-only
@@ -114,6 +114,8 @@ to `bonesdeploy-core::names`.
   artifact/service inventory.
 - `manifest/inspection.rs`: read-only RustInfra filesystem, command, and
   systemd facts; typed strategy/artifact/service/Compose reports.
+- `manifest/obsolete.rs`: discovery of project-derived leftovers that current
+  declarations no longer contain, restricted to managed namespaces.
 - `manifest.rs`: stable deletion-plan JSON and path/service validation.
 
 Artifact states are `present`, `missing`, or `wrong-kind`. Deletion rejects
@@ -185,6 +187,14 @@ site delete
   → serialize, parse, and revalidate plan
   → bonesinfra::provisioning::apply_site_delete
   → BonesRemote registration cleanup
+
+site rebuild
+  → server doctor, project readiness, manifest inspection
+  → apply_site_setup (site keeps serving)
+  → hold BonesRemote deployment lock over SSH flock
+  → apply_runtime (switch)
+  → site doctor and manifest regression verification
+  → discover obsolete artifacts, revalidate plan, clean up
 ```
 
 ### Deploy

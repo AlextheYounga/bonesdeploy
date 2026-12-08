@@ -403,6 +403,15 @@ clearly because release binaries currently support only `x86_64` Debian/Ubuntu.
   - Does not install, configure, or start Cloudflare Quick Tunnels. Temporary public ingress is an explicit `site tunnel` lifecycle.
   - Does not handle SSL; use `site ssl` for TLS configuration.
 
+- **site rebuild**
+  - Reapplies an existing site's remote runtime in place after tool or `infra/` template updates; it never deploys an application release.
+  - Preflight runs server readiness, local project checks, a best-effort uncommitted-change warning, a best-effort remote `bonesremote version` warning, and a read-only manifest inspection, then confirms the maintenance window unless `--yes` is supplied.
+  - Site base provisioning runs before the switch, so a failure there leaves the old site serving.
+  - The switch holds the site's release deployment lock from BonesRemote (`/root/.config/bonesremote/sites/.<site>.deployment.lock`) through `flock` on a dedicated SSH channel, then reapplies the runtime and restarts native or Compose services through `apply_runtime`. Closing the channel releases the lock, so a crashed CLI cannot strand it.
+  - Verification runs site doctor and a second manifest inspection; a previously present artifact or running managed service that disappeared fails the command with rerun guidance and the no-rollback contract.
+  - Cleanup discovers project-derived systemd units, their requirement links, and files inside managed configuration paths that current declarations no longer contain, then removes them through a revalidated secret-free deletion plan. Shared data, backup repositories and passphrases, TLS material, Docker volumes, and the current release are retained.
+  - The previous runtime generation is not restored after the switch; rerunning `bonesdeploy site rebuild` converges forward. Application releases roll back with `bonesdeploy rollback`.
+
 - **site ssl**
   - Calls native `bonesinfra::provisioning::apply_ssl` and executes the RustInfra plan as root.
   - Uses certbot with a webroot challenge to obtain/renew certificates for the configured domain.

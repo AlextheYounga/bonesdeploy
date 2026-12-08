@@ -51,6 +51,7 @@ multiple projects.
 `bonesdeploy site manifest [--format text|json]`
 `bonesdeploy site releases [kill <release>]`
 `bonesdeploy site runtime [--yes]`
+`bonesdeploy site rebuild [--yes]`
 `bonesdeploy site ssl [--yes] [--domain <d>] [--email <e>]`
 
 Site commands operate on one project. Run `site setup` once per project after
@@ -63,6 +64,11 @@ it includes `shared/.env` and is a live view rather than a consistent snapshot.
 `site import` replaces non-environment shared data from an export-compatible ZIP,
 preserves the current remote `.env`, briefly stops services for atomic cutover,
 and rolls back the previous tree if service verification fails.
+`site rebuild` reapplies the runtime in place after tool or `infra/` template
+updates, holding the site deployment lock for the switch, verifying the site
+before cleanup, and then removing project-derived leftovers the current manifest
+no longer declares. It preserves shared data, databases, Docker volumes, TLS, and
+backups, and it does not deploy an application release.
 `site tunnel` explicitly manages an optional ephemeral Cloudflare preview. Site
 setup and runtime do not install or start it.
 

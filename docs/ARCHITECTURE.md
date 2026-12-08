@@ -191,6 +191,13 @@ services. The Borg repository and passphrase are retained; the scheduled cron
 entry is removed. Services stop before artifacts are removed, and nested paths
 are removed before their parents.
 
+`site rebuild` discovers obsolete leftovers through the same declaration and
+validation model. Only project-derived systemd units, their requirement links,
+and files in the site's managed configuration paths are candidates; retained
+backup, TLS, shared, Docker, and release data are never reported. Cleanup
+revalidates the persisted plan before removal and reuses the deletion
+execution path.
+
 ## Adding behavior
 
 - Add a global setting or validation rule in `bonesdeploy-core`.

@@ -522,6 +522,54 @@ Update the local and remote binaries:
 bonesdeploy update
 ```
 
+## Rebuild a Site
+
+Reapply a site's remote runtime in place after upgrading BonesDeploy or editing
+`infra/` templates:
+
+```sh
+bonesdeploy site rebuild
+bonesdeploy site rebuild --yes
+```
+
+Use it instead of deleting and recreating a site when the tooling or its
+templates changed but the application data did not. It does not deploy a new
+application release; build and activate releases with `bonesdeploy deploy`.
+
+The rebuild preserves `shared/`, databases, Docker named volumes, TLS
+certificates, Borg backups and their passphrase, and the currently active
+release. It converges the server configuration in place rather than staging a
+parallel site.
+
+Phases:
+
+1. Preflight, with no downtime: server readiness, local project checks, a
+   warning for uncommitted Git changes, a best-effort remote BonesRemote version
+   check, and a read-only manifest inspection captured as the before state. The
+   command asks for confirmation unless `--yes` is supplied.
+2. Prepare, with the site still serving: site base provisioning reapplies
+   users, directories, the placeholder release, the backup schedule, and
+   etckeeper state.
+3. Switch, inside a short maintenance window: the site deployment lock is held
+   while the runtime, systemd units, nginx configuration, and services are
+   reapplied through the existing idempotent path. A release deploy cannot start
+   while this lock is held.
+4. Verify, before any cleanup: site doctor and a second manifest inspection fail
+   loudly when an artifact or service that was healthy before the switch is now
+   missing, and the error tells you to rerun the command.
+5. Cleanup: project-derived systemd units, requirement links, and files inside
+   the site's managed configuration paths that the current declarations no
+   longer contain are listed and removed through a revalidated deletion plan.
+   Shared data, backups, TLS material, Docker volumes, and the current release
+   are never touched.
+
+Failure contract: a failure before the switch leaves the old site serving. Once
+the switch begins, the previous runtime generation is replaced and is not
+restored automatically; rerunning `bonesdeploy site rebuild` converges forward
+from any point. After success the previous generation is gone, so this command
+is not a rollback mechanism. Use `bonesdeploy rollback` for application
+releases.
+
 ## Export Shared Data
 
 Download the configured site's complete remote `shared/` directory as a ZIP:
