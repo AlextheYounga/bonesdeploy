@@ -66,7 +66,7 @@ Permissions are a **provisioning-time contract**, not a deployment-time repair. 
 BonesRemote holds one OS-backed deployment lock per site. Deploys, cancellations, and site imports use the same stable lock, which lives outside the replaceable site dataset. A deploy or import must not stage or overwrite state while a release is building, preparing, or interrupted. Before staging, BonesRemote validates and safely receives the artifact before any release state is created.
 
 Config sync also acquires that lock and refuses interrupted, unverified state.
-Deploy loads its descriptor after locking. Separate sync and deploy SSH requests
+Deploy loads its configuration after locking. Separate sync and deploy SSH requests
 are not transactionally bound: operators must serialize the full sequence for a
 site. A second sync between the first sync and deploy can replace its settings.
 
@@ -165,9 +165,10 @@ the selected PHP version. Builds download the pinned PHAR directly with curl,
 verify its SHA-256 checksum, and use bounded network timeouts.
 
 Derived `BONES_*` values win over build environment collisions because they represent
-canonical local Bones configuration. Separately, config sync sends a narrow
-`RemoteDeploymentConfig` containing release retention and only the selected
-backend's remotely consumed values. The encrypted `infra/secrets/.env.gpg` is
+canonical local Bones configuration. Separately, config sync sends the committed
+configuration itself as the remote control-plane snapshot, so the server never
+re-derives a narrower copy and machine-local `.env` values stay local. The
+encrypted `infra/secrets/.env.gpg` is
 the source of truth for the complete remote `shared/.env`; `bonesdeploy secrets
 push` atomically replaces that file without reading or merging another
 environment file. The remote environment is application runtime data, not
@@ -334,8 +335,8 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 - **doctor**
   - Root `bonesdeploy doctor` runs both `server doctor` and `site doctor`, reporting both failures when necessary.
   - `bonesdeploy site doctor --local` checks `config.ron`, local root `.env`, `infra/`, and numbered deployment scripts.
-   - Site remote checks open a privileged SSH session, synchronize the narrow backend-specific control-plane snapshot to `/srv/conf/<site>/bones.json`, then run `bonesremote doctor --site <project>`.
-    - `bonesremote doctor --site <project>` requires root and reads the synchronized `/srv/conf/<project>/bones.json` snapshot for the runtime backend and Docker ingress port (missing snapshot is reported as pending with guidance). It checks AppArmor availability, imported control-plane state under `/root/.config/bonesremote/sites/<project>/`, runtime user/group constraints, `shared/` and `releases/` layout, and `<project>-nginx.service`. Docker daemon and image checks run only when the synchronized descriptor declares the Docker backend — never inferred from `/run/<site>`.
+   - Site remote checks open a privileged SSH session, synchronize the committed `config.ron` to `/srv/conf/<site>/config.ron`, then run `bonesremote doctor --site <project>`.
+    - `bonesremote doctor --site <project>` requires root and reads the synchronized `/srv/conf/<project>/config.ron` for the runtime backend and Docker ingress port (missing snapshot is reported as pending with guidance). It checks AppArmor availability, imported control-plane state under `/root/.config/bonesremote/sites/<project>/`, runtime user/group constraints, `shared/` and `releases/` layout, and `<project>-nginx.service`. Docker daemon and image checks run only when the synchronized configuration declares the Docker backend — never inferred from `/run/<site>`.
     - The security audit is read-only and fail-closed. It verifies site identity isolation (unique UIDs/GIDs, no login shells, no cross-site group membership, deploy not in runtime groups), runtime sudo absence, privileged configuration root-control (recursively inspecting systemd, sudoers, nginx, AppArmor, and BonesRemote state plus their parent chains without following symlink targets), and release activation (current must be a valid symlink resolving inside the site's releases directory; active release roots and activation parents must be immutable to the runtime identity). `bonesremote doctor --site <project> --exhaustive` additionally inspects every entry in that active release for permission drift; this can take time on large releases. BonesInfra renders and validates the deploy-user sudoers policy during provisioning rather than probing with fabricated commands during doctor. POSIX ACLs on protected paths are detected through extended attributes and reported as UNVERIFIED. Supplementary groups are collected through `id -G`. Required evidence that cannot be collected is reported as UNVERIFIED and causes doctor to fail.
    - Server doctor verifies Debian 12+ or Ubuntu 24.04+ on `x86_64`, AppArmor, deploy identity, BonesRemote roots and binary, sudoers, firewall, fail2ban, unattended-upgrades, and the etckeeper installation. `--verbose` prints successful remote reports.
 
@@ -366,7 +367,7 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
   - Persists root-owned transaction state and uses directory inode identities to recover a process interruption without guessing whether exchange occurred. Application-managed sessions, caches, logs, uploads, and similar files remain opaque.
 
 - **deploy**
-  - SSHes into the configured host as `deploy`, synchronizes the narrow backend-specific control-plane snapshot through `sudo -n bonesremote config sync --site <project>`, then runs the existing root-required lifecycle through `sudo -n bonesremote deploy --site <project>`.
+  - SSHes into the configured host as `deploy`, synchronizes `config.ron` as the control-plane snapshot through `sudo -n bonesremote config sync --site <project>`, then runs the existing root-required lifecycle through `sudo -n bonesremote deploy --site <project>`.
   - Does not modify the remote environment. Run `bonesdeploy secrets push` explicitly to replace `shared/.env` from the encrypted local source.
   - Sends the artifact built from the configured local branch; production does not resolve a source branch.
 
@@ -439,7 +440,7 @@ release binaries currently support only `x86_64` Debian/Ubuntu.
 - **Service commands** live under `bonesremote service ...`
 - **Shared commands** live under `bonesremote shared ...`; `import` receives a ZIP on stdin and `install-environment` receives validated dotenv plaintext. Both derive paths from `--site`, require root, and acquire the site mutation lock.
 - **config sync**:
-  - `--site <name>` receives the sanitized control-plane descriptor as JSON on stdin, validates it, and atomically installs root-owned `/srv/conf/<site>/bones.json`. BonesDeploy invokes it through sudo before deploy.
+  - `--site <name>` receives `config.ron` on stdin, parses and validates it, refuses configuration whose `project_name` differs from `--site`, and atomically installs root-owned `/srv/conf/<site>/config.ron`. BonesDeploy invokes it through sudo before deploy and before remote-only commands.
 - **deploy**:
   - Runs the full deployment lifecycle as root after the `deploy` SSH identity invokes the exact allowed command through sudo. It receives the locally built artifact; Git push is not part of deployment.
    - Orchestrates one shared lifecycle: artifact receipt → candidate release → shared wiring → backend preparation → seal release → activate → restart `<site>.target` → post-deploy pruning. Native sites receive a verified local Docker artifact and run host prepare scripts. Compose sites receive a verified image artifact, load its images, and skip numbered prepare scripts.
@@ -448,7 +449,7 @@ release binaries currently support only `x86_64` Debian/Ubuntu.
   - `--site <name>`: validated site identifier used to load the synchronized control-plane snapshot and existing root-owned deployment state
 - **doctor**:
   - Host mode checks `bonesremote` in `PATH`, the supported Debian 12+/Ubuntu 24.04+ `x86_64` platform, AppArmor support, and the deploy-user sudoers drop-in.
-  - `--site <name>` loads `/srv/conf/<name>/bones.json` for the explicit runtime backend, checks the imported site boundary, and validates `<site>.target`. Compose checks include Docker Engine/plugin availability, Compose configuration, container health, optional loopback ingress, and one reduced-guarantee warning.
+  - `--site <name>` loads `/srv/conf/<name>/config.ron` for the explicit runtime backend, checks the imported site boundary, and validates `<site>.target`. Compose checks include Docker Engine/plugin availability, Compose configuration, container health, optional loopback ingress, and one reduced-guarantee warning.
 - **release stage**
   - Creates one exclusively named candidate in the existing root-owned lifecycle; the candidate is sealed as `root:<site>` before activation.
 - **release wire**
@@ -487,7 +488,7 @@ BonesInfra owns site service membership. BonesRemote restarts exactly `<project>
 
 ### Primary Deploy Flow
 
-1. `bonesdeploy deploy` resolves and exports the configured committed revision, then builds a complete local artifact. Only after packaging succeeds does it check or push production secrets, SSH into the configured host as `deploy`, synchronize the sanitized control-plane snapshot through `sudo -n bonesremote config sync --site <site>`, and run `sudo -n bonesremote deploy --site <site>` with that retained artifact.
+1. `bonesdeploy deploy` resolves and exports the configured committed revision, then builds a complete local artifact. Only after packaging succeeds does it check or push production secrets, SSH into the configured host as `deploy`, synchronize `config.ron` through `sudo -n bonesremote config sync --site <site>`, and run `sudo -n bonesremote deploy --site <site>` with that retained artifact.
 2. `bonesremote deploy`, running as root through the exact sudoers grant, loads the synchronized snapshot and orchestrates the existing pipeline:
    - **stage_release** — Create timestamped release state
     - **artifact_receipt** — Verify the manifest, digest, and bounded archive before extracting it into a temporary context

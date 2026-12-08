@@ -26,12 +26,12 @@ pub(crate) fn collect_sites(accounts: &BTreeMap<String, Account>) -> Result<Vec<
         }
         let name = entry.file_name().to_string_lossy().to_string();
         control_plane::load(&name).map_err(|error| error.to_string())?;
-        sites.push(site_from_descriptor(name, accounts)?);
+        sites.push(site_from_name(name, accounts)?);
     }
     Ok(sites)
 }
 
-fn site_from_descriptor(name: String, accounts: &BTreeMap<String, Account>) -> Result<Site, String> {
+fn site_from_name(name: String, accounts: &BTreeMap<String, Account>) -> Result<Site, String> {
     let runtime_name = config::runtime_user_for(&name);
     let runtime =
         accounts.get(&runtime_name).cloned().ok_or_else(|| format!("runtime user {runtime_name} is absent"))?;

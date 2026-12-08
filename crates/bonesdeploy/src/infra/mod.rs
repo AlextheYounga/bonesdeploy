@@ -3,10 +3,13 @@ pub mod progress;
 pub mod ssh;
 
 use anyhow::Result;
-use bonesdeploy_core::config::{Bones, RemoteDeploymentConfig};
+use bonesdeploy_core::config::{self, Bones};
 
+/// Publishes the committed project configuration as the remote control-plane
+/// snapshot. Only `config.ron` content is sent; machine-local `.env` values
+/// never leave the workstation.
 pub async fn sync_control_plane(transport: &ssh::SshTransport, config: &Bones) -> Result<()> {
-    let body = format!("{}\n", serde_json::to_string_pretty(&RemoteDeploymentConfig::from_bones(config))?);
+    let body = config::to_ron(config)?;
     let command = sync_control_plane_command(&config.project_name);
     transport.stream_cmd_with_stdin(&command, body.as_bytes()).await
 }

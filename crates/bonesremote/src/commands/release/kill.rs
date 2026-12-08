@@ -21,7 +21,7 @@ pub fn run(site: &str, release: &str) -> Result<()> {
     // site identity and stop the process *before* the lock becomes available.
     // Only then is the guard assembled and used for all file mutations.
     validate_site_name(site)?;
-    let config = control_plane::load(site)?.into_site_config(site);
+    let config = control_plane::load(site)?;
     let active = release_state::read_active_deployment(site)?;
     if let Some(active) = &active {
         if active.release() != release {

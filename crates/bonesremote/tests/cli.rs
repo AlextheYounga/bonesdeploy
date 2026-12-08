@@ -33,7 +33,7 @@ fn config_sync_accepts_a_site_argument() -> Result<()> {
     assert_ne!(
         output.status.code(),
         Some(2),
-        "accepted arguments must not be a usage error; sync always reads its descriptor from stdin"
+        "accepted arguments must not be a usage error; sync always reads config.ron from stdin"
     );
     Ok(())
 }

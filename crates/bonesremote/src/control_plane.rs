@@ -6,12 +6,15 @@ use std::path::PathBuf;
 use std::process;
 
 use anyhow::{Context, Result, bail};
-use bonesdeploy_core::config::RemoteDeploymentConfig;
+use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::{config, paths};
 
 use crate::release::SiteMutation;
 
 use std::thread_local;
+
+/// Snapshot filename used before the control plane stored `config.ron`.
+const PREVIOUS_SNAPSHOT_FILE: &str = "bones.json";
 
 thread_local! {
     static CONF_ROOT_OVERRIDE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
@@ -38,17 +41,10 @@ fn resolved_conf_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(paths::DEFAULT_CONF_ROOT_PARENT))
 }
 
-pub fn read_stdin_descriptor() -> Result<RemoteDeploymentConfig> {
+pub fn read_stdin_config() -> Result<String> {
     let mut input = String::new();
-    stdin().read_to_string(&mut input).context("Failed to read deployment config from stdin")?;
-    let descriptor: RemoteDeploymentConfig =
-        serde_json::from_str(&input).context("Failed to parse deployment config descriptor from stdin")?;
-    validate_descriptor(&descriptor)?;
-    Ok(descriptor)
-}
-
-fn validate_descriptor(descriptor: &RemoteDeploymentConfig) -> Result<()> {
-    descriptor.validate()
+    stdin().read_to_string(&mut input).context("Failed to read deployment configuration from stdin")?;
+    Ok(input)
 }
 
 #[expect(clippy::panic, reason = "the required PathBuf API cannot return site validation errors")]
@@ -56,21 +52,31 @@ pub fn snapshot_path(site: &str) -> PathBuf {
     if let Err(error) = config::validate_site_name(site) {
         panic!("invalid site name for snapshot path: {error}");
     }
-    resolved_conf_root().join(site).join("bones.json")
+    resolved_conf_root().join(site).join(paths::CONFIG_FILE)
+}
+
+/// Parses a synchronized snapshot, refusing configuration for another site so
+/// derived paths and service names can never cross site boundaries.
+fn parse_snapshot(site: &str, content: &str) -> Result<Bones> {
+    let parsed = config::parse_project(content)?;
+    if parsed.project_name != site {
+        bail!("Synchronized config.ron belongs to project `{}`; expected `{site}`", parsed.project_name);
+    }
+    Ok(parsed)
 }
 
 /// Synchronizes a site's deployment configuration while excluding concurrent
 /// mutations and refusing to replace the snapshot of an interrupted release.
 /// Callers must authorize the operation before invoking this function.
-pub fn sync(site: &str, descriptor: &RemoteDeploymentConfig) -> Result<()> {
+pub fn sync(site: &str, content: &str) -> Result<()> {
     let mutation = SiteMutation::acquire(site)?;
     mutation.ensure_idle()?;
-    store(site, descriptor)
+    store(site, content)
 }
 
-pub fn store(site: &str, descriptor: &RemoteDeploymentConfig) -> Result<()> {
+pub fn store(site: &str, content: &str) -> Result<()> {
     config::validate_site_name(site)?;
-    validate_descriptor(descriptor)?;
+    parse_snapshot(site, content).context("Refusing to store invalid control-plane configuration")?;
     let path = snapshot_path(site);
     let parent = path.parent().context("Control-plane snapshot has no parent directory")?;
     fs::create_dir_all(parent)
@@ -79,9 +85,8 @@ pub fn store(site: &str, descriptor: &RemoteDeploymentConfig) -> Result<()> {
     fs::set_permissions(parent, fs::Permissions::from_mode(0o750))
         .with_context(|| format!("Failed to set control-plane directory permissions {}", parent.display()))?;
 
-    let mut content = serde_json::to_string_pretty(descriptor).context("Failed to serialize control-plane snapshot")?;
-    content.push('\n');
-    let temp = parent.join(format!(".bones.json.tmp-{}", process::id()));
+    let content = if content.ends_with('\n') { content.to_owned() } else { format!("{content}\n") };
+    let temp = parent.join(format!(".config.ron.tmp-{}", process::id()));
     {
         let mut file = File::create(&temp).with_context(|| format!("Failed to create {}", temp.display()))?;
         file.write_all(content.as_bytes()).with_context(|| format!("Failed to write {}", temp.display()))?;
@@ -94,15 +99,22 @@ pub fn store(site: &str, descriptor: &RemoteDeploymentConfig) -> Result<()> {
     File::open(parent)
         .and_then(|dir| dir.sync_all())
         .with_context(|| format!("Failed to sync {}", parent.display()))?;
+    remove_previous_snapshot(site)?;
     Ok(())
 }
 
-pub fn load(site: &str) -> Result<RemoteDeploymentConfig> {
+pub fn load(site: &str) -> Result<Bones> {
     config::validate_site_name(site)?;
     let path = snapshot_path(site);
     let content = match fs::read_to_string(&path) {
         Ok(content) => content,
         Err(error) if error.kind() == ErrorKind::NotFound => {
+            if path.with_file_name(PREVIOUS_SNAPSHOT_FILE).is_file() {
+                bail!(
+                    "Previous control-plane snapshot is unsupported — run bonesdeploy site doctor locally or redeploy to synchronize {}",
+                    paths::CONFIG_FILE
+                );
+            }
             bail!(
                 "Site configuration synchronized copy missing {} — run bonesdeploy site doctor locally or redeploy to synchronize",
                 path.display()
@@ -110,8 +122,15 @@ pub fn load(site: &str) -> Result<RemoteDeploymentConfig> {
         }
         Err(error) => return Err(error).with_context(|| format!("Failed to read {}", path.display())),
     };
-    let descriptor: RemoteDeploymentConfig =
-        serde_json::from_str(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
-    validate_descriptor(&descriptor).with_context(|| format!("Invalid control-plane snapshot {}", path.display()))?;
-    Ok(descriptor)
+    parse_snapshot(site, &content).with_context(|| format!("Failed to parse {}", path.display()))
+}
+
+fn remove_previous_snapshot(site: &str) -> Result<()> {
+    let previous = resolved_conf_root().join(site).join(PREVIOUS_SNAPSHOT_FILE);
+    match fs::remove_file(&previous) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error)
+            .with_context(|| format!("Failed to remove previous control-plane snapshot {}", previous.display())),
+    }
 }

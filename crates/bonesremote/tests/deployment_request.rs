@@ -3,20 +3,19 @@ use std::io::Cursor;
 
 use anyhow::Result;
 use bonesdeploy_core::artifact::{ArtifactManifest, ComposeImage, write_manifest};
-use bonesdeploy_core::config::{RemoteDeploymentConfig, RemoteRuntime};
+use bonesdeploy_core::config::{self, Bones, RuntimeBackend};
 use bonesremote::control_plane;
 use bonesremote::release::lifecycle::request;
 use bonesremote::release::state::{DeploymentLock, override_sites_root};
 
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
-fn descriptor(docker: bool) -> RemoteDeploymentConfig {
-    let runtime = if docker {
-        RemoteRuntime::Docker { compose_port: None, compose_wait_timeout: 120 }
-    } else {
-        RemoteRuntime::Native { web_root: "public".into(), ruby_version: None, python_version: None }
-    };
-    RemoteDeploymentConfig { releases_keep: 5, runtime }
+fn config_ron(docker: bool) -> Result<String> {
+    let mut bones = Bones::for_site("atlas");
+    if docker {
+        bones.runtime.backend = RuntimeBackend::Docker;
+    }
+    config::to_ron(&bones)
 }
 
 fn frame(manifest: &ArtifactManifest) -> Result<Cursor<Vec<u8>>> {
@@ -26,11 +25,11 @@ fn frame(manifest: &ArtifactManifest) -> Result<Cursor<Vec<u8>>> {
 }
 
 #[test]
-fn deployment_acquires_the_lock_before_reading_the_descriptor_or_artifact() -> Result<()> {
+fn deployment_acquires_the_lock_before_reading_the_configuration_or_artifact() -> Result<()> {
     let root = tempfile::tempdir()?;
     let _sites = override_sites_root(root.path().join("sites"));
     let _conf = control_plane::override_control_plane_root(root.path().join("conf"));
-    control_plane::store("atlas", &descriptor(false))?;
+    control_plane::store("atlas", &config_ron(false)?)?;
     let lock = DeploymentLock::acquire("atlas")?;
     fs::write(control_plane::snapshot_path("atlas"), "invalid json")?;
     let mut input = Cursor::new(b"not a manifest".to_vec());
@@ -42,7 +41,7 @@ fn deployment_acquires_the_lock_before_reading_the_descriptor_or_artifact() -> R
     assert_eq!(input.position(), 0);
     drop(lock);
     let Err(error) = request::receive("atlas", &mut input) else {
-        anyhow::bail!("invalid descriptor was accepted");
+        anyhow::bail!("invalid configuration was accepted");
     };
     assert!(format!("{error:#}").contains("parse"), "{error:#}");
     assert_eq!(input.position(), 0);
@@ -60,7 +59,7 @@ fn deployment_accepts_only_artifacts_matching_the_configured_backend_and_site() 
     for (docker, manifest, accepted) in
         [(false, &native, true), (false, &compose, false), (true, &native, false), (true, &compose, true)]
     {
-        control_plane::store("atlas", &descriptor(docker))?;
+        control_plane::store("atlas", &config_ron(docker)?)?;
         let result = request::receive("atlas", &mut frame(manifest)?);
         assert_eq!(result.is_ok(), accepted, "docker={docker}, manifest={:?}", manifest.kind);
         if let Ok((guard, _)) = result {
@@ -69,7 +68,7 @@ fn deployment_accepts_only_artifacts_matching_the_configured_backend_and_site() 
         }
     }
     let other = ArtifactManifest::new_native_tree("other".into(), REVISION.into(), 1, &"a".repeat(64));
-    control_plane::store("atlas", &descriptor(false))?;
+    control_plane::store("atlas", &config_ron(false)?)?;
     let Err(error) = request::receive("atlas", &mut frame(&other)?) else {
         anyhow::bail!("artifact for another site was accepted");
     };

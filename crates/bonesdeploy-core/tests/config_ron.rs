@@ -42,6 +42,21 @@ fn config_ron_round_trips_framework_and_deployment_without_duplicate_runtime_fie
 }
 
 #[test]
+fn serialized_configuration_omits_machine_local_secrets() -> Result<()> {
+    let mut config = Bones::for_site("atlas");
+    config.host = "deploy.example.com".into();
+    config.domain = "app.example.com".into();
+    config.email = "ops@example.com".into();
+    config.backup.passphrase = "secret-passphrase".into();
+
+    let text = config::to_ron(&config)?;
+    for secret in ["deploy.example.com", "app.example.com", "ops@example.com", "secret-passphrase"] {
+        assert!(!text.contains(secret), "config.ron leaked {secret}");
+    }
+    Ok(())
+}
+
+#[test]
 fn malformed_ron_reports_the_configuration_path_and_parse_error() -> Result<()> {
     let dir = tempdir()?;
     let path = dir.path().join("config.ron");

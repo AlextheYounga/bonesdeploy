@@ -682,12 +682,13 @@ at `infra/secrets/.env.gpg`, and explicitly sent as the complete protected
 remote `shared/.env` with `bonesdeploy secrets push`. The push atomically
 replaces the remote file through the same site mutation lock used by shared
 imports; it does not read, merge, or upload the local root
-`.env`. `bonesdeploy deploy` does not push environment values. The merged
-configuration supplies the values used to derive BonesRemote's narrow deployment
-descriptor at deploy time. Only release retention and the selected backend's
-remotely consumed settings are mirrored to `/srv/conf/<site>/bones.json` for
-remote-only commands; the encrypted file contains only values the application
-needs at runtime.
+`.env`. `bonesdeploy deploy` does not push environment values. The committed
+`config.ron` is also the remote control-plane snapshot: the committed
+configuration is synchronized to `/srv/conf/<site>/config.ron` before deploy
+and before remote-only commands, and `bonesremote` parses it directly. Only the
+committed configuration is sent, so machine-local `.env` values never leave the
+workstation; the encrypted file contains only values the application needs at
+runtime.
 
 ## Project Structure
 

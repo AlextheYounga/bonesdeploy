@@ -247,29 +247,42 @@ pub fn load(path: &Path) -> Result<Bones> {
 pub fn load_local(path: &Path) -> Result<LoadedLocal> {
     let content = fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?;
     reject_previous_layout_files(path)?;
-    let project: Config = ron::from_str(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
-    if project.schema != 1 {
-        bail!("Unsupported config.ron schema {}", project.schema);
-    }
-    project.framework.validate()?;
-    let mut config = project.into_bones()?;
+    let mut config = parse_project(&content).with_context(|| format!("Failed to parse {}", path.display()))?;
     let env_path = path.parent().unwrap_or_else(|| Path::new(".")).join(paths::DOT_ENV);
     let applications = load_sensitive_environment(&mut config, &env_path)?;
-    validate_project_name(&config.project_name)?;
     validate_host(&config.host)?;
-    parse_port(&config.port)?;
-    if config.releases_keep == 0 {
-        bail!("releases_keep must be at least 1");
-    }
     if !config.domain.is_empty() {
         validate_domain(&config.domain)?;
     }
     if !config.email.is_empty() {
         validate_email(&config.email)?;
     }
+    Ok(LoadedLocal { environment: config, applications })
+}
+
+/// Parses committed project configuration from `config.ron` content.
+///
+/// Machine-local values in `.env` are not applied, so the result is exactly
+/// what the committed file declares. This is also the validation used for the
+/// synchronized remote snapshot.
+///
+/// # Errors
+/// Returns an error when the content is malformed or contains invalid values.
+pub fn parse_project(content: &str) -> Result<Bones> {
+    let project: Config = ron::from_str(content)?;
+    if project.schema != 1 {
+        bail!("Unsupported config.ron schema {}", project.schema);
+    }
+    project.framework.validate()?;
+    let config = project.into_bones()?;
+    validate_project_name(&config.project_name)?;
+    parse_port(&config.port)?;
+    if config.releases_keep == 0 {
+        bail!("releases_keep must be at least 1");
+    }
     validate_runtime(&config.runtime)?;
     super::build_env::validate_entries(&config.build.env)?;
-    Ok(LoadedLocal { environment: config, applications })
+    Ok(config)
 }
 
 fn reject_previous_layout_files(config_path: &Path) -> Result<()> {
@@ -288,14 +301,23 @@ fn reject_previous_layout_files(config_path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Serializes the committed portion of project configuration as `config.ron`.
+///
+/// Machine-local values such as the host, domain, email, and backup passphrase
+/// live in `.env` and are never part of the result.
+///
+/// # Errors
+/// Returns an error when serialization fails.
+pub fn to_ron(config: &Bones) -> Result<String> {
+    let serialized = to_string_pretty(&Config::from(config), PrettyConfig::default())
+        .context("Failed to serialize BonesDeploy project configuration")?;
+    Ok(format!("Config{serialized}\n"))
+}
+
 /// Atomically writes the non-sensitive portion of project configuration as RON.
 ///
 /// # Errors
 /// Returns an error when serialization or writing fails.
 pub fn write_project_config(config: &Bones, path: &Path) -> Result<()> {
-    let serialized = to_string_pretty(&Config::from(config), PrettyConfig::default())
-        .context("Failed to serialize BonesDeploy project configuration")?;
-    let mut content = format!("Config{serialized}");
-    content.push('\n');
-    atomic_write(path, content.as_bytes())
+    atomic_write(path, to_ron(config)?.as_bytes())
 }

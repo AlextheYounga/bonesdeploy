@@ -174,7 +174,7 @@ Sibling domain modules may collaborate when the workflow genuinely spans them, b
   BonesInfra declarative plans, and project-local template assets.
 - BonesDeploy merges committed `config.ron` with the four permitted local
   `BONES_*` values in root `.env` and passes canonical `Bones` directly to
-  BonesInfra; BonesRemote receives `RemoteDeploymentConfig`.
+  BonesInfra; BonesRemote parses the synchronized `config.ron`.
 - Provisioning belongs to BonesInfra. Release receipt, activation, rollback, and pruning belong to BonesRemote.
 
 ## Avoid

@@ -1,7 +1,6 @@
 use anyhow::Result;
 use bonesdeploy_core::config;
 use bonesdeploy_core::config::Bones;
-use bonesdeploy_core::config::RemoteDeploymentConfig;
 
 #[test]
 fn build_timeout_is_local_configuration_without_a_mode() -> Result<()> {
@@ -16,16 +15,4 @@ fn build_timeout_is_local_configuration_without_a_mode() -> Result<()> {
 fn dotenv_rejects_removed_build_mode() {
     let error = config::validate_dotenv("BONES_BUILD_MODE=local\n").expect_err("public config must fail");
     assert!(error.to_string().contains("config.ron"));
-}
-
-#[test]
-fn remote_config_omits_local_build_settings() -> Result<()> {
-    let mut bones = Bones::for_site("atlas");
-    bones.build.timeout_seconds = 90;
-
-    let remote = RemoteDeploymentConfig::from_bones(&bones);
-    let remote_json = serde_json::to_string(&remote)?;
-    assert!(!remote_json.contains("\"branch\""));
-    assert!(!remote_json.contains("\"build\""));
-    Ok(())
 }
