@@ -63,8 +63,14 @@ async fn server_setup_file_modes_render_as_chmod_permission_digits() -> Result<(
 }
 
 #[tokio::test]
-async fn runtime_router_enables_tls_only_with_both_certificate_links() -> Result<()> {
-    for (certificate_present, key_present) in [(false, false), (true, false), (false, true), (true, true)] {
+async fn runtime_router_uses_the_actual_usable_certificate_lineage() -> Result<()> {
+    let canonical = "/etc/letsencrypt/live/app.example.com";
+    let suffixed = "/etc/letsencrypt/live/app.example.com-0001";
+    for (probe, expected) in [
+        (None, "false /etc/letsencrypt/live/app.example.com/fullchain.pem"),
+        (Some(canonical), "true /etc/letsencrypt/live/app.example.com/fullchain.pem"),
+        (Some(suffixed), "true /etc/letsencrypt/live/app.example.com-0001/fullchain.pem"),
+    ] {
         let project = tempfile::tempdir()?;
         let mut config = Bones::for_site("atlas");
         config.host = "server.example.com".into();
@@ -73,17 +79,18 @@ async fn runtime_router_enables_tls_only_with_both_certificate_links() -> Result
         bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
         fs::write(
             project.path().join("infra/templates").join(names::ROUTER_TEMPLATE),
-            "{% if nginx_ssl_enabled %}tls{% else %}http{% endif %}\n",
+            "{% if nginx_ssl_enabled %}true{% else %}false{% endif %} {{ nginx_ssl_certificate_path }}\n",
         )?;
         let context = ProvisioningContext::from_bones(&config)?;
         let provisioning = ProvisioningRuntime::new(&context.server)?;
         let plan = prepare_runtime(&context, &provisioning, &TemplateResolver::new(project.path()))?;
-        let mut connector = RecordingConnector::default();
-        if certificate_present {
-            connector.links.push(paths::ssl_certificate_path(&context.domain));
-        }
-        if key_present {
-            connector.links.push(paths::ssl_certificate_key_path(&context.domain));
+        let connector = RecordingConnector::default();
+        if let Some(probe) = probe {
+            connector
+                .responses
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(("checkhost".to_owned(), probe.to_owned()));
         }
         let connector = Arc::new(connector);
         let selected: Arc<dyn Connector> = connector.clone();
@@ -94,7 +101,7 @@ async fn runtime_router_enables_tls_only_with_both_certificate_links() -> Result
             .iter()
             .find(|(path, _)| path == &context.paths.nginx_site_available)
             .ok_or_else(|| anyhow::anyhow!("router was not uploaded"))?;
-        assert_eq!(contents.as_slice(), if certificate_present && key_present { b"tls".as_slice() } else { b"http" });
+        assert_eq!(String::from_utf8_lossy(contents), expected);
     }
     Ok(())
 }
@@ -112,9 +119,12 @@ async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<(
         let context = ProvisioningContext::from_bones(&config)?;
         let provisioning = ProvisioningRuntime::new(&context.server)?;
         let templates = TemplateResolver::new(project.path());
-        let mut connector = RecordingConnector::default();
-        connector.links.push(paths::ssl_certificate_path(&context.domain));
-        connector.links.push(paths::ssl_certificate_key_path(&context.domain));
+        let connector = RecordingConnector::default();
+        connector
+            .responses
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(("checkhost".to_owned(), format!("{}/{}", paths::ETC_LETSENCRYPT_LIVE, context.domain)));
         let connector = Arc::new(connector);
         let selected: Arc<dyn Connector> = connector.clone();
         let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect())

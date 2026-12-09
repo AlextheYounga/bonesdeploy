@@ -22,7 +22,7 @@ pub async fn run(yes: bool) -> Result<()> {
         .context("Site deletion preflight failed; no remote resources were changed")?;
 
     println!("Remote site to delete: {}", cfg.project_name);
-    print!("{}", render_preflight(&plan)?);
+    print!("{}", render_preflight(&plan, &cfg.domain)?);
     if !yes && !prompts::confirm_site_delete(&cfg.project_name)? {
         println!("Skipped.");
         return Ok(());
@@ -48,7 +48,7 @@ pub async fn run(yes: bool) -> Result<()> {
     Ok(())
 }
 
-fn render_preflight(plan: &DeletionPlan) -> Result<String> {
+fn render_preflight(plan: &DeletionPlan, domain: &str) -> Result<String> {
     let mut lines = vec![String::new(), style("Resources to remove").cyan().bold().to_string()];
     lines.extend(render_path_tree(
         plan.artifacts
@@ -60,6 +60,16 @@ fn render_preflight(plan: &DeletionPlan) -> Result<String> {
             })
             .collect(),
     )?);
+    if !domain.is_empty() {
+        lines.extend([
+            String::new(),
+            style("Certificate lineage").cyan().bold().to_string(),
+            format!(
+                "{} {domain} (removed only when the whole lineage is exclusively BonesDeploy-owned)",
+                style("•").cyan()
+            ),
+        ]);
+    }
     lines.extend([String::new(), style("Services to stop").cyan().bold().to_string()]);
     lines.extend(plan.services.iter().map(|service| format!("{} {}", style("•").cyan(), service.unit)));
     Ok(format!("{}\n\n", lines.join("\n")))

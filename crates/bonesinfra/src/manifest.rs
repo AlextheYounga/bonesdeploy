@@ -205,8 +205,6 @@ fn derived_system_path(context: &ProvisioningContext, path: &Path) -> Result<boo
     ];
     if allowed.iter().any(|allowed| value == allowed.as_str())
         || within(path, Path::new(&p.systemd_site_target_requires))
-        || value == paths::ssl_certificate_path(&context.domain)
-        || value == paths::ssl_certificate_key_path(&context.domain)
     {
         return Ok(true);
     }

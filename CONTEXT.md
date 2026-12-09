@@ -360,11 +360,27 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 - **site delete**
   - Runs a local, read-only manifest preflight before any remote mutation and requires the exact configured project name unless `--yes` is supplied.
   - Passes that validated, secret-free inventory directly to BonesInfra, which idempotently stops declared services and removes declared artifacts. After teardown succeeds, BonesRemote removes the site's registration under the deployment lock; missing resources and registration are successful no-ops.
-   - Retains local project source, Git configuration, secrets, and caches. It does not remove shared host packages or daemons.
-   - Removes the scheduled-backup cron entry but preserves the Borg repository
-     and passphrase. Before removing registration, it retains the root-only key
-     as `/root/.config/bonesremote/sites/.<site>.borg-passphrase`, outside the
-     removable site directory. A different previously retained key is never overwritten.
+  - Retains local project source, Git configuration, secrets, and caches. It does not remove shared host packages or daemons.
+  - Removes the scheduled-backup cron entry but preserves the Borg repository
+    and passphrase. Before removing registration, it retains the root-only key
+    as `/root/.config/bonesremote/sites/.<site>.borg-passphrase`, outside the
+    removable site directory. A different previously retained key is never overwritten.
+  - After ingress has been torn down and Nginx has reloaded, removes the site's
+    certificate lineage as a whole with `certbot delete --cert-name`. It never
+    unlinks individual Certbot `live` or `archive` files. Absent lineages are a
+    successful no-op on rerun.
+  - Only a lineage with readable and matching `fullchain.pem`/`privkey.pem`, a
+    certificate whose subject alternative names are exactly the site domain,
+    and a renewal configuration with `authenticator = webroot`, this site's
+    exact webroot path, and this domain's exact webroot-map entry is considered
+    exclusively BonesDeploy-owned.
+  - Before deletion it also requires no remaining Nginx reference to the live
+    or archive path, no other renewal configuration referencing it, no other
+    live entry aliasing its archive, and live links that resolve inside that
+    lineage's own archive. Shared or multi-domain certificates, manually managed
+    lineages, aliases, and broken or ambiguous lineages are preserved rather
+    than guessed at. If a safety check is unavailable or inconclusive, the
+    lineage is retained.
 
 - **site export**
   - Uses the configured root SSH identity to run a fixed `zip -q -r -y - shared` command from the canonical site root and streams the result to the workstation.
@@ -435,8 +451,12 @@ Debian/Ubuntu.
 
 - **site ssl**
   - Calls native `bonesinfra::provisioning::apply_ssl` and executes the RustInfra plan as root.
-  - Uses certbot with a webroot challenge to obtain/renew certificates for the configured domain.
-  - Re-renders the per-site runtime nginx router with TLS enabled, listening on 443 and redirecting HTTP to HTTPS.
+  - Resolves the actual usable Certbot lineage before planning. A lineage is usable only when its live certificate and key are readable, belong together, cover the domain, and have not expired. OpenSSL host and expiry checks are separate because `-checkend` can mask a `-checkhost` mismatch.
+  - It prefers the canonical lineage named after the domain and then verified numeric suffixes such as `<domain>-0001`; a valid suffixed lineage is used even when the canonical renewal state is broken.
+  - Reuses any usable lineage without invoking `certonly`, so a shared or multi-domain certificate that already covers the site is never rewritten for this one site. When the renewal file has this site's exact webroot configuration it runs `certbot renew --cert-name`, which renews only when due and keeps the stored SAN set. Other lineages are left to Certbot's normal automated renewal.
+  - Verifies the selected certificate/key pair again immediately before writing the HTTPS router; a missing, mismatched, or erroring pair aborts before the live configuration is replaced.
+  - When no usable lineage exists, obtains a certificate with an explicit `--cert-name` (the canonical domain, or the next free numeric suffix, considering live, archive, and renewal names) using the webroot challenge.
+  - Re-renders the per-site runtime nginx router with TLS enabled, listening on 443. The HTTP server on port 80 remains available for the ACME challenge and normal HTTP traffic.
   - Separate from `site runtime` to keep certificate management decoupled from app runtime concerns.
 
 - **site tunnel**

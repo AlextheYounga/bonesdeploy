@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use anyhow::Result;
 use bonesinfra::provisioning::ProvisioningPlan;
-use rustinfra::api::{Config, Inventory, RsyncCommand, State, StringCommand};
+use rustinfra::api::{CommandBit, Config, Inventory, RsyncCommand, State, StringCommand};
 use rustinfra::connectors::{
     CommandOutput, CommandResult, Connector, ConnectorError, ConnectorFuture, ConnectorTransferFuture,
     FileTransferOptions, LocalConnector, RunOptions,
@@ -29,6 +29,13 @@ pub struct RecordingConnector {
     pub commands: Mutex<Vec<String>>,
     pub uploads: Mutex<Vec<(String, Vec<u8>)>>,
     pub links: Vec<String>,
+    pub responses: Mutex<Vec<(String, String)>>,
+    /// Commands that must exit unsuccessfully when the recorded command
+    /// contains the matching string.
+    pub failures: Mutex<Vec<String>>,
+    /// Responses that only apply after an earlier command containing the first
+    /// string has run. Each entry is `(after_command, matching_command, output)`.
+    pub deferred_responses: Mutex<Vec<(String, String, String)>>,
     pub existing_secret: Option<(String, String)>,
 }
 
@@ -42,6 +49,24 @@ impl Connector for RecordingConnector {
     fn run_shell_command<'a>(&'a self, command: StringCommand, _options: &'a RunOptions) -> ConnectorFuture<'a> {
         let raw = command.raw_value();
         self.commands.lock().unwrap_or_else(|e| e.into_inner()).push(raw.clone());
+        let scripted = self
+            .responses
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(needle, _)| raw.contains(needle))
+            .map(|(_, output)| output.clone())
+            .or_else(|| {
+                let commands = self.commands.lock().unwrap_or_else(|e| e.into_inner());
+                self.deferred_responses
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .iter()
+                    .find(|(after, needle, _)| {
+                        raw.contains(needle) && commands.iter().any(|command| command.contains(after))
+                    })
+                    .map(|(_, _, output)| output.clone())
+            });
         let is_link = raw.starts_with("! (test -e ") && self.links.iter().any(|path| raw.contains(path));
         let response = match raw.as_str() {
             "uname -m" => Some("x86_64".to_owned()),
@@ -62,6 +87,21 @@ impl Connector for RecordingConnector {
             }),
         };
         Box::pin(async move {
+            if self.failures.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|needle| raw.contains(needle)) {
+                return Ok(CommandResult { success: false, exit_code: Some(1), output: CommandOutput::default() });
+            }
+            if let Some(output) = scripted {
+                let result = LocalConnector
+                    .run_shell_command(
+                        StringCommand::new([format!(
+                            "printf '%s' {}",
+                            StringCommand::new([CommandBit::quoted(output)]).raw_value()
+                        )]),
+                        &RunOptions::default(),
+                    )
+                    .await?;
+                return Ok(result);
+            }
             if is_link || response.is_some() {
                 let line = response.unwrap_or_else(|| {
                     "user=root group=root mode=lrwxrwxrwx atime=0 mtime=0 ctime=0 size=1 link -> target".to_owned()
