@@ -15,6 +15,7 @@ Framework(
         Directory(path: ".output", mode: 770, recursive: true),
         Directory(path: ".nuxt", mode: 770, recursive: true),
     ],
+    shared: [(path: "content")],
     variants: [
         (
             when: Some(Bool(key: "is_static", equals: true)),
@@ -39,6 +40,8 @@ Framework(
                 ),
                 listener: Unix(name: "nuxt.sock"),
                 executable_paths: ["{node}"],
+                writable_paths: ["{shared}/content"],
+                capabilities: [NodeNativeAddons],
             )],
         ),
     ],

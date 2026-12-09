@@ -323,6 +323,15 @@ certificates, and `flock`; mise extracts the supported runtime archives without
 definition without framework-name dispatch; Rust continues to own privileged
 capabilities and system paths.
 
+Native application services may make ordinary outbound DNS and HTTP(S)
+connections over IPv4 and IPv6 independent of their ingress listener; Unix
+sockets remain supported, while per-site nginx keeps its listener-driven
+address-family restriction. AppArmor reads only bounded resolver state under
+`/etc` and `/run` for that purpose. Nuxt SSR sites receive a writable
+`shared/content` directory and permission to execute-map shipped `.node`
+addons beneath the sealed release; the application owns its Nuxt Content
+database file and BonesDeploy does not migrate it.
+
 Projects materialize managed templates under `infra/templates/` and
 keep the installed package under `infra/framework/`. Rust BonesInfra resolves
 only these project-local copies. Site setup uses one generic static placeholder

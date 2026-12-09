@@ -122,14 +122,10 @@ fn server_plan(
         .iter()
         .find(|candidate| candidate.name == *service_name)
         .context("proxy service disappeared after framework validation")?;
-    let (tcp_port, socket_path, network) = match &service.listener {
+    let (tcp_port, socket_path) = match &service.listener {
         Listener::None => bail!("proxy service {} must declare a listener", service.name),
-        Listener::Unix { name } => (
-            None,
-            Some(paths::joined(&context.paths.runtime_service_dir(&service.name), name)),
-            "network unix stream,".to_owned(),
-        ),
-        Listener::Tcp { port } => (Some(values.port(port)?), None, "network inet stream,".to_owned()),
+        Listener::Unix { name } => (None, Some(paths::joined(&context.paths.runtime_service_dir(&service.name), name))),
+        Listener::Tcp { port } => (Some(values.port(port)?), None),
     };
     let installers = runtime_installers(variant, values)?;
     let renderer = Renderer { context, values, service, tcp_port, socket_path: socket_path.as_deref() };
@@ -149,7 +145,6 @@ fn server_plan(
         shared_directories: framework.shared.iter().map(|directory| directory.path.clone()).collect(),
         tcp_port,
         socket_path,
-        apparmor_network: network,
         capabilities: service.capabilities.clone(),
         project_services: variant
             .services

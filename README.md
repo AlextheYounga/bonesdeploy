@@ -310,6 +310,16 @@ on the server.
 Node builds enable Corepack by default; set `build_corepack: false` in the
 framework definition if the app and its build scripts use neither pnpm nor Yarn.
 
+Native application services may make ordinary outbound DNS and HTTP(S)
+connections over IPv4 and IPv6 regardless of whether their ingress listener is
+a Unix socket or loopback TCP. Unix sockets remain supported. The per-site nginx
+service keeps its narrower listener-driven address-family policy.
+
+Nuxt SSR sites receive a writable `shared/content` directory. Configuration for
+`@nuxt/content` should point its application-owned SQLite database there; see
+`infra/deployment/build/README.md` for the verified upstream filename setting.
+BonesDeploy does not create, seed, or migrate that database.
+
 Every initialized project stores its framework definition and selected answers
 in `infra/config.ron`; build inputs and deployment policy are stored there too.
 Provisioning does not uninstall packages already present on a host.

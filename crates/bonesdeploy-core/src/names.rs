@@ -33,6 +33,7 @@ pub const WSGI_MODULE: &str = "wsgi_module";
 pub const X86_64: &str = "x86_64";
 pub const AF_UNIX: &str = "AF_UNIX";
 pub const AF_UNIX_INET: &str = "AF_UNIX AF_INET";
+pub const AF_UNIX_INET_INET6: &str = "AF_UNIX AF_INET AF_INET6";
 pub const HOME: &str = "HOME";
 pub const XDG_DATA_HOME: &str = "XDG_DATA_HOME";
 

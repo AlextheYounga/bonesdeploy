@@ -320,6 +320,23 @@ fn declares_only_the_app_armor_access_required_by_django_and_sveltekit() -> Resu
     Ok(())
 }
 
+#[test]
+fn nuxt_server_declares_shared_content_and_native_addon_capability() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let mut config = config("nuxt");
+    config.runtime.extra.insert(names::IS_STATIC.to_owned(), serde_json::json!(false));
+    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
+    let context = ProvisioningContext::from_bones(&config)?;
+    let plan = frameworks::plan(&context, project.path())?;
+    let frameworks::RuntimePlan::Server(server) = plan else {
+        return Err(anyhow::anyhow!("Nuxt server mode did not produce a server plan"));
+    };
+    assert_eq!(server.shared_directories, ["content"]);
+    assert_eq!(server.writable_paths, ["/srv/sites/atlas/shared/content"]);
+    assert_eq!(server.capabilities, [RuntimeCapability::NodeNativeAddons]);
+    Ok(())
+}
+
 // doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
 #[test]
 fn selects_next_and_nuxt_static_or_server_plans_from_typed_config() -> Result<()> {

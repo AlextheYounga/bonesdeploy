@@ -12,7 +12,6 @@ pub struct ServerPlan {
     pub shared_directories: Vec<String>,
     pub tcp_port: Option<u16>,
     pub socket_path: Option<String>,
-    pub apparmor_network: String,
     pub capabilities: Vec<RuntimeCapability>,
     pub project_services: Vec<ProjectServicePlan>,
 }

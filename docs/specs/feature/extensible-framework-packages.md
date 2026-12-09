@@ -21,9 +21,10 @@ This feature includes RON definitions for every existing built-in framework; loc
 Definitions use `Framework(...)` at the top level and the field names `permissions` and `shared`. Framework-specific templates live under `infra/framework/templates/`. Existing framework build and prepare scripts remain under `infra/deployment/`.
 
 Service declarations may request only the Rust-defined AppArmor capabilities
-`Python`, `SharedLibraries`, and `SharedEnvironment`. Static variants cannot
-declare runtime installers or services; unsupported combinations are rejected
-instead of silently omitted.
+`Python`, `SharedLibraries`, `SharedEnvironment`, and `NodeNativeAddons`.
+`NodeNativeAddons` permits executable mapping of shipped `.node` files beneath
+the release tree. Static variants cannot declare runtime installers or services;
+unsupported combinations are rejected instead of silently omitted.
 
 The package format does not provide arbitrary privileged shell hooks, remote package registries, Git downloads, dynamic Rust plugins, or a general expression language. Privileged system paths, operation ordering, service ownership, deletion safety, and installer implementations remain controlled by Rust. Existing Docker Compose behavior remains supported but is not made framework-programmable by this feature.
 

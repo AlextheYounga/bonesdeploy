@@ -3,7 +3,8 @@
 profile {{ apparmor_profile_name }} flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
 
-  {{ apparmor_network | default("network unix stream,") }}
+  # Outbound DNS and HTTP(S) over IPv4/IPv6 plus bounded resolver reads.
+  {{ apparmor_network }}
 
 {% for exec_path in apparmor_exec_paths %}
   {{ exec_path }} mrix,
@@ -30,6 +31,10 @@ profile {{ apparmor_profile_name }} flags=(attach_disconnected,mediate_deleted) 
   # current is a symlink, so AppArmor mediates the resolved release path.
   {{ paths.releases }}/*/ r,
   {{ paths.releases }}/*/** r,
+{% if apparmor_node_native_addons %}  # Node loads shipped native addons with executable mappings.
+  {{ paths.releases }}/*/*.node mr,
+  {{ paths.releases }}/*/**/*.node mr,
+{% endif %}
 {% for write_path in apparmor_writable_paths %}
   {{ write_path }}/ rw,
   {{ write_path }}/** rwk,

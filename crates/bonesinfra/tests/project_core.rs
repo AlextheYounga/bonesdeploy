@@ -7,6 +7,27 @@ use bonesdeploy_core::paths;
 const FRAMEWORKS: &[&str] = &["angular", "django", "laravel", "next", "nuxt", "rails", "sveltekit", "vue"];
 
 #[test]
+fn rematerialization_refreshes_managed_runtime_policy_templates() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let templates = project.path().join(paths::LOCAL_INFRA_TEMPLATES_DIR);
+    for relative in [paths::TEMPLATE_APPARMOR_APP, paths::TEMPLATE_SYSTEMD_APP] {
+        let template = templates.join(relative);
+        fs::create_dir_all(template.parent().ok_or_else(|| anyhow::anyhow!("missing template parent"))?)?;
+        fs::write(template, "old policy")?;
+    }
+
+    bonesinfra::materialize_project_artifacts(project.path(), &native_runtime("nuxt"))?;
+
+    let profile = fs::read_to_string(templates.join(paths::TEMPLATE_APPARMOR_APP))?;
+    assert!(profile.contains("{{ apparmor_network }}"));
+    assert!(profile.contains("apparmor_node_native_addons"));
+    let service = fs::read_to_string(templates.join(paths::TEMPLATE_SYSTEMD_APP))?;
+    assert!(service.contains("runtime_address_families"));
+    assert!(service.contains("AF_UNIX AF_INET AF_INET6"));
+    Ok(())
+}
+
+#[test]
 fn native_materialization_does_not_install_a_framework_definition() -> Result<()> {
     for framework in FRAMEWORKS {
         let project = tempfile::tempdir()?;

@@ -147,6 +147,11 @@ networks, credentials, and exposure in their project-owned Compose file.
 when the Compose definition references it. Internal reachability is never a
 substitute for authentication.
 
+Native application services may make outbound DNS and HTTP(S) connections over
+IPv4 and IPv6 independent of whether nginx reaches them through a Unix socket
+or loopback TCP. nginx retains its narrower listener-driven address-family
+policy, and AppArmor resolver reads are limited to the platform resolver files.
+
 ## Containers
 
 ```text

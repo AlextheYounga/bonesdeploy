@@ -14,6 +14,19 @@ use crate::frameworks::ServerPlan;
 use crate::provisioning::operations::{escaped, shell};
 use crate::provisioning::runtime::common::{require_service, template};
 
+/// Outbound DNS/HTTP(S) and bounded resolver reads shared by current and
+/// pre-existing native application template snapshots.
+const APPARMOR_NETWORK_POLICY: &str = "\
+network unix stream,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  /run/resolvconf/resolv.conf r,
+  /run/systemd/resolve/stub-resolv.conf r,
+  /run/systemd/resolve/resolv.conf r,
+  /run/systemd/resolve/io.systemd.Resolve rw,";
+
 #[derive(Clone, Copy)]
 pub(super) struct Assets<'a> {
     pub(super) nginx: &'a Path,
@@ -53,7 +66,7 @@ pub(super) fn add(
             ),
         ),
         ("apparmor_writable_paths".to_owned(), json!(plan.writable_paths)),
-        ("apparmor_network".to_owned(), json!(plan.apparmor_network)),
+        ("apparmor_network".to_owned(), json!(APPARMOR_NETWORK_POLICY)),
         ("apparmor_python".to_owned(), json!(plan.capabilities.contains(&RuntimeCapability::Python))),
         (
             "apparmor_shared_libraries".to_owned(),
@@ -62,6 +75,10 @@ pub(super) fn add(
         (
             "apparmor_shared_environment".to_owned(),
             json!(plan.capabilities.contains(&RuntimeCapability::SharedEnvironment)),
+        ),
+        (
+            "apparmor_node_native_addons".to_owned(),
+            json!(plan.capabilities.contains(&RuntimeCapability::NodeNativeAddons)),
         ),
     ]);
     let profile_path = context.paths.apparmor_profile(&plan.name);
@@ -91,10 +108,7 @@ pub(super) fn add(
         (names::RUNTIME_EXEC.to_owned(), json!(plan.command)),
         (names::APPARMOR_PROFILE_NAME.to_owned(), json!(profile_name)),
         (names::RUNTIME_WRITE_PATHS.to_owned(), json!(plan.writable_paths.join(" "))),
-        (
-            "runtime_address_families".to_owned(),
-            json!(if plan.tcp_port.is_some() { names::AF_UNIX_INET } else { names::AF_UNIX }),
-        ),
+        ("runtime_address_families".to_owned(), json!(names::AF_UNIX_INET_INET6)),
         (names::RUNTIME_CONDITION_PATH.to_owned(), Value::Null),
     ]);
     template(

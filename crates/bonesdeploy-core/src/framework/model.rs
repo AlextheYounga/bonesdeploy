@@ -144,6 +144,7 @@ pub enum RuntimeCapability {
     Python,
     SharedLibraries,
     SharedEnvironment,
+    NodeNativeAddons,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
