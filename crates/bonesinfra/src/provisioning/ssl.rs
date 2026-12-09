@@ -4,15 +4,15 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use bonesdeploy_core::config::{Bones, validate_domain, validate_email};
-use bonesdeploy_core::paths;
 use rustinfra::api::FileMode;
 use rustinfra::operations::files::{DirectoryInput, LinkInput, TemplateInput};
 use rustinfra::operations::server::{Script, ScriptInput, ScriptTemplate, ScriptTemplateInput};
 use rustinfra::operations::systemd::ServiceInput;
-use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
+use rustinfra::operations::{DeployError, DeployHost, OperationId, PreparedDeploy};
 use serde_json::{Map, Value, json};
 
 use super::operations::{directory, escaped, link, named, service, shell, template};
+use super::ssl_lineage::{RenewLineage, RenewLineageInput, SslSelection, lineage_check_command, resolve_ssl_selection};
 use crate::{
     ProvisioningContext, ProvisioningReport, ProvisioningRuntime, TemplateResolver, reject_custom_provisioning,
 };
@@ -28,8 +28,9 @@ struct SslAssets {
 #[derive(Clone, Copy)]
 struct RouterSpec<'a> {
     template_data: &'a Map<String, Value>,
-    ssl_enabled: bool,
     stage: &'a str,
+    ssl_enabled: bool,
+    selection: &'a SslSelection,
 }
 
 /// Prepares the complete HTTPS provisioning plan without connecting.
@@ -41,6 +42,7 @@ pub fn prepare_ssl(
     context: &ProvisioningContext,
     runtime: &ProvisioningRuntime,
     templates: &TemplateResolver,
+    selection: &SslSelection,
 ) -> Result<PreparedDeploy> {
     validate_domain(&context.domain)?;
     validate_email(&context.email)?;
@@ -52,24 +54,47 @@ pub fn prepare_ssl(
         etckeeper_record: templates.resolve(names::ETCKEEPER_TEMPLATE)?,
     };
     let template_data = context.template_data()?;
+    let issue_certificate = selection.needs_issuance();
     runtime.prepare(|host| {
         let mut acme = DirectoryInput::new(&context.paths.acme_webroot);
         acme.mode = FileMode::from_bits(0o755);
         directory(host, "Ensure ACME webroot exists", acme)?;
         add_default_deny(host, context, &assets, &template_data)?;
-        add_router(
-            host,
-            context,
-            &assets,
-            RouterSpec { template_data: &template_data, ssl_enabled: false, stage: "certbot challenge" },
-        )?;
-        add_certificate(host, context)?;
-        add_router(
-            host,
-            context,
-            &assets,
-            RouterSpec { template_data: &template_data, ssl_enabled: true, stage: "SSL enable" },
-        )?;
+        if issue_certificate {
+            add_router(
+                host,
+                context,
+                &assets,
+                RouterSpec { template_data: &template_data, stage: "certbot challenge", ssl_enabled: false, selection },
+            )?;
+            add_certificate(host, context, selection)?;
+            add_verification(host, context, selection)?;
+            add_router(
+                host,
+                context,
+                &assets,
+                RouterSpec {
+                    template_data: &template_data,
+                    stage: "after certificate issuance",
+                    ssl_enabled: true,
+                    selection,
+                },
+            )?;
+        } else {
+            add_renewal(host, context, selection)?;
+            add_verification(host, context, selection)?;
+            add_router(
+                host,
+                context,
+                &assets,
+                RouterSpec {
+                    template_data: &template_data,
+                    stage: "existing certificate",
+                    ssl_enabled: true,
+                    selection,
+                },
+            )?;
+        }
         add_etckeeper(host, &assets.etckeeper_record)?;
         Ok(())
     })
@@ -84,7 +109,8 @@ pub async fn apply_ssl(config: &Bones, project_root: &Path) -> Result<Provisioni
     reject_custom_provisioning(project_root)?;
     let context = ProvisioningContext::from_bones(config)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
-    let deploy = prepare_ssl(&context, &runtime, &TemplateResolver::new(project_root))?;
+    let selection = resolve_ssl_selection(&context, &runtime).await?;
+    let deploy = prepare_ssl(&context, &runtime, &TemplateResolver::new(project_root), &selection)?;
     runtime.execute(&deploy).await
 }
 
@@ -128,13 +154,12 @@ fn add_router(
     spec: RouterSpec<'_>,
 ) -> Result<(), DeployError> {
     let mut data = spec.template_data.clone();
-    data.insert(names::NGINX_SERVER_NAME.to_owned(), json!(context.domain));
-    data.insert(names::NGINX_SSL_ENABLED.to_owned(), json!(spec.ssl_enabled));
-    data.insert(names::NGINX_SSL_CERTIFICATE_PATH.to_owned(), json!(paths::ssl_certificate_path(&context.domain)));
-    data.insert(
-        names::NGINX_SSL_CERTIFICATE_KEY_PATH.to_owned(),
-        json!(paths::ssl_certificate_key_path(&context.domain)),
-    );
+    data.extend([
+        (names::NGINX_SERVER_NAME.to_owned(), json!(context.domain)),
+        (names::NGINX_SSL_ENABLED.to_owned(), json!(spec.ssl_enabled)),
+        (names::NGINX_SSL_CERTIFICATE_PATH.to_owned(), json!(spec.selection.certificate_path())),
+        (names::NGINX_SSL_CERTIFICATE_KEY_PATH.to_owned(), json!(spec.selection.key_path())),
+    ]);
     let label = format!(" ({})", spec.stage);
     let mut router = TemplateInput::new(&assets.router, &context.paths.nginx_site_available);
     router.data = data;
@@ -154,14 +179,47 @@ fn add_router(
     service(host, &format!("Reload nginx{label}"), service_input)
 }
 
-fn add_certificate(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
+fn add_certificate(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    selection: &SslSelection,
+) -> Result<(), DeployError> {
     let email = escaped(&context.email)?;
     let webroot = escaped(&context.paths.acme_webroot)?;
     let domain = escaped(&context.domain)?;
+    let name = escaped(selection.lineage())?;
     let command = format!(
-        "certbot certonly --non-interactive --agree-tos --email {email} --webroot -w {webroot} -d {domain} --keep-until-expiring"
+        "certbot certonly --non-interactive --agree-tos --email {email} --cert-name {name} \
+         --webroot -w {webroot} -d {domain} --keep-until-expiring"
     );
-    shell(host, "Obtain or renew certificate", &command)
+    shell(host, "Obtain certificate with an explicit lineage name", &command)
+}
+
+fn add_renewal(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    selection: &SslSelection,
+) -> Result<(), DeployError> {
+    host.add_stateful(
+        RenewLineage,
+        RenewLineageInput {
+            lineage: selection.lineage().to_owned(),
+            domain: context.domain.clone(),
+            webroot: context.paths.acme_webroot.clone(),
+        },
+        named("Renew certificate when due"),
+    )?;
+    Ok(())
+}
+
+fn add_verification(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    selection: &SslSelection,
+) -> Result<(), DeployError> {
+    let command = lineage_check_command(&selection.certificate_path(), &selection.key_path(), &context.domain)
+        .map_err(|_| DeployError::InconsistentOperation { id: OperationId::new("certificate-lineage-verification") })?;
+    shell(host, "Verify selected certificate and key pair", &command)
 }
 
 fn add_etckeeper(host: &mut DeployHost<'_>, template: &Path) -> Result<(), DeployError> {

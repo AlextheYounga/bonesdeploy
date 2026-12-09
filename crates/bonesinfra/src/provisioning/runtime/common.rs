@@ -10,19 +10,17 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use bonesdeploy_core::paths;
 use rustinfra::api::FileMode;
-use rustinfra::connectors::Connector;
-use rustinfra::facts::files::{Link as LinkFact, PathInfo, PathInput};
-use rustinfra::facts::{FactExecutor, FactOptions};
-use rustinfra::operations::files::{DirectoryInput, LinkInput, Template, TemplateInput};
+use rustinfra::operations::files::{DirectoryInput, LinkInput, TemplateInput};
 use rustinfra::operations::server::{Script, ScriptInput, ScriptTemplate, ScriptTemplateInput};
 use rustinfra::operations::systemd::{DaemonReload, DaemonReloadInput, ServiceInput};
-use rustinfra::operations::{DeployError, DeployHost, StatefulOperation, StatefulOperationFuture};
+use rustinfra::operations::{DeployError, DeployHost};
 use serde_json::{Map, Value, json};
 
 use super::super::operations::{
     directory as add_directory, escaped, link as add_link, named, service as add_service, shell,
     template as add_template,
 };
+use super::super::ssl_lineage::{SslRouter, SslRouterInput};
 use crate::{ProvisioningContext, TemplateResolver};
 
 pub(super) struct Assets {
@@ -34,47 +32,6 @@ pub(super) struct Assets {
     router: PathBuf,
     validate_nginx: PathBuf,
     etckeeper: PathBuf,
-}
-
-#[derive(Clone, Debug)]
-struct CertificateAwareRouterInput {
-    template: TemplateInput,
-    certificate: String,
-    key: String,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-struct CertificateAwareRouter;
-
-impl StatefulOperation for CertificateAwareRouter {
-    type Input = CertificateAwareRouterInput;
-
-    fn name(&self) -> &'static str {
-        "bonesinfra.certificate_aware_router"
-    }
-
-    fn is_idempotent(&self) -> bool {
-        true
-    }
-
-    fn commands<'a>(
-        &'a self,
-        input: &'a Self::Input,
-        connector: &'a dyn Connector,
-        fact_options: &'a FactOptions,
-    ) -> StatefulOperationFuture<'a> {
-        Box::pin(async move {
-            let facts = FactExecutor::new(connector, fact_options);
-            let certificate = facts.get(&LinkFact, &PathInput::from(input.certificate.clone())).await?;
-            let key = facts.get(&LinkFact, &PathInput::from(input.key.clone())).await?;
-            let mut template = input.template.clone();
-            template.data.insert(
-                names::NGINX_SSL_ENABLED.to_owned(),
-                json!(matches!(certificate, PathInfo::Present(_)) && matches!(key, PathInfo::Present(_))),
-            );
-            Template.commands(&template, connector, fact_options).await
-        })
-    }
 }
 
 impl Assets {
@@ -204,21 +161,15 @@ pub(super) fn setup(
 
     if !context.domain.is_empty() {
         let mut router = template_data.clone();
-        let certificate = paths::ssl_certificate_path(&context.domain);
-        let key = paths::ssl_certificate_key_path(&context.domain);
-        router.extend([
-            (names::NGINX_SERVER_NAME.to_owned(), json!(context.domain)),
-            (names::NGINX_SSL_CERTIFICATE_PATH.to_owned(), json!(certificate)),
-            (names::NGINX_SSL_CERTIFICATE_KEY_PATH.to_owned(), json!(key)),
-        ]);
+        router.insert(names::NGINX_SERVER_NAME.to_owned(), json!(context.domain));
         let mut template = TemplateInput::new(&assets.router, &context.paths.nginx_site_available);
         template.data = router;
         template.user = Some("root".to_owned());
         template.group = Some("root".to_owned());
         template.mode = FileMode::from_bits(0o644);
         host.add_stateful(
-            CertificateAwareRouter,
-            CertificateAwareRouterInput { template, certificate, key },
+            SslRouter,
+            SslRouterInput { template, domain: context.domain.clone() },
             named("Deploy router nginx config"),
         )?;
         link(

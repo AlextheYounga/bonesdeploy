@@ -417,6 +417,20 @@ DNS is real. A real domain uses the existing public Nginx and Certbot path. If a
 Quick Tunnel is running, remove it explicitly with `bonesdeploy site tunnel
 stop` after the real domain is ready.
 
+BonesDeploy reuses any valid certificate that already covers the domain,
+including a Certbot lineage with a numeric suffix such as
+`app.example.com-0001` when the canonical lineage is broken. A certificate is
+usable only when its live certificate and private key are readable, belong
+together, cover the domain, and are unexpired. An existing multi-domain
+certificate is never rewritten just to serve one site. When the renewal file
+has this site's exact webroot configuration, `site ssl` runs
+`certbot renew --cert-name`, which renews only when due and keeps the stored SAN
+set; otherwise renewal remains with Certbot's normal automated schedule. When
+no usable certificate exists, BonesDeploy issues one with an explicit Certbot
+lineage name and provisions TLS without removing the HTTP ACME challenge route.
+The selected certificate/key pair is rechecked before the HTTPS router is
+written.
+
 ## Deploy
 
 Verify the configured deployment branch builds locally without contacting the server:
@@ -498,6 +512,15 @@ name exactly. It preserves local source, Git configuration, secrets, BonesInfra
 caches, and shared host resources. The command removes the site's BonesRemote
 registration after teardown succeeds and can be rerun when resources or the
 registration are already absent.
+
+When HTTPS is configured, deletion removes the certificate lineage as a whole
+with Certbot only after ingress is torn down. A lineage is removed only when it
+is intact and matches its certificate and key, covers exactly the site domain,
+has an exact webroot renewal configuration, is not referenced by remaining
+Nginx configuration or another renewal entry, and is not aliased by another live
+lineage. Shared or multi-domain certificates, manually managed lineages, aliases,
+and broken, ambiguous, or inconclusive cases are preserved; BonesDeploy never
+unlinks individual Certbot files or guesses ownership from a directory name.
 
 Scheduled backups are retained: deletion removes the cron entry, but preserves
 the Borg repository. Before removing registration, it retains the key as the

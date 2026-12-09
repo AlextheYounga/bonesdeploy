@@ -110,16 +110,7 @@ fn add_backup(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>) {
 
 fn add_ssl(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>) {
     if !context.domain.is_empty() {
-        artifacts.extend([
-            artifact("ACME webroot", &context.paths.acme_webroot, ArtifactKind::Directory, "ssl"),
-            artifact("ACME certificate", paths::ssl_certificate_path(&context.domain), ArtifactKind::Link, "ssl"),
-            artifact(
-                "ACME certificate key",
-                paths::ssl_certificate_key_path(&context.domain),
-                ArtifactKind::Link,
-                "ssl",
-            ),
-        ]);
+        artifacts.push(artifact("ACME webroot", &context.paths.acme_webroot, ArtifactKind::Directory, "ssl"));
     }
 }
 
