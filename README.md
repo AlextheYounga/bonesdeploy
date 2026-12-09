@@ -588,8 +588,11 @@ is not a rollback mechanism. Use `bonesdeploy rollback` for application
 releases.
 
 A site with an application service runs the switch behind maintenance mode, so
-visitors see the maintenance page instead of a gateway error. A static site has
-no application to hide and runs the switch without it.
+visitors see the maintenance page instead of a gateway error. A site whose
+installed nginx configuration predates maintenance mode gets its ingress
+upgraded and the page armed under the deployment lock before the switch, so the
+first rebuild after an upgrade is guarded too. A static site has no application
+to hide and runs the switch without it.
 
 ## Site Maintenance Mode
 
@@ -611,10 +614,10 @@ ACME challenge location keeps working, so certificates can still renew.
 While maintenance mode is on, the site returns `503` with a `Retry-After`
 header and the page at `/srv/conf/<site>/maintenance/index.html`. The
 application keeps running underneath; `off` immediately serves it again.
-Sites whose nginx configuration predates maintenance mode report that they need
-`bonesdeploy update` and `bonesdeploy site runtime` before they can use it.
-Compose stacks that own their own ingress (no `runtime.compose_port`) cannot use
-maintenance mode.
+Sites whose nginx configuration predates maintenance mode are upgraded in the
+same pass: `on` deploys the current ingress configuration, restarts the site's
+nginx process, and arms the page. Compose stacks that own their own ingress (no
+`runtime.compose_port`) cannot use maintenance mode.
 
 `bonesdeploy site rebuild` turns maintenance mode on for the switch and back
 off after the runtime is applied, leaving a site that was already in

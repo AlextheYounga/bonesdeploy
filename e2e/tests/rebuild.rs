@@ -11,6 +11,7 @@ mod harness;
 use harness::Harness;
 
 const SITE: &str = "e2erebuild";
+const STALE_INGRESS_SITE: &str = "e2erebuildold";
 
 fn plant_obsolete_unit(h: &Harness) -> Result<()> {
     h.exec(&format!(
@@ -54,5 +55,37 @@ fn rebuild_converges_the_site_and_removes_obsolete_leftovers() -> Result<()> {
     h.assert_site(SITE)?;
     assert_obsolete_unit_removed(&h)?;
     ensure!(h.current_release(SITE)? == release_before, "rerun must not deploy a new release");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a running Incus daemon; see e2e/README.md"]
+fn rebuild_upgrades_an_ingress_that_predates_maintenance_mode_and_guards_the_switch() -> Result<()> {
+    let h = harness::shared_harness()?;
+    let project = h.provision(STALE_INGRESS_SITE, "django", &[])?;
+    h.deploy(&project)?;
+    h.assert_deployed(STALE_INGRESS_SITE)?;
+
+    // Simulate a site provisioned before maintenance mode existed: its
+    // installed per-site nginx configuration has no maintenance block.
+    h.exec(&format!("rm /srv/conf/{STALE_INGRESS_SITE}/nginx.conf"))?;
+
+    let output = h.rebuild_output(&project).context("rebuild with a stale ingress")?;
+
+    ensure!(
+        output.contains("Installing the maintenance-capable ingress configuration..."),
+        "rebuild did not upgrade the stale ingress: {output}"
+    );
+    ensure!(
+        !output.contains("predates maintenance mode"),
+        "rebuild still reported the stale-ingress fallback: {output}"
+    );
+    ensure!(
+        !output.contains("A deployment is already running"),
+        "rebuild deadlocked against its own deployment lock: {output}"
+    );
+    h.assert_site(STALE_INGRESS_SITE)?;
+    h.assert_deployed(STALE_INGRESS_SITE)?;
+    h.exec(&format!("grep -q __bonesdeploy_maintenance /srv/conf/{STALE_INGRESS_SITE}/nginx.conf"))?;
     Ok(())
 }

@@ -86,6 +86,44 @@ pub async fn apply_maintenance_disable(config: &Bones, project_root: &Path) -> R
     runtime.execute(&deploy).await
 }
 
+/// Upgrades a site's ingress to the current maintenance contract and enables
+/// maintenance mode in one provisioning pass.
+///
+/// For a site whose installed nginx configuration predates maintenance mode,
+/// this deploys the current ingress files, restarts the per-site nginx, and
+/// arms the maintenance page, without touching backend services, so the
+/// rebuild switch that follows runs behind the page. Returns `None` when the
+/// runtime has no BonesDeploy-managed per-site nginx to upgrade.
+///
+/// # Errors
+/// Returns an error for unsupported custom provisioning, invalid
+/// configuration, a missing template, or failed operations.
+pub async fn apply_maintenance_ingress_upgrade(
+    config: &Bones,
+    project_root: &Path,
+) -> Result<Option<ProvisioningReport>> {
+    reject_custom_provisioning(project_root)?;
+    let context = ProvisioningContext::from_bones(config)?;
+    let runtime = ProvisioningRuntime::new(&context.server)?;
+    let templates = TemplateResolver::new(project_root);
+    let Some(plan) = super::prepare_maintenance_ingress_upgrade(&context, &runtime, &templates)? else {
+        return Ok(None);
+    };
+    Ok(Some(runtime.execute_plan(plan).await?))
+}
+
+/// Registers the maintenance page and its enabled marker, in that order, so
+/// the marker is the operation that arms the page.
+pub(super) fn add_page_and_marker(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    page: &Path,
+    data: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), DeployError> {
+    add_page(host, context, page, data)?;
+    add_marker(host, context)
+}
+
 fn add_page(
     host: &mut DeployHost<'_>,
     context: &ProvisioningContext,

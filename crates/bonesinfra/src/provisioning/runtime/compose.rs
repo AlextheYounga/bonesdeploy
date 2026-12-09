@@ -20,9 +20,9 @@ use crate::{ProvisioningContext, TemplateResolver};
 
 pub(super) struct Assets {
     service: PathBuf,
-    nginx: PathBuf,
+    pub(super) nginx: PathBuf,
     docker_source: PathBuf,
-    common: common::Assets,
+    pub(super) common: common::Assets,
 }
 
 impl Assets {
@@ -101,6 +101,28 @@ pub(super) fn add_install(host: &mut DeployHost<'_>, assets: &Assets) -> Result<
     install_docker(host, &assets.docker_source)
 }
 
+/// Deploys the per-site nginx configuration proxying to the Compose stack.
+///
+/// The maintenance ingress upgrade reuses it to bring a stale site's ingress
+/// current before the switch.
+pub(super) fn add_ingress_config(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    data: &Map<String, Value>,
+    nginx: &Path,
+) -> Result<(), DeployError> {
+    let Some(port) = context.compose_port else { return Ok(()) };
+    let mut nginx_data = data.clone();
+    nginx_data.insert(names::APP_PROXY_TARGET.to_owned(), json!(names::tcp_proxy_target(port)));
+    let mut site_nginx = TemplateInput::new(nginx, &context.paths.site_nginx_config);
+    site_nginx.data = nginx_data;
+    site_nginx.user = Some("root".to_owned());
+    site_nginx.group = Some(context.runtime_group.clone());
+    site_nginx.mode = FileMode::from_bits(0o640);
+    template(host, "Deploy per-site app nginx config", site_nginx)?;
+    Ok(())
+}
+
 pub(super) fn add_configuration(
     host: &mut DeployHost<'_>,
     context: &ProvisioningContext,
@@ -131,16 +153,7 @@ pub(super) fn add_configuration(
         FileMode::from_bits(0o644),
     )?;
     require_service(host, context, "compose")?;
-    if let Some(port) = context.compose_port {
-        let mut nginx_data = data.clone();
-        nginx_data.insert(names::APP_PROXY_TARGET.to_owned(), json!(names::tcp_proxy_target(port)));
-        let mut nginx = TemplateInput::new(&assets.nginx, &context.paths.site_nginx_config);
-        nginx.data = nginx_data;
-        nginx.user = Some("root".to_owned());
-        nginx.group = Some(context.runtime_group.clone());
-        nginx.mode = FileMode::from_bits(0o640);
-        template(host, "Deploy per-site app nginx config", nginx)?;
-    }
+    add_ingress_config(host, context, data, &assets.nginx)?;
     Ok(())
 }
 

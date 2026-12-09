@@ -2,6 +2,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::paths;
 
 use crate::frameworks;
 use crate::provisioning::{ProvisioningChain, ProvisioningPlan};
@@ -88,4 +89,59 @@ pub async fn apply_runtime(config: &Bones, project_root: &Path) -> Result<Provis
     let runtime = ProvisioningRuntime::new(&context.server)?;
     let plan = prepare_runtime(&context, &runtime, &TemplateResolver::new(project_root))?;
     runtime.execute_plan(plan).await
+}
+
+/// Prepares the ingress upgrade that brings a site provisioned before
+/// maintenance mode up to the current maintenance contract and arms the page.
+///
+/// The upgrade deploys the nginx AppArmor profile, the per-site nginx service,
+/// and the per-site nginx configuration with the maintenance block, restarts
+/// the per-site nginx so the configuration takes effect, then renders the
+/// maintenance page and creates the marker last, so the page serves from the
+/// first request the upgraded ingress handles. Backend services are untouched:
+/// the rebuild switch that follows applies them behind the armed page.
+///
+/// Returns `None` for runtimes without a BonesDeploy-managed per-site nginx.
+///
+/// # Errors
+/// Returns an error for missing templates or an invalid operation graph.
+pub fn prepare_maintenance_ingress_upgrade(
+    context: &ProvisioningContext,
+    runtime: &ProvisioningRuntime,
+    templates: &TemplateResolver,
+) -> Result<Option<ProvisioningPlan>> {
+    let page = templates.resolve(paths::TEMPLATE_NGINX_MAINTENANCE)?;
+    let template_data = context.template_data()?;
+
+    if context.backend.is_docker() {
+        if context.compose_port.is_none() {
+            return Ok(None);
+        }
+        let assets = compose::Assets::resolve(templates)?;
+        let deploy = runtime.prepare(|host| {
+            common::prepare_nginx_profile(host, context, &template_data, &assets.common, true)?;
+            compose::add_ingress_config(host, context, &template_data, &assets.nginx)?;
+            common::restart_site_nginx(host, context)?;
+            super::maintenance::add_page_and_marker(host, context, &page, &template_data)?;
+            Ok(())
+        })?;
+        return Ok(Some(ProvisioningPlan::single("maintenance-ingress", deploy)));
+    }
+
+    let plan = frameworks::plan(context, templates.project_root())?;
+    if plan == frameworks::RuntimePlan::Custom {
+        return Ok(None);
+    }
+    let common_assets = common::Assets::resolve(templates)?;
+    let native_assets = native::Assets::resolve(templates, &plan)?;
+    let uses_tcp = matches!(&plan, frameworks::RuntimePlan::Server(server) if server.tcp_port.is_some());
+    let deploy = runtime.prepare(|host| {
+        common::prepare_nginx_profile(host, context, &template_data, &common_assets, uses_tcp)?;
+        common::prepare_nginx_service(host, context, &template_data, &common_assets, uses_tcp)?;
+        native::add_ingress_config(host, context, &template_data, &plan, &native_assets)?;
+        common::restart_site_nginx(host, context)?;
+        super::maintenance::add_page_and_marker(host, context, &page, &template_data)?;
+        Ok(())
+    })?;
+    Ok(Some(ProvisioningPlan::single("maintenance-ingress", deploy)))
 }

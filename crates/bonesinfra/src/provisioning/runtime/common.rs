@@ -92,7 +92,9 @@ impl Assets {
     }
 }
 
-pub(super) fn setup(
+/// Deploys the nginx AppArmor profile that confines the per-site nginx and
+/// grants it read access to the maintenance page.
+pub(super) fn prepare_nginx_profile(
     host: &mut DeployHost<'_>,
     context: &ProvisioningContext,
     template_data: &Map<String, Value>,
@@ -111,7 +113,7 @@ pub(super) fn setup(
         "Deploy per-project nginx AppArmor profile",
         &assets.nginx_profile,
         &context.paths.nginx_apparmor_profile,
-        data.clone(),
+        data,
         FileMode::from_bits(0o644),
     )?;
     shell(
@@ -124,23 +126,19 @@ pub(super) fn setup(
         "Ensure nginx profile is in enforce mode",
         &format!("aa-enforce {}", escaped(&context.paths.nginx_apparmor_profile)?),
     )?;
+    Ok(())
+}
 
-    template(
-        host,
-        "Deploy site systemd target",
-        &assets.site_target,
-        &context.paths.systemd_site_target,
-        data.clone(),
-        FileMode::from_bits(0o644),
-    )?;
-    shell(
-        host,
-        "Reconcile site systemd target memberships",
-        &format!(
-            "rm -rf -- {0}; install -d -o root -g root -m 0755 -- {0}",
-            escaped(&context.paths.systemd_site_target_requires)?
-        ),
-    )?;
+/// Deploys the per-site nginx runtime directories and service unit, with its
+/// requirement link from the site target, and reloads systemd.
+pub(super) fn prepare_nginx_service(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    template_data: &Map<String, Value>,
+    assets: &Assets,
+    uses_tcp: bool,
+) -> Result<(), DeployError> {
+    let mut data = template_data.clone();
     directory(
         host,
         "Ensure socket directory exists",
@@ -166,7 +164,7 @@ pub(super) fn setup(
         "Deploy per-site nginx systemd service",
         &assets.nginx_service,
         &context.paths.systemd_site_nginx_service,
-        data.clone(),
+        data,
         FileMode::from_bits(0o644),
     )?;
     require_service(host, context, "nginx")?;
@@ -175,6 +173,44 @@ pub(super) fn setup(
         DaemonReloadInput::default(),
         named("Reload systemd after site-nginx service change"),
     )?;
+    Ok(())
+}
+
+/// Restarts the per-site nginx so it serves the freshly deployed site
+/// configuration.
+pub(super) fn restart_site_nginx(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
+    shell(
+        host,
+        "Restart site nginx service",
+        &format!("systemctl restart {}", escaped(&names::service_unit(&context.project_name, "nginx"))?),
+    )
+}
+
+pub(super) fn setup(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    template_data: &Map<String, Value>,
+    assets: &Assets,
+    uses_tcp: bool,
+) -> Result<(), DeployError> {
+    prepare_nginx_profile(host, context, template_data, assets, uses_tcp)?;
+    template(
+        host,
+        "Deploy site systemd target",
+        &assets.site_target,
+        &context.paths.systemd_site_target,
+        template_data.clone(),
+        FileMode::from_bits(0o644),
+    )?;
+    shell(
+        host,
+        "Reconcile site systemd target memberships",
+        &format!(
+            "rm -rf -- {0}; install -d -o root -g root -m 0755 -- {0}",
+            escaped(&context.paths.systemd_site_target_requires)?
+        ),
+    )?;
+    prepare_nginx_service(host, context, template_data, assets, uses_tcp)?;
 
     let cert_data = Map::from_iter([
         ("cert".to_owned(), json!(context.paths.nginx_default_deny_ssl_certificate)),

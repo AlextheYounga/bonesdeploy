@@ -71,13 +71,18 @@ Not included:
 
 An existing site's nginx configuration does not contain the maintenance check
 until the managed templates are refreshed and the runtime is reapplied.
-`maintenance on` refuses with guidance to run `bonesdeploy update` and
-`bonesdeploy site runtime` rather than reporting a false success.
+Enabling maintenance mode on such a site upgrades its ingress in the same
+provisioning pass: it deploys the current ingress files, restarts the per-site
+nginx, renders the maintenance page, and creates the marker last, so the page
+serves from the first request the upgraded ingress handles. Backend services
+are untouched, so a rebuild switch that follows runs behind the armed page.
 
 ### Failure contract
 
-Rebuild enables maintenance mode after acquiring the site deployment lock and
-before `apply_runtime`. If `apply_runtime` fails, the mode stays on so visitors
-see the page rather than a gateway error, and the error names
+Rebuild arms maintenance mode under the site deployment lock: for a
+maintenance-capable site it enables the mode, and for a site whose ingress
+predates maintenance mode it upgrades the ingress and enables it in one pass,
+both before `apply_runtime`. If `apply_runtime` fails, the mode stays on so
+visitors see the page rather than a gateway error, and the error names
 `bonesdeploy site maintenance off`. If maintenance mode cannot be disabled after
 a successful switch, the rebuild fails with that same explicit remediation.

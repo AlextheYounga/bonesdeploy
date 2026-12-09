@@ -76,8 +76,9 @@ application service switches behind maintenance mode.
 `site maintenance on|off|status` serves or stops serving the maintenance page
 from the site's own nginx process. Toggling only creates or removes
 `/srv/conf/<site>/maintenance/enabled`, so nothing reloads or restarts and the
-application keeps running underneath. Sites whose nginx config predates this
-feature must run `bonesdeploy update` and `site runtime` first.
+application keeps running underneath. `on` upgrades an ingress that predates
+this feature in the same pass; a custom runtime without managed nginx cannot
+serve the page.
 `site tunnel` explicitly manages an optional ephemeral Cloudflare preview. Site
 setup and runtime do not install or start it.
 
