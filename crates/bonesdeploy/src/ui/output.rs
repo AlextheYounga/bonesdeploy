@@ -19,12 +19,7 @@ pub fn failure_marker() -> String {
 }
 
 pub fn upload_progress(label: &str, percentage: u8) {
-    print!("\rUploading {label}: {percentage:>3}%");
-    if percentage == 100 {
-        println!();
-    } else {
-        let _ = io::stdout().flush();
-    }
+    let _ = writeln!(io::stdout(), "Uploading {label}: {percentage:>3}%");
 }
 
 pub fn run_command(command: &str) -> String {
