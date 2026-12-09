@@ -98,9 +98,7 @@ impl DeployOperations for ProductionDeployOperations {
             let upload = session
                 .stream_cmd_with_reader(&infra::artifact_deploy_command(&config.project_name), &frame, reader)
                 .await;
-            if upload.is_err() {
-                println!();
-            }
+            output::finish_upload_progress();
             upload?;
             session.close().await?;
             Ok(())

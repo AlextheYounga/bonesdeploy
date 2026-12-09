@@ -1,4 +1,5 @@
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
+use std::sync::Mutex;
 
 use console::style;
 
@@ -18,8 +19,88 @@ pub fn failure_marker() -> String {
     style("✗").red().bold().to_string()
 }
 
+static UPLOAD_DISPLAY: Mutex<UploadDisplay> = Mutex::new(UploadDisplay::new());
+
+/// Coordinates upload progress with live output from the remote command.
+pub struct UploadDisplay {
+    active: Option<String>,
+}
+
+impl Default for UploadDisplay {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl UploadDisplay {
+    pub const fn new() -> Self {
+        Self { active: None }
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "The display needs its output, terminal mode, label and progress.")]
+    pub fn progress(&mut self, out: &mut impl Write, terminal: bool, label: &str, percentage: u8) -> io::Result<()> {
+        if terminal {
+            let line = format!("Uploading {label}: {percentage:>3}%");
+            write!(out, "\r\x1b[2K{line}")?;
+            if percentage == 100 {
+                writeln!(out)?;
+                self.active = None;
+            } else {
+                self.active = Some(line);
+            }
+            out.flush()
+        } else if percentage == 100 {
+            writeln!(out, "Uploading {label}: 100%")
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn remote_output(&self, out: &mut impl Write, remote: &mut impl Write, text: &str) -> io::Result<()> {
+        if let Some(line) = &self.active {
+            write!(out, "\r\x1b[2K")?;
+            out.flush()?;
+            write!(remote, "{text}")?;
+            if !text.ends_with('\n') {
+                writeln!(remote)?;
+            }
+            remote.flush()?;
+            write!(out, "{line}")?;
+            out.flush()
+        } else {
+            write!(remote, "{text}")
+        }
+    }
+
+    pub fn finish(&mut self, out: &mut impl Write) -> io::Result<()> {
+        if self.active.take().is_some() {
+            writeln!(out)?;
+        }
+        Ok(())
+    }
+}
+
 pub fn upload_progress(label: &str, percentage: u8) {
-    let _ = writeln!(io::stdout(), "Uploading {label}: {percentage:>3}%");
+    let mut out = io::stdout().lock();
+    let mut display = UPLOAD_DISPLAY.lock().unwrap_or_else(|error| error.into_inner());
+    let _ = display.progress(&mut out, io::stdout().is_terminal(), label, percentage);
+}
+
+pub fn finish_upload_progress() {
+    let mut out = io::stdout().lock();
+    let mut display = UPLOAD_DISPLAY.lock().unwrap_or_else(|error| error.into_inner());
+    let _ = display.finish(&mut out);
+}
+
+pub fn remote_output(text: &str, stderr: bool) {
+    // Lock stdout first, as progress updates do, even when forwarding stderr.
+    let mut stdout = io::stdout().lock();
+    let display = UPLOAD_DISPLAY.lock().unwrap_or_else(|error| error.into_inner());
+    if stderr {
+        let _ = display.remote_output(&mut stdout, &mut io::stderr().lock(), text);
+    } else {
+        let _ = display.remote_output(&mut stdout, &mut io::stdout(), text);
+    }
 }
 
 pub fn run_command(command: &str) -> String {

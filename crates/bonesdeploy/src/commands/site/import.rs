@@ -24,16 +24,14 @@ pub async fn run(archive: &Path, yes: bool) -> Result<()> {
         return Ok(());
     }
 
+    let transport = ssh::SshTransport::connect_privileged(&config).await?;
     let file = File::from_std(file);
     let reader = ProgressReader::new(file, archive_size, |percentage| {
         output::upload_progress("shared data archive", percentage);
     });
-    let transport = ssh::SshTransport::connect_privileged(&config).await?;
     let transfer_result =
         transport.stream_cmd_with_reader(&infra::shared_import_command(&config.project_name), &[], reader).await;
-    if transfer_result.is_err() {
-        println!();
-    }
+    output::finish_upload_progress();
     let close_result = transport.close().await;
 
     transfer_result?;

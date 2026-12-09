@@ -9,6 +9,7 @@ use tokio::io::{self as tokio_io, AsyncBufReadExt, AsyncRead, AsyncReadExt, Asyn
 use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::config::Bones;
+use crate::ui::output;
 
 macro_rules! complete_operation {
     ($child:ident, $result:expr) => {
@@ -312,11 +313,7 @@ where
         tail.push(&line);
         let text = String::from_utf8_lossy(&line);
         if live {
-            if stderr {
-                eprint!("{text}");
-            } else {
-                print!("{text}");
-            }
+            output::remote_output(&text, stderr);
         }
     }
 }
