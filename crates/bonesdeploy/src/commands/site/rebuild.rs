@@ -6,7 +6,8 @@ use bonesinfra::ProvisioningContext;
 use bonesinfra::frameworks::{RuntimePlan, plan};
 use bonesinfra::manifest::{ManifestReport, inspect, inspect_obsolete};
 use bonesinfra::provisioning::{
-    apply_maintenance_disable, apply_maintenance_enable, apply_obsolete_cleanup, apply_runtime, apply_site_setup,
+    apply_maintenance_disable, apply_maintenance_enable, apply_maintenance_ingress_upgrade, apply_obsolete_cleanup,
+    apply_runtime, apply_site_setup,
 };
 
 use crate::config;
@@ -91,7 +92,10 @@ pub async fn run(yes: bool) -> Result<()> {
 }
 
 async fn verify(config: &config::Bones, before: &ManifestReport) -> Result<()> {
-    super::doctor::run_after_setup(false).await.context(
+    // No snapshot sync here: the rebuild holds the site deployment lock that
+    // `config sync` requires, and preflight already published the snapshot this
+    // rebuild applies.
+    super::doctor::run_after_switch(false).await.context(
         "Site rebuild failed while checking the site after the switch. The previous generation is not restored automatically; rerun `bonesdeploy site rebuild` to converge.",
     )?;
     let after = inspect(config, Path::new(".")).await.context(
@@ -119,11 +123,13 @@ async fn remove_obsolete(config: &config::Bones) -> Result<()> {
 /// Maintenance mode held across the runtime switch.
 ///
 /// A static site has no application to hide behind a maintenance page, and a
-/// site whose nginx configuration predates maintenance mode cannot serve one;
-/// both run the switch unguarded. A site that is already in maintenance is
-/// left in the operator's hands. A failure while applying the runtime
-/// intentionally leaves maintenance on, so visitors see the page instead of a
-/// gateway error until the rebuild is rerun.
+/// site whose stack owns its ingress cannot serve one; both run the switch
+/// unguarded. A site whose nginx configuration predates maintenance mode has
+/// its ingress upgraded and the page armed before the switch, so the upgrade
+/// itself is guarded. A site that is already in maintenance is left in the
+/// operator's hands. A failure while applying the runtime intentionally leaves
+/// maintenance on, so visitors see the page instead of a gateway error until
+/// the rebuild is rerun.
 struct MaintenanceWindow {
     active: bool,
 }
@@ -142,11 +148,19 @@ impl MaintenanceWindow {
             return Ok(Self { active: false });
         }
         if !probe.supported {
-            println!(
-                "{} This site's nginx configuration predates maintenance mode; the switch runs without a maintenance page.",
-                output::pending_marker()
-            );
-            return Ok(Self { active: false });
+            println!("Installing the maintenance-capable ingress configuration...");
+            if apply_maintenance_ingress_upgrade(config, Path::new(".")).await?.is_none() {
+                println!(
+                    "{} This site's custom runtime has no managed nginx ingress to upgrade; the switch runs without a maintenance page.",
+                    output::pending_marker()
+                );
+                return Ok(Self { active: false });
+            }
+            if probe.enabled {
+                println!("Maintenance mode is already on; the switch runs inside it.");
+                return Ok(Self { active: false });
+            }
+            return Ok(Self { active: true });
         }
         if probe.enabled {
             println!("Maintenance mode is already on; the switch runs inside it.");

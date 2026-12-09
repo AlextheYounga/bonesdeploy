@@ -140,6 +140,18 @@ pub(super) fn add(
         require_service(host, context, &process.name)?;
     }
 
+    add_ingress_config(host, context, data, plan, assets.nginx)
+}
+
+/// Deploys the per-site nginx configuration for the application runtime and
+/// validates it as the runtime user.
+pub(super) fn add_ingress_config(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    data: &Map<String, Value>,
+    plan: &ServerPlan,
+    nginx: &Path,
+) -> Result<(), DeployError> {
     let proxy = plan.tcp_port.map_or_else(
         || format!("http://unix:{}:", plan.socket_path.as_deref().unwrap_or_default()),
         names::tcp_proxy_target,
@@ -149,7 +161,7 @@ pub(super) fn add(
     framework_template(
         host,
         "Deploy per-site app nginx config",
-        assets.nginx,
+        nginx,
         &context.paths.site_nginx_config,
         nginx_data,
         context,

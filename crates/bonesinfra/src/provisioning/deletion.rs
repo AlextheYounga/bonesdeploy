@@ -9,6 +9,7 @@ use rustinfra::operations::systemd::{DaemonReload, DaemonReloadInput, ServiceInp
 use rustinfra::operations::{DeployError, DeployHost, PreparedDeploy};
 
 use super::operations::{directory, escaped, named, service as register_service, shell};
+use super::ssl_lineage::{DeleteLineages, DeleteLineagesInput};
 use crate::manifest::{ArtifactKind, DeletionPlan, OBSOLETE_OWNER};
 use crate::{ProvisioningContext, ProvisioningReport, ProvisioningRuntime, reject_custom_provisioning};
 
@@ -16,7 +17,11 @@ use crate::{ProvisioningContext, ProvisioningReport, ProvisioningRuntime, reject
 ///
 /// # Errors
 /// Returns an error when the operation graph cannot be constructed.
-pub fn prepare_site_delete(runtime: &ProvisioningRuntime, plan: &DeletionPlan) -> Result<PreparedDeploy> {
+pub fn prepare_site_delete(
+    runtime: &ProvisioningRuntime,
+    context: &ProvisioningContext,
+    plan: &DeletionPlan,
+) -> Result<PreparedDeploy> {
     runtime.prepare(|host| {
         stop_services(host, plan)?;
         remove_artifacts(host, plan)?;
@@ -30,6 +35,13 @@ pub fn prepare_site_delete(runtime: &ProvisioningRuntime, plan: &DeletionPlan) -
             nginx.running = None;
             nginx.reloaded = true;
             register_service(host, "Reload nginx after Quick Tunnel removal", nginx)?;
+        }
+        if !context.domain.is_empty() {
+            host.add_stateful(
+                DeleteLineages,
+                DeleteLineagesInput { domain: context.domain.clone(), webroot: context.paths.acme_webroot.clone() },
+                named("Remove exclusively owned certificate lineage"),
+            )?;
         }
         Ok(())
     })
@@ -50,7 +62,7 @@ pub async fn apply_site_delete(
     let context = ProvisioningContext::from_bones(config)?;
     let plan = DeletionPlan::parse(persisted_plan, &context)?;
     let runtime = ProvisioningRuntime::new(&context.server)?;
-    let deploy = prepare_site_delete(&runtime, &plan)?;
+    let deploy = prepare_site_delete(&runtime, &context, &plan)?;
     runtime.execute(&deploy).await
 }
 

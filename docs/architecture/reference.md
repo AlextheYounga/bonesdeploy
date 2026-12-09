@@ -185,6 +185,7 @@ site delete
   → confirmation
   → serialize, parse, and revalidate plan
   → bonesinfra::provisioning::apply_site_delete
+  → tear down ingress, then remove exclusively owned Certbot lineage
   → BonesRemote registration cleanup
 
 site rebuild

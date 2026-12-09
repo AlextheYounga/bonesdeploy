@@ -427,6 +427,20 @@ DNS is real. A real domain uses the existing public Nginx and Certbot path. If a
 Quick Tunnel is running, remove it explicitly with `bonesdeploy site tunnel
 stop` after the real domain is ready.
 
+BonesDeploy reuses any valid certificate that already covers the domain,
+including a Certbot lineage with a numeric suffix such as
+`app.example.com-0001` when the canonical lineage is broken. A certificate is
+usable only when its live certificate and private key are readable, belong
+together, cover the domain, and are unexpired. An existing multi-domain
+certificate is never rewritten just to serve one site. When the renewal file
+has this site's exact webroot configuration, `site ssl` runs
+`certbot renew --cert-name`, which renews only when due and keeps the stored SAN
+set; otherwise renewal remains with Certbot's normal automated schedule. When
+no usable certificate exists, BonesDeploy issues one with an explicit Certbot
+lineage name and provisions TLS without removing the HTTP ACME challenge route.
+The selected certificate/key pair is rechecked before the HTTPS router is
+written.
+
 ## Deploy
 
 Verify the configured deployment branch builds locally without contacting the server:
@@ -508,6 +522,15 @@ name exactly. It preserves local source, Git configuration, secrets, BonesInfra
 caches, and shared host resources. The command removes the site's BonesRemote
 registration after teardown succeeds and can be rerun when resources or the
 registration are already absent.
+
+When HTTPS is configured, deletion removes the certificate lineage as a whole
+with Certbot only after ingress is torn down. A lineage is removed only when it
+is intact and matches its certificate and key, covers exactly the site domain,
+has an exact webroot renewal configuration, is not referenced by remaining
+Nginx configuration or another renewal entry, and is not aliased by another live
+lineage. Shared or multi-domain certificates, manually managed lineages, aliases,
+and broken, ambiguous, or inconclusive cases are preserved; BonesDeploy never
+unlinks individual Certbot files or guesses ownership from a directory name.
 
 Scheduled backups are retained: deletion removes the cron entry, but preserves
 the Borg repository. Before removing registration, it retains the key as the
@@ -598,8 +621,11 @@ is not a rollback mechanism. Use `bonesdeploy rollback` for application
 releases.
 
 A site with an application service runs the switch behind maintenance mode, so
-visitors see the maintenance page instead of a gateway error. A static site has
-no application to hide and runs the switch without it.
+visitors see the maintenance page instead of a gateway error. A site whose
+installed nginx configuration predates maintenance mode gets its ingress
+upgraded and the page armed under the deployment lock before the switch, so the
+first rebuild after an upgrade is guarded too. A static site has no application
+to hide and runs the switch without it.
 
 ## Site Maintenance Mode
 
@@ -621,10 +647,10 @@ ACME challenge location keeps working, so certificates can still renew.
 While maintenance mode is on, the site returns `503` with a `Retry-After`
 header and the page at `/srv/conf/<site>/maintenance/index.html`. The
 application keeps running underneath; `off` immediately serves it again.
-Sites whose nginx configuration predates maintenance mode report that they need
-`bonesdeploy update` and `bonesdeploy site runtime` before they can use it.
-Compose stacks that own their own ingress (no `runtime.compose_port`) cannot use
-maintenance mode.
+Sites whose nginx configuration predates maintenance mode are upgraded in the
+same pass: `on` deploys the current ingress configuration, restarts the site's
+nginx process, and arms the page. Compose stacks that own their own ingress (no
+`runtime.compose_port`) cannot use maintenance mode.
 
 `bonesdeploy site rebuild` turns maintenance mode on for the switch and back
 off after the runtime is applied, leaving a site that was already in

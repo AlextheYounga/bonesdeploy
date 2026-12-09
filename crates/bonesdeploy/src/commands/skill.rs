@@ -2,6 +2,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use bonesdeploy_core::paths;
+use bonesinfra::provisioning::usable_lineage_command;
 use serde::Serialize;
 
 use crate::assets::skill;
@@ -233,12 +234,9 @@ pub(crate) async fn remote_ssl_enabled(cfg: &config::Bones) -> Result<bool> {
     }
 
     let session = ssh::SshTransport::connect_privileged(cfg).await?;
-    let certificate_directory = format!("/etc/letsencrypt/live/{}", cfg.domain);
-    let command = format!(
-        "test -r {certificate}/fullchain.pem && test -r {certificate}/privkey.pem",
-        certificate = ssh::shell_quote(&certificate_directory),
-    );
-    let enabled = session.run_cmd(&command).await.is_ok();
+    let command = usable_lineage_command(&cfg.domain)
+        .map_err(|error| anyhow::anyhow!("Unable to build SSL lineage probe: {error}"))?;
+    let enabled = session.run_cmd(&command).await.is_ok_and(|output| !output.trim().is_empty());
     session.close().await?;
 
     Ok(enabled)

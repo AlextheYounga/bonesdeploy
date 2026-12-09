@@ -21,16 +21,27 @@ enum Scope {
 
 pub async fn run(local_only: bool, verbose: bool) -> Result<()> {
     let scope = if local_only { Scope::Local } else { Scope::All };
-    run_with_pending(scope, verbose).await.map(|_| ())
+    run_with_pending(scope, verbose, true).await.map(|_| ())
 }
 
 /// Verifies the provisioned site after setup, leaving local Docker and builder
 /// preparation to the just-in-time build.
 pub(super) async fn run_after_setup(verbose: bool) -> Result<bool> {
-    run_with_pending(Scope::AfterSetup, verbose).await
+    run_with_pending(Scope::AfterSetup, verbose, true).await
 }
 
-async fn run_with_pending(scope: Scope, verbose: bool) -> Result<bool> {
+/// Verifies the site after a rebuild's switch, without synchronizing the
+/// control-plane snapshot.
+///
+/// The rebuild already published the snapshot in its preflight, and the rebuild
+/// holds the site's deployment lock until verification ends. A sync refuses to
+/// run while that lock is held, so re-syncing here would make the rebuild fail
+/// against its own lock.
+pub(super) async fn run_after_switch(verbose: bool) -> Result<bool> {
+    run_with_pending(Scope::AfterSetup, verbose, false).await
+}
+
+async fn run_with_pending(scope: Scope, verbose: bool, synchronize: bool) -> Result<bool> {
     println!("{} Checking deployment...", console::style("bonesdeploy site doctor").bold());
 
     let cfg = config::load(Path::new(paths::CONFIG_FILE)).ok();
@@ -74,7 +85,7 @@ async fn run_with_pending(scope: Scope, verbose: bool) -> Result<bool> {
         print_check("deploy branch", local_branch_issue, cfg.as_ref().map(|c| format!("git checkout -b {}", c.branch)));
 
     if !matches!(scope, Scope::Local) {
-        let (remote_issues, remote_pending) = check_remote(cfg.as_ref(), verbose).await;
+        let (remote_issues, remote_pending) = check_remote(cfg.as_ref(), verbose, synchronize).await;
         issues += remote_issues;
         pending |= remote_pending;
     }
@@ -94,7 +105,7 @@ async fn run_with_pending(scope: Scope, verbose: bool) -> Result<bool> {
     }
 }
 
-async fn check_remote(cfg: Option<&config::Bones>, verbose: bool) -> (usize, bool) {
+async fn check_remote(cfg: Option<&config::Bones>, verbose: bool, synchronize: bool) -> (usize, bool) {
     match cfg {
         Some(cfg) => {
             let remote_ssh_issue = check_remote_ssh(cfg).await;
@@ -104,7 +115,7 @@ async fn check_remote(cfg: Option<&config::Bones>, verbose: bool) -> (usize, boo
                 Some(String::from("check host, port, and SSH access.")),
             );
             if remote_ssh_issue.is_none() {
-                let (remote_issue, pending) = check_remote_doctor(cfg, verbose).await;
+                let (remote_issue, pending) = check_remote_doctor(cfg, verbose, synchronize).await;
                 // Remote failures carry their own findings and remediation;
                 // do not add a generic command that may be wrong for the cause.
                 issues += print_check("remote doctor", remote_issue, None);
@@ -260,18 +271,23 @@ async fn check_remote_ssh(cfg: &config::Bones) -> Option<String> {
     }
 }
 
-async fn check_remote_doctor(cfg: &config::Bones, verbose: bool) -> (Option<String>, bool) {
+async fn check_remote_doctor(cfg: &config::Bones, verbose: bool, synchronize: bool) -> (Option<String>, bool) {
     let session = match ssh::SshTransport::connect_privileged(cfg).await {
         Ok(session) => session,
         Err(error) => return (Some(format!("Cannot connect as privileged remote user\n  {error}")), false),
     };
-    let result = match infra::sync_control_plane(&session, cfg).await {
-        Ok(()) => {
-            let command = format!("bonesremote doctor --site {}", ssh::shell_quote(&cfg.project_name));
-            session.run_cmd(&command).await
+    // Publishing the snapshot first lets the doctor validate the committed
+    // configuration as synchronized. Callers that already synchronized skip it:
+    // `config sync` refuses to run while the caller holds the site's deployment
+    // lock, and the snapshot it would publish is already current.
+    let outcome = async {
+        if synchronize {
+            infra::sync_control_plane(&session, cfg).await?;
         }
-        Err(error) => Err(error),
+        let command = format!("bonesremote doctor --site {}", ssh::shell_quote(&cfg.project_name));
+        session.run_cmd(&command).await
     };
+    let result = outcome.await;
     let _ = session.close().await;
 
     match result {

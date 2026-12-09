@@ -67,7 +67,7 @@ fn readiness_guides_site_ssl_and_ready_states_from_remote_checks() -> Result<()>
     let env = TestEnv::new()?;
     let marker = |name: &str| shell_quote(&env.repo().join(name).display().to_string());
     let script = format!(
-        "#!/bin/sh\ncase \"$SSH_ORIGINAL_COMMAND\" in\n  *fullchain.pem*) test -e {};;\n  *shared/.env*) test -e {};;\n  *current*) test -e {};;\n  *) exit 0;;\nesac\n",
+        "#!/bin/sh\ncase \"$SSH_ORIGINAL_COMMAND\" in\n  *fullchain.pem*) test -e {} && echo /etc/letsencrypt/live/atlas.example.com;;\n  *shared/.env*) test -e {};;\n  *current*) test -e {};;\n  *) exit 0;;\nesac\n",
         marker("ssl-ready"),
         marker("site-ready"),
         marker("site-ready")

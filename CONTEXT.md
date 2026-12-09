@@ -369,11 +369,27 @@ Static runtimes deploy from a `web_root` subdirectory of each release that nginx
 - **site delete**
   - Runs a local, read-only manifest preflight before any remote mutation and requires the exact configured project name unless `--yes` is supplied.
   - Passes that validated, secret-free inventory directly to BonesInfra, which idempotently stops declared services and removes declared artifacts. After teardown succeeds, BonesRemote removes the site's registration under the deployment lock; missing resources and registration are successful no-ops.
-   - Retains local project source, Git configuration, secrets, and caches. It does not remove shared host packages or daemons.
-   - Removes the scheduled-backup cron entry but preserves the Borg repository
-     and passphrase. Before removing registration, it retains the root-only key
-     as `/root/.config/bonesremote/sites/.<site>.borg-passphrase`, outside the
-     removable site directory. A different previously retained key is never overwritten.
+  - Retains local project source, Git configuration, secrets, and caches. It does not remove shared host packages or daemons.
+  - Removes the scheduled-backup cron entry but preserves the Borg repository
+    and passphrase. Before removing registration, it retains the root-only key
+    as `/root/.config/bonesremote/sites/.<site>.borg-passphrase`, outside the
+    removable site directory. A different previously retained key is never overwritten.
+  - After ingress has been torn down and Nginx has reloaded, removes the site's
+    certificate lineage as a whole with `certbot delete --cert-name`. It never
+    unlinks individual Certbot `live` or `archive` files. Absent lineages are a
+    successful no-op on rerun.
+  - Only a lineage with readable and matching `fullchain.pem`/`privkey.pem`, a
+    certificate whose subject alternative names are exactly the site domain,
+    and a renewal configuration with `authenticator = webroot`, this site's
+    exact webroot path, and this domain's exact webroot-map entry is considered
+    exclusively BonesDeploy-owned.
+  - Before deletion it also requires no remaining Nginx reference to the live
+    or archive path, no other renewal configuration referencing it, no other
+    live entry aliasing its archive, and live links that resolve inside that
+    lineage's own archive. Shared or multi-domain certificates, manually managed
+    lineages, aliases, and broken or ambiguous lineages are preserved rather
+    than guessed at. If a safety check is unavailable or inconclusive, the
+    lineage is retained.
 
 - **site export**
   - Uses the configured root SSH identity to run a fixed `zip -q -r -y - shared` command from the canonical site root and streams the result to the workstation.
@@ -430,22 +446,26 @@ Debian/Ubuntu.
   - Preflight runs local project checks, a site-scoped remote doctor (snapshot synchronization plus site and host-baseline checks, scoped so other sites cannot fail it), a best-effort uncommitted-change warning, a best-effort remote `bonesremote version` warning, and a read-only manifest inspection, then confirms the maintenance window unless `--yes` is supplied.
   - Site base provisioning runs before the switch, so a failure there leaves the old site serving.
   - The switch holds the site's release deployment lock from BonesRemote (`/root/.config/bonesremote/sites/.<site>.deployment.lock`) through `flock` on a dedicated SSH channel, then reapplies the runtime and restarts native or Compose services through `apply_runtime`. Closing the channel releases the lock, so a crashed CLI cannot strand it.
-  - Verification runs site doctor and a second manifest inspection; a previously present artifact or running managed service that disappeared fails the command with rerun guidance and the no-rollback contract.
+  - Verification runs site doctor and a second manifest inspection; the doctor verifies the snapshot without re-synchronizing it, because the rebuild holds the deployment lock that `config sync` requires and preflight already published the snapshot. A previously present artifact or running managed service that disappeared fails the command with rerun guidance and the no-rollback contract.
   - Cleanup discovers project-derived systemd units, their requirement links, and files inside managed configuration paths that current declarations no longer contain, then removes them through a revalidated secret-free deletion plan. Shared data, backup repositories and passphrases, TLS material, Docker volumes, and the current release are retained.
-  - A site with an application service switches behind maintenance mode: the mode is enabled under the deployment lock before `apply_runtime` and disabled after it succeeds. A static site, a site already in maintenance mode, or a site whose nginx config predates maintenance mode switches without it. A failure during `apply_runtime` leaves maintenance mode on so visitors see the page rather than a gateway error.
+  - A site with an application service switches behind maintenance mode: the mode is enabled under the deployment lock before `apply_runtime` and disabled after it succeeds. A site whose nginx config predates maintenance mode has its ingress upgraded and the page armed under the deployment lock before the switch. A static site or a site already in maintenance mode switches without a new window. A failure during `apply_runtime` leaves maintenance mode on so visitors see the page rather than a gateway error.
   - The previous runtime generation is not restored after the switch; rerunning `bonesdeploy site rebuild` converges forward. Application releases roll back with `bonesdeploy rollback`.
 
 - **site maintenance**
   - `on [--yes]` renders `/srv/conf/<site>/maintenance/index.html` and creates the `/srv/conf/<site>/maintenance/enabled` marker; `off` removes only the marker; `status` reports the marker and whether the installed nginx configuration supports it.
   - The per-site nginx configuration returns `503` with `Retry-After: 300` and the maintenance page whenever the marker exists, so toggling involves no service reload or restart and the application keeps running underneath. The ACME challenge location is untouched.
   - Served by the site's own nginx process, so a broken maintenance page cannot affect other sites; the shared host router only forwards to the site socket.
-  - Requires BonesDeploy-managed ingress. A site whose nginx configuration predates maintenance mode is refused with guidance to run `bonesdeploy update` and `bonesdeploy site runtime`; Compose stacks without `runtime.compose_port` are unsupported.
+  - Requires BonesDeploy-managed ingress. Enabling on a site whose nginx configuration predates maintenance mode upgrades the ingress and enables the mode in one pass; custom runtimes without managed nginx are refused. Compose stacks without `runtime.compose_port` are unsupported.
   - Maintenance state is owned by this command and is protected from `site rebuild` cleanup.
 
 - **site ssl**
   - Calls native `bonesinfra::provisioning::apply_ssl` and executes the RustInfra plan as root.
-  - Uses certbot with a webroot challenge to obtain/renew certificates for the configured domain.
-  - Re-renders the per-site runtime nginx router with TLS enabled, listening on 443 and redirecting HTTP to HTTPS.
+  - Resolves the actual usable Certbot lineage before planning. A lineage is usable only when its live certificate and key are readable, belong together, cover the domain, and have not expired. OpenSSL host and expiry checks are separate because `-checkend` can mask a `-checkhost` mismatch.
+  - It prefers the canonical lineage named after the domain and then verified numeric suffixes such as `<domain>-0001`; a valid suffixed lineage is used even when the canonical renewal state is broken.
+  - Reuses any usable lineage without invoking `certonly`, so a shared or multi-domain certificate that already covers the site is never rewritten for this one site. When the renewal file has this site's exact webroot configuration it runs `certbot renew --cert-name`, which renews only when due and keeps the stored SAN set. Other lineages are left to Certbot's normal automated renewal.
+  - Verifies the selected certificate/key pair again immediately before writing the HTTPS router; a missing, mismatched, or erroring pair aborts before the live configuration is replaced.
+  - When no usable lineage exists, obtains a certificate with an explicit `--cert-name` (the canonical domain, or the next free numeric suffix, considering live, archive, and renewal names) using the webroot challenge.
+  - Re-renders the per-site runtime nginx router with TLS enabled, listening on 443. The HTTP server on port 80 remains available for the ACME challenge and normal HTTP traffic.
   - Separate from `site runtime` to keep certificate management decoupled from app runtime concerns.
 
 - **site tunnel**

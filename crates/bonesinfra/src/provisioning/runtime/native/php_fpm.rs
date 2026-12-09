@@ -16,6 +16,44 @@ use crate::frameworks::PhpFpmPlan;
 use crate::provisioning::operations::{escaped, named, service, shell};
 use crate::provisioning::runtime::common::{require_service, template};
 
+/// Deploys the per-site nginx configuration for the PHP runtime and validates
+/// it as the runtime user.
+///
+/// The configuration references the PHP-FPM socket but does not require the
+/// pool to be running, so it can also be deployed before the backend is
+/// upgraded, which is what the maintenance ingress upgrade does.
+pub(super) fn add_ingress_config(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    data: &Map<String, Value>,
+    plan: &PhpFpmPlan,
+    nginx: &Path,
+) -> Result<(), DeployError> {
+    let socket = names::php_socket(&context.project_name, &plan.version);
+    let mut nginx_data = data.clone();
+    nginx_data.insert("php_fpm_socket_path".to_owned(), json!(socket));
+    framework_template(
+        host,
+        "Deploy PHP framework per-site nginx config",
+        nginx,
+        &context.paths.site_nginx_config,
+        nginx_data,
+        context,
+        FileMode::from_bits(0o640),
+    )?;
+    ensure_nginx_dirs(host, context)?;
+    shell(
+        host,
+        "Validate nginx configuration with PHP config",
+        &format!(
+            "runuser -u {} -- nginx -t -c {}",
+            escaped(&context.runtime_user)?,
+            escaped(&context.paths.site_nginx_config)?
+        ),
+    )?;
+    Ok(())
+}
+
 pub(super) fn add(
     host: &mut DeployHost<'_>,
     context: &ProvisioningContext,
@@ -51,27 +89,7 @@ pub(super) fn add(
     fpm.restarted = true;
     service(host, "Enable and restart PHP-FPM service", fpm)?;
 
-    let mut nginx_data = data.clone();
-    nginx_data.insert("php_fpm_socket_path".to_owned(), json!(socket));
-    framework_template(
-        host,
-        "Deploy PHP framework per-site nginx config",
-        nginx,
-        &context.paths.site_nginx_config,
-        nginx_data,
-        context,
-        FileMode::from_bits(0o640),
-    )?;
-    ensure_nginx_dirs(host, context)?;
-    shell(
-        host,
-        "Validate nginx configuration with PHP config",
-        &format!(
-            "runuser -u {} -- nginx -t -c {}",
-            escaped(&context.runtime_user)?,
-            escaped(&context.paths.site_nginx_config)?
-        ),
-    )?;
+    add_ingress_config(host, context, data, plan, nginx)?;
 
     for process in &plan.services {
         let mut service_data = data.clone();

@@ -115,6 +115,33 @@ pub(super) fn add(
     }
 }
 
+/// Deploys the per-site nginx configuration and validates it, without touching
+/// backend services or restarting anything.
+///
+/// The maintenance ingress upgrade uses this to bring a site provisioned
+/// before maintenance mode up to the current ingress contract before the
+/// switch, reusing the exact configuration the switch itself would deploy.
+pub(super) fn add_ingress_config(
+    host: &mut DeployHost<'_>,
+    context: &ProvisioningContext,
+    template_data: &Map<String, Value>,
+    plan: &RuntimePlan,
+    assets: &Assets,
+) -> Result<(), DeployError> {
+    match (plan, assets) {
+        (RuntimePlan::Static { root }, Assets::Static { nginx }) => {
+            add_static(host, context, template_data, root, nginx)
+        }
+        (RuntimePlan::Server(plan), Assets::Server { nginx, .. }) => {
+            server::add_ingress_config(host, context, template_data, plan, nginx)
+        }
+        (RuntimePlan::PhpFpm(plan), Assets::PhpFpm { nginx, .. }) => {
+            php_fpm::add_ingress_config(host, context, template_data, plan, nginx)
+        }
+        _ => Err(DeployError::InconsistentOperation { id: OperationId::new("framework-plan-assets-mismatch") }),
+    }
+}
+
 fn add_static(
     host: &mut DeployHost<'_>,
     context: &ProvisioningContext,

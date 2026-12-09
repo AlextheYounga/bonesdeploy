@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
+use bonesdeploy_core::paths;
 use rustinfra::connectors::Connector;
 use rustinfra::facts::files::{Directory, File, Link, PathInfo, PathInput};
 use rustinfra::facts::server::{Command, Which};
@@ -13,6 +14,7 @@ use rustinfra::operations::{OperationOptions, StatefulOperation, StatefulOperati
 use serde::{Deserialize, Serialize};
 
 use super::{Artifact, ArtifactKind, ManagedService, declarations};
+use crate::provisioning::ssl_lineage;
 use crate::shell_quote;
 use crate::{ProvisioningContext, ProvisioningRuntime, reject_custom_provisioning};
 
@@ -142,7 +144,38 @@ impl StatefulOperation for ManifestInspection {
     ) -> StatefulOperationFuture<'a> {
         Box::pin(async move {
             let facts = FactExecutor::new(connector, options);
-            let entries = inspect_artifacts(&facts, &input.artifacts).await?;
+            let mut entries = inspect_artifacts(&facts, &input.artifacts).await?;
+            if !input.context.domain.is_empty() {
+                let lineage = ssl_lineage::resolve_usable(&facts, &input.context.domain).await?;
+                let (certificate, key) = lineage.as_ref().map_or_else(
+                    || {
+                        (
+                            paths::ssl_certificate_path(&input.context.domain),
+                            paths::ssl_certificate_key_path(&input.context.domain),
+                        )
+                    },
+                    |lineage| (lineage.certificate_path(), lineage.key_path()),
+                );
+                let state = if lineage.is_some() { ArtifactState::Present } else { ArtifactState::Missing };
+                entries.extend([
+                    ResolvedArtifact {
+                        name: "ACME certificate".to_owned(),
+                        path: certificate,
+                        kind: ArtifactKind::Link,
+                        owner: "ssl".to_owned(),
+                        state,
+                        actual_kind: None,
+                    },
+                    ResolvedArtifact {
+                        name: "ACME certificate key".to_owned(),
+                        path: key,
+                        kind: ArtifactKind::Link,
+                        owner: "ssl".to_owned(),
+                        state,
+                        actual_kind: None,
+                    },
+                ]);
+            }
             let managed_services = inspect_services(&facts, &input.services).await?;
             let compose = if input.context.backend.is_docker() {
                 Some(inspect_compose(&facts, &input.context).await?)
