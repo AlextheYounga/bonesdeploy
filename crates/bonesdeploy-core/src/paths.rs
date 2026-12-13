@@ -9,6 +9,7 @@ pub use deployment::DeploymentPaths;
 
 pub const DEFAULT_PROJECT_ROOT_PARENT: &str = "/srv/sites";
 pub const DEFAULT_CONF_ROOT_PARENT: &str = "/srv/conf";
+pub const CONF_MAINTENANCE_DIR: &str = "maintenance";
 pub const DEFAULT_WEB_ROOT: &str = "public";
 
 pub const DEPLOY_USER: &str = "deploy";
@@ -203,6 +204,20 @@ pub const TEMPLATE_UNATTENDED_UPGRADES_50: &str = "unattended-upgrades/50unatten
 #[must_use]
 pub fn default_project_root_for(project_name: &str) -> String {
     Path::new(DEFAULT_PROJECT_ROOT_PARENT).join(project_name).display().to_string()
+}
+
+/// Root-controlled directory holding one site's privileged runtime
+/// configuration (`nginx.conf` and BonesRemote's control-plane snapshot).
+#[must_use]
+pub fn conf_root_for(project_name: &str) -> PathBuf {
+    Path::new(DEFAULT_CONF_ROOT_PARENT).join(project_name)
+}
+
+/// Deliberately runtime-owned subtree of [`conf_root_for`] containing the
+/// maintenance page and its enabled marker.
+#[must_use]
+pub fn conf_maintenance_dir_for(project_name: &str) -> PathBuf {
+    conf_root_for(project_name).join(CONF_MAINTENANCE_DIR)
 }
 
 #[must_use]

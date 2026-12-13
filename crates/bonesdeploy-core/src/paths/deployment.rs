@@ -7,7 +7,7 @@ use crate::names::service_unit;
 use super::{
     APPARMOR_ENABLED_PARAM, APPARMOR_PROFILES, BACKUPS_ROOT, BONESDEPLOY_LOG_ROOT, BONESDEPLOY_NGINX_DEFAULT_DENY_CERT,
     BONESDEPLOY_NGINX_DEFAULT_DENY_KEY, BONESDEPLOY_NGINX_DEFAULT_DENY_SITE, BONESREMOTE_BINARY,
-    BONESREMOTE_CONFIG_DIR, BONESREMOTE_SITES_DIR, BORG_PASSPHRASE_FILE, CURRENT_LINK, DEFAULT_CONF_ROOT_PARENT,
+    BONESREMOTE_CONFIG_DIR, BONESREMOTE_SITES_DIR, BORG_PASSPHRASE_FILE, CONF_MAINTENANCE_DIR, CURRENT_LINK,
     DEFAULT_NGINX_SITE, DEFAULT_PROJECT_ROOT_PARENT, DEFAULT_WEB_ROOT, ETC_APPARMOR_D, ETC_NGINX_SITES_AVAILABLE,
     ETC_NGINX_SITES_ENABLED, ETC_SSL_CERTS, ETC_SSL_PRIVATE, ETC_SUDOERS_D, ETC_SYSTEMD_SYSTEM, INDEX_HTML, NGINX_CONF,
     NGINX_PID, NGINX_SOCKET, PHP_FPM_SOCKET, PLACEHOLDER_RELEASE_NAME, RELEASES_DIR, RUNTIME_SOCKET_PARENT, SHARED_DIR,
@@ -74,8 +74,8 @@ impl DeploymentPaths {
     #[must_use]
     pub fn new(project_name: &str, project_root: &str, web_root: &str) -> Self {
         let project_root_path = Path::new(project_root);
-        let conf_root = Path::new(DEFAULT_CONF_ROOT_PARENT).join(project_name);
-        let maintenance_dir = conf_root.join("maintenance");
+        let conf_root = super::conf_root_for(project_name);
+        let maintenance_dir = conf_root.join(CONF_MAINTENANCE_DIR);
         let releases = project_root_path.join(RELEASES_DIR);
         let shared = project_root_path.join(SHARED_DIR);
         let current = project_root_path.join(CURRENT_LINK);

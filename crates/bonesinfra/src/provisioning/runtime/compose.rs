@@ -133,6 +133,7 @@ pub(super) fn add_configuration(
     if context.compose_port.is_some() {
         common::setup(host, context, data, &assets.common, true)?;
     } else {
+        common::ensure_conf_root(host, context)?;
         common::template(
             host,
             "Deploy site systemd target",

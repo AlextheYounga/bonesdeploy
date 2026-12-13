@@ -110,7 +110,7 @@ pub(super) fn prepare_nginx_service(
         context,
         FileMode::from_bits(0o711),
     )?;
-    directory(host, "Ensure conf directory exists", &context.paths.conf_root, context, FileMode::from_bits(0o750))?;
+    ensure_conf_root(host, context)?;
     data.insert(
         "nginx_address_families".to_owned(),
         json!(if uses_tcp { names::AF_UNIX_INET } else { names::AF_UNIX }),
@@ -141,6 +141,22 @@ pub(super) fn restart_site_nginx(host: &mut DeployHost<'_>, context: &Provisioni
         "Restart site nginx service",
         &format!("systemctl restart {}", escaped(&names::service_unit(&context.project_name, "nginx"))?),
     )
+}
+
+/// Ensures the privileged configuration directory is root-controlled while
+/// the runtime group keeps the read access required by the per-site nginx.
+pub(super) fn ensure_conf_root(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
+    let mut root = DirectoryInput::new(paths::DEFAULT_CONF_ROOT_PARENT);
+    root.user = Some("root".to_owned());
+    root.group = Some("root".to_owned());
+    root.mode = FileMode::from_bits(0o755);
+    add_directory(host, "Ensure control-plane root is root-controlled", root)?;
+
+    let mut conf = DirectoryInput::new(&context.paths.conf_root);
+    conf.user = Some("root".to_owned());
+    conf.group = Some(context.runtime_group.clone());
+    conf.mode = FileMode::from_bits(0o750);
+    add_directory(host, "Ensure root-controlled site configuration directory exists", conf)
 }
 
 pub(super) fn setup(

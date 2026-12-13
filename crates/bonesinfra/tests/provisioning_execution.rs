@@ -139,6 +139,14 @@ async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<(
 
         let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
         assert!(commands.iter().any(|command| command.contains("enable") && command.contains("atlas.target")));
+        assert!(
+            commands.iter().any(|command| command == &format!("chown root:atlas {}", context.paths.conf_root)),
+            "control-plane directory must be root-owned by the site group: {commands:?}"
+        );
+        assert!(
+            commands.iter().any(|command| command == &format!("chmod 750 {}", context.paths.conf_root)),
+            "control-plane directory must be 0750: {commands:?}"
+        );
         let uploads = connector.uploads.lock().unwrap_or_else(|error| error.into_inner());
         let uploaded = |path: &str| {
             uploads.iter().find(|(name, _)| name == path).map(|(_, content)| String::from_utf8_lossy(content))
@@ -200,6 +208,45 @@ async fn runtime_user_validation_includes_system_administration_binaries_in_path
         validation.contains("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
         "runtime-user validation omitted the system administration PATH: {validation}"
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn site_setup_provisions_the_site_configuration_directory_as_root_owned() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    for (path, content) in [
+        (names::INDEX_TEMPLATE, "{{ project_name }}"),
+        (paths::TEMPLATE_CRON_BACKUP, "{{ backup_schedule }} root {{ bonesremote_path }}"),
+        (names::ETCKEEPER_TEMPLATE, "#!/bin/sh\n"),
+    ] {
+        let path = project.path().join(paths::LOCAL_INFRA_TEMPLATES_DIR).join(path);
+        fs::create_dir_all(path.parent().ok_or_else(|| anyhow::anyhow!("missing template parent"))?)?;
+        fs::write(path, content)?;
+    }
+    let mut config = Bones::for_site("example");
+    config.host = "server.example.com".into();
+    config.ssh_user = "deploy".into();
+    config.backup.passphrase.clear();
+    let context = ProvisioningContext::from_bones(&config)?;
+    let provisioning = ProvisioningRuntime::new(&context.server)?;
+    let plan = prepare_site_setup(&context, &provisioning, &TemplateResolver::new(project.path()))?;
+    let connector = Arc::new(RecordingConnector::default());
+    let selected: Arc<dyn Connector> = connector.clone();
+    let runtime = DeployRuntime::new([(context.server.host.clone(), selected)].into_iter().collect());
+
+    run_plan(&plan, &runtime, provisioning.inventory()).await?;
+
+    let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
+    for expected in [
+        format!("chown root:root {}", paths::DEFAULT_CONF_ROOT_PARENT),
+        format!("chmod 755 {}", paths::DEFAULT_CONF_ROOT_PARENT),
+        format!("chown root:example {}", context.paths.conf_root),
+        format!("chmod 750 {}", context.paths.conf_root),
+        format!("chown example:example {}", context.paths.maintenance_dir),
+        format!("chmod 750 {}", context.paths.maintenance_dir),
+    ] {
+        assert!(commands.iter().any(|command| command == &expected), "missing `{expected}`: {commands:?}");
+    }
     Ok(())
 }
 
