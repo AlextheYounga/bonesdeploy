@@ -1,0 +1,31 @@
+Framework(
+    schema: 1,
+    id: "node",
+    name: "Node.js",
+    defaults: (values: {"internal_port": Integer(3100)}),
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+    ],
+    variants: [(
+        web_root: "public",
+        install: [Node(version: "node_version")],
+        web: Proxy(service: "node", template: None),
+        services: [(
+            name: "node",
+            label: "Node.js app server",
+            command: (
+                executable: "{node}",
+                arguments: ["--env-file=.env", "dist/index.js"],
+                environment: {
+                    "NODE_ENV": "production",
+                    "PORT": "{port}",
+                    "HOST": "127.0.0.1",
+                },
+            ),
+            listener: Tcp(port: "internal_port"),
+            executable_paths: ["{node}"],
+            capabilities: [SharedEnvironment, NodeNativeAddons],
+        )],
+    )],
+)

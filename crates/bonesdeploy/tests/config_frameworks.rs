@@ -91,7 +91,7 @@ fn write_local_environment_writes_flat_local_input_file() -> Result<()> {
 
 #[test]
 fn framework_wire_values_parse_and_display() -> Result<()> {
-    for wire in ["angular", "django", "laravel", "next", "nuxt", "rails", "sveltekit", "vue"] {
+    for wire in ["angular", "django", "laravel", "next", "node", "nuxt", "rails", "sveltekit", "vue"] {
         assert_eq!(Framework::parse(wire)?.to_string(), wire);
     }
     assert!(Framework::parse("unknown").is_err());

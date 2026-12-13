@@ -286,6 +286,7 @@ under `infra/framework/`, and build or prepare scripts under
 - `frameworks/next/`       → Next.js (Node)
 - `frameworks/nuxt/`       → Nuxt (Node)
 - `frameworks/sveltekit/`  → SvelteKit (Node)
+- `frameworks/node/` → Node.js application server
 - `frameworks/vue/`        → Vue (Node)
 - `frameworks/rails/`      → Rails (mise-managed Ruby + Puma)
 

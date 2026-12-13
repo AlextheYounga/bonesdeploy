@@ -281,6 +281,7 @@ fn preserves_representative_built_in_runtime_behavior() -> Result<()> {
         ("django", "Deploy gunicorn systemd service"),
         ("laravel", "Deploy worker systemd service"),
         ("rails", "Deploy puma systemd service"),
+        ("node", "Deploy node systemd service"),
         ("sveltekit", "Deploy sveltekit systemd service"),
     ] {
         let project = tempfile::tempdir()?;

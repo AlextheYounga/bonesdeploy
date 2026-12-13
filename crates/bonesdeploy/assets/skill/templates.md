@@ -81,6 +81,20 @@ bonesdeploy init --non-interactive --project-name atlas --host deploy.example.co
 Static Next serves from `out/`. Server Next runs the standalone server on
 an internal port behind nginx.
 
+### node
+
+Node.js application server, including Hono. No framework vars.
+
+```
+bonesdeploy init --non-interactive --project-name atlas --host deploy.example.com \
+  --template node
+```
+
+Commit a supported Node lockfile and a `build` script that produces
+`dist/index.js`. The server must listen on `PORT` at `127.0.0.1`. Edit the
+framework definition in `infra/config.ron` and scripts in
+`infra/deployment/build/` for a different entry point or build process.
+
 ### nuxt
 
 Nuxt. Static or Node server.

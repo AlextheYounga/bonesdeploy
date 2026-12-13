@@ -129,6 +129,7 @@ fn builder_bootstrap_requests_only_the_frameworks_declared_packages() -> Result<
         ("django", None),
         ("laravel", Some("unzip")),
         ("next", None),
+        ("node", None),
         ("nuxt", None),
         ("rails", Some("build-essential")),
         ("sveltekit", None),

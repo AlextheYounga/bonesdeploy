@@ -252,6 +252,12 @@ bonesdeploy init --non-interactive --project-name atlas --host deploy.example.co
 
 See `bonesdeploy skill doc templates` for every template and its variables.
 
+For a Node.js server such as Hono, use `--template node`. Commit an npm,
+pnpm, or Yarn lockfile and a `build` script that produces `dist/index.js`.
+The application must listen on the `PORT` environment variable at
+`127.0.0.1`. Adjust the framework definition in `infra/config.ron` and scripts
+in `infra/deployment/build/` if your entry point or build process differs.
+
 This creates:
 
 ```text
