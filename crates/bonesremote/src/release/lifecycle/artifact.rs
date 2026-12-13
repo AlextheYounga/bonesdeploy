@@ -8,7 +8,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use bonesdeploy_core::artifact::{ArtifactManifest, read_manifest};
+use bonesdeploy_core::artifact::ArtifactManifest;
 use flate2::read::GzDecoder;
 use sha2::{Digest, Sha256};
 use tar::Archive;
@@ -18,47 +18,6 @@ pub const MAX_ARTIFACT_PATH_BYTES: usize = 4 * 1024;
 pub const MAX_ARTIFACT_FILES: usize = 100_000;
 pub const MAX_ARTIFACT_FILE_BYTES: u64 = MAX_COMPRESSED_BYTES;
 pub const MAX_ARTIFACT_EXPANDED_BYTES: u64 = 4 * 1024 * 1024 * 1024;
-
-/// Receives an artifact while verifying all payload bytes, including gzip data
-/// after the tar end marker. Kept separate so the extraction reader can be
-/// consumed before its digest state is inspected.
-pub fn receive(
-    reader: &mut dyn Read,
-    expected_site: &str,
-    expected_revision: &str,
-    context: &Path,
-) -> Result<ArtifactManifest> {
-    let mut input = reader;
-    let manifest = read_manifest(&mut input)?;
-    manifest.validate()?;
-    if manifest.site != expected_site {
-        bail!("artifact site does not match deploy site");
-    }
-    if manifest.revision != expected_revision {
-        bail!("artifact revision does not match the configured branch commit");
-    }
-    if manifest.artifact_length > MAX_COMPRESSED_BYTES {
-        bail!("artifact exceeds {MAX_COMPRESSED_BYTES} compressed bytes");
-    }
-
-    let compressed = DigestReader::new(&mut input, manifest.artifact_length);
-    let mut gzip = GzDecoder::new(compressed);
-    extract(&mut gzip, context).context("failed to materialize artifact")?;
-    io::copy(&mut gzip, &mut io::sink()).context("failed to finish artifact gzip stream")?;
-    let mut compressed = gzip.into_inner();
-    io::copy(&mut compressed, &mut io::sink()).context("artifact payload is truncated")?;
-    if compressed.remaining != 0 {
-        bail!("artifact payload is truncated");
-    }
-    if format!("{:x}", compressed.digest.finalize()) != manifest.sha256 {
-        bail!("artifact digest does not match manifest");
-    }
-    let mut trailing = [0_u8; 1];
-    if input.read(&mut trailing)? != 0 {
-        bail!("artifact stream has trailing bytes");
-    }
-    Ok(manifest)
-}
 
 /// Receives the payload after the caller has consumed and validated its manifest.
 pub fn receive_payload(

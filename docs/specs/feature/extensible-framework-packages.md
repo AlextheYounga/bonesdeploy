@@ -4,21 +4,21 @@
 
 BonesDeploy framework support is currently divided between compiled Rust registries, embedded scaffold assets, and framework-specific provisioning branches. Adding or changing a framework therefore requires rebuilding BonesDeploy even when the difference is only data.
 
-Frameworks shall instead be project-local packages described by a validated `infra/framework/framework.ron`. Built-in and user-authored frameworks shall use the same definition and runtime interpreter. A project owner can select a framework package from a local directory, commit the installed package, inspect it, and provision it without adding a framework-specific Rust branch.
+Frameworks shall instead be project-local packages described by a validated `infra/framework/framework.ron`. Built-in and user-authored frameworks shall use the same definition and runtime interpreter. A project owner can select a framework package from a local directory, commit the resulting project configuration and package assets, inspect them, and provision them without adding a framework-specific Rust branch.
 
 ## Definitions
 
-- **Framework package:** A directory overlay containing `infra/framework/framework.ron`, optional framework templates and environment examples under `infra/framework/`, and build or prepare scripts under `infra/deployment/`.
+- **Framework package:** A source directory containing `infra/framework/framework.ron`, optional framework templates and environment examples under `infra/framework/`, and build or prepare scripts under `infra/deployment/`.
 - **Built-in framework:** A framework package shipped with BonesDeploy and selected by its identifier.
 - **Custom framework:** A framework package selected from a local directory rather than the embedded catalog.
-- **Installed framework:** The project-local framework definition and assets that become authoritative after initialization.
+- **Installed framework:** The package assets installed into the project together with the selected definition embedded in `infra/config.ron`; the source `framework.ron` is not installed as a project file.
 - **Framework interpreter:** The shared Rust behavior that validates a framework definition and converts its declared installer, web, service, permission, shared-directory, and validation facts into existing BonesDeploy and BonesInfra behavior.
 
 ## Scope
 
-This feature includes RON definitions for every existing built-in framework; local-directory framework selection during `bonesdeploy init`; installation under `infra/framework/` and `infra/deployment/`; the static, reverse-proxy, and PHP-FPM web shapes already used by built-ins; existing Node, distribution Python, distribution Ruby, PHP, and apt installation capabilities; project services; permissions; shared directories; release validation; environment examples; build and prepare assets; manifest derivation; and one framework-independent placeholder page.
+This feature includes RON definitions for every existing built-in framework; local-directory framework selection during `bonesdeploy init`; embedding the selected definition in `infra/config.ron` with package assets under `infra/framework/` and `infra/deployment/`; the static, reverse-proxy, and PHP-FPM web shapes already used by built-ins; existing Node, distribution Python, distribution Ruby, PHP, and apt installation capabilities; project services; permissions; shared directories; release validation; environment examples; build and prepare assets; manifest derivation; and one framework-independent placeholder page.
 
-Definitions use `Framework(...)` at the top level and the field names `permissions` and `shared`. Framework-specific templates live under `infra/framework/templates/`. Existing framework build and prepare scripts remain under `infra/deployment/`.
+Definitions use `Framework(...)` at the top level and the field names `permissions` and `shared`. Framework-specific templates live under `infra/framework/templates/`. Framework build and prepare scripts remain under `infra/deployment/`; initialization does not install the source `framework.ron`.
 
 Service declarations may request only the Rust-defined AppArmor capabilities
 `Python`, `SharedLibraries`, `SharedEnvironment`, and `NodeNativeAddons`.
@@ -36,12 +36,12 @@ The package format does not provide arbitrary privileged shell hooks, remote pac
 
 Examples:
 
-- A package containing `infra/framework/framework.ron`, templates, and `infra/deployment/build/` produces a project with those assets in the corresponding locations.
+- A package containing `infra/framework/framework.ron`, templates, and `infra/deployment/build/` produces a project with its definition embedded in `infra/config.ron` and its templates and scripts in the corresponding project locations.
 - A package path containing `../` or an absolute destination is rejected before any package file is installed.
 
 ### Installed definitions drive native provisioning
 
-Native site provisioning reads the installed `infra/framework/framework.ron` and interprets its declared web runtime, installers, services, permissions, shared directories, and validation without matching the framework identifier in Rust.
+Native site provisioning reads the framework definition embedded in `infra/config.ron` and interprets its declared web runtime, installers, services, permissions, shared directories, and validation without matching the framework identifier in Rust.
 
 Examples:
 
@@ -73,7 +73,7 @@ Examples:
 Rule: #local-packages-install-as-project-frameworks
 Requirement: A project owner can initialize BonesDeploy from a valid local framework package.
 Experiment: Run the BonesDeploy initialization boundary in a temporary project with a local static framework package containing a distinct identifier, framework template, build script, defaults, and environment examples.
-Expected: Initialization succeeds and the resulting project contains the selected configuration, `infra/framework/framework.ron`, framework template, `infra/deployment` script, and generated build environment values from that package.
+Expected: Initialization succeeds and the resulting project contains the selected configuration in `infra/config.ron`, the framework template, the `infra/deployment` script, and generated build environment values from that package.
 Rejects: An implementation that only accepts compiled framework names or installs the RON file without installing the package assets.
 Topic: Framework extensibility
 
@@ -91,7 +91,7 @@ Topic: Framework extensibility
 Rule: #built-ins-preserve-framework-behavior
 Requirement: The shared package interpreter preserves the meaningful variation of existing frameworks.
 Experiment: Initialize and prepare representative built-in packages covering static files, a reverse-proxy application service, the Next static/server choice, and Laravel PHP-FPM plus worker behavior.
-Expected: Each representative produces its established defaults, scripts, runtime shape, managed services, shared paths, and permissions while using an installed `framework.ron`.
+Expected: Each representative produces its established defaults, scripts, runtime shape, managed services, shared paths, and permissions while using the definition embedded in `infra/config.ron`.
 Rejects: A lowest-common-denominator interpreter that loses conditional modes, project processes, PHP-FPM, or framework-specific project assets.
 Topic: Framework compatibility
 

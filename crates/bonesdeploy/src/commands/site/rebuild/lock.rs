@@ -75,7 +75,7 @@ impl SiteDeploymentLock {
 }
 
 fn deployment_lock_path(site: &str) -> String {
-    paths::bonesremote_sites_root().join(format!(".{site}.{}", paths::DEPLOYMENT_LOCK_FILE)).display().to_string()
+    paths::deployment_lock_path(&paths::bonesremote_sites_root(), site).display().to_string()
 }
 
 fn marker_path(site: &str) -> String {

@@ -86,6 +86,27 @@ fn add_identities(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> R
 fn add_directories(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
     let definitions = [
         (
+            "Ensure control-plane root is root-controlled",
+            paths::DEFAULT_CONF_ROOT_PARENT,
+            Some("root"),
+            Some("root"),
+            FileMode::from_bits(0o755),
+        ),
+        (
+            "Ensure root-controlled site configuration directory exists",
+            &context.paths.conf_root,
+            Some("root"),
+            Some(context.runtime_group.as_str()),
+            FileMode::from_bits(0o750),
+        ),
+        (
+            "Ensure runtime-owned maintenance directory exists",
+            &context.paths.maintenance_dir,
+            Some(context.runtime_user.as_str()),
+            Some(context.runtime_group.as_str()),
+            FileMode::from_bits(0o750),
+        ),
+        (
             "Ensure control-plane site state directory exists",
             &context.paths.site_root,
             Some("root"),

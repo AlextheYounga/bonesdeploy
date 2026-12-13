@@ -143,9 +143,19 @@ pub fn evaluate_runtime_sudo(evidence: &SudoEvidence) -> Finding {
 }
 
 pub fn evaluate_privileged_path(tree: &PathTree, untrusted: &[&Account]) -> Finding {
+    evaluate_privileged_path_except(tree, untrusted, &[])
+}
+
+/// Evaluates a privileged tree while allowing runtime ownership inside the
+/// explicitly mutable subtrees, such as a site's maintenance page.
+pub fn evaluate_privileged_path_except(
+    tree: &PathTree,
+    untrusted: &[&Account],
+    mutable_subtrees: &[PathBuf],
+) -> Finding {
     let mut uncertainty = None;
     for node in tree.nodes.values() {
-        if node.kind == FileKind::Symlink {
+        if node.kind == FileKind::Symlink || mutable_subtrees.iter().any(|root| node.path.starts_with(root)) {
             continue;
         }
         for account in untrusted {

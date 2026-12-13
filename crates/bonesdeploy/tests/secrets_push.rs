@@ -56,6 +56,12 @@ fn secrets_push_transmits_valid_decrypted_environment_without_modification() -> 
     fs::write(&plaintext, "INVALID LINE\n")?;
     let output = ssh.run(&env, &["secrets", "push"])?;
     assert!(!output.status.success());
-    assert_eq!(fs::read_to_string(received)?, contents);
+    assert_eq!(fs::read_to_string(&received)?, contents);
+
+    fs::write(&plaintext, "BONES_BORG_PASSPHRASE=operator-only\n")?;
+    let output = ssh.run(&env, &["secrets", "push"])?;
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("BONES_BORG_PASSPHRASE"));
+    assert_eq!(fs::read_to_string(&received)?, contents);
     Ok(())
 }

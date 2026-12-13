@@ -39,7 +39,7 @@ workstation: Workstation — bonesdeploy deploy {
   }
   package: package artifact + manifest\nbonesdeploy-core::artifact
   secrets: push decrypted production\nsecrets into remote shared/\nif missing
-  descriptor: sync runtime descriptor\nconfig/transport.rs over SSH
+  descriptor: sync config.ron control-plane snapshot\nover SSH for bonesremote
   upload: stream manifest + artifact\nto bonesremote artifact deploy\nover SSH stdin
 }
 

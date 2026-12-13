@@ -61,8 +61,8 @@ mount. Named volumes persist across rollback, but their data is not rolled back.
 - `bonesdeploy site status` — the live picture: current release, SSL, services.
 - `bonesdeploy site tunnel status` — the optional Quick Tunnel state and current ephemeral URL.
 - `bonesdeploy doctor` — server + site health. Exit code tells you everything.
-- `bonesdeploy site releases` — what's on the box: `active`, `previous`, `building`,
-  `preparing`, `interrupted`.
+- `bonesdeploy site releases` — what's on the box: `active`, `previous`,
+  `interrupted`, plus the persisted phase of an in-flight deployment.
 
 ## How to recover
 
