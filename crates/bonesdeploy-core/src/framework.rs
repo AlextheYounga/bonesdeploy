@@ -173,6 +173,14 @@ fn valid_environment_name(name: &str) -> bool {
         && chars.all(|character| character.is_ascii_alphanumeric() || character == '_')
 }
 
+/// Replaces the framework example placeholders with values derived for one
+/// deployment. `{shared}` is the site's real shared root, not a fixed parent
+/// path.
+#[must_use]
+pub fn render_environment_example(source: &str, project_name: &str, shared: &str, site_url: &str) -> String {
+    source.replace("{project_name}", project_name).replace("{site_url}", site_url).replace("{shared}", shared)
+}
+
 impl Question {
     fn validate(&self) -> Result<()> {
         if self.label.trim().is_empty() {

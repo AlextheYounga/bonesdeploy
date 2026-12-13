@@ -270,6 +270,31 @@ fn php_framework_can_declare_extra_runtime_packages() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn laravel_provisions_the_native_storage_tree_in_the_shared_directory() -> Result<()> {
+    let project = tempfile::tempdir()?;
+    let config = config("laravel");
+    let context = ProvisioningContext::from_bones(&config)?;
+    let frameworks::RuntimePlan::PhpFpm(plan) = frameworks::plan(&context, project.path())? else {
+        return Err(anyhow::anyhow!("expected Laravel PHP-FPM plan"));
+    };
+
+    for expected in [
+        "storage",
+        "storage/app/private",
+        "storage/app/public",
+        "storage/framework/cache/data",
+        "storage/framework/sessions",
+        "storage/framework/views",
+        "storage/logs",
+        "cache",
+        "uploads",
+    ] {
+        assert!(plan.shared_directories.iter().any(|path| path == expected), "missing shared {expected}");
+    }
+    Ok(())
+}
+
 // doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
 #[test]
 fn preserves_representative_built_in_runtime_behavior() -> Result<()> {

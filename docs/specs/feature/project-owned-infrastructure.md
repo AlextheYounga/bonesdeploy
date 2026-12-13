@@ -753,12 +753,14 @@ Remove the configurable `runtime.shared` object and its `SharedPath` types.
 Every setup creates `shared/` and `shared/.env` by default; `.env` remains the
 only shared file that BonesDeploy creates and wires into releases.
 
-BonesDeploy may create known framework directories referenced by local
-environment values, such as Laravel's `LARAVEL_STORAGE_PATH`,
-`VIEW_COMPILED_PATH`, `CACHE_PATH`, and `UPLOADS_PATH`. Framework modules define
-which environment variables represent directories. BonesDeploy does not create
-application data files such as `database.sqlite`; the application owns those
-files.
+BonesDeploy may create known framework directories referenced by the framework's
+environment example, such as Laravel's `LARAVEL_STORAGE_PATH` and the native
+storage subdirectories beneath it. Framework modules define which directories
+persistent runtime state needs. Non-native convenience variables such as
+`CACHE_PATH` and `UPLOADS_PATH` are not part of the default environment because
+the framework does not consume them without application-owned configuration.
+BonesDeploy does not create application data files such as `database.sqlite`;
+the application owns those files.
 
 The deployment path always links `shared/.env` into the active release as
 `.env`. No generic shared-path allowlist or file/directory inference is used.

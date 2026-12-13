@@ -132,21 +132,36 @@ fn angular_defaults_to_the_static_browser_artifact() -> Result<()> {
 }
 
 #[test]
-fn environment_examples_use_project_name_in_shared_paths() -> Result<()> {
+fn environment_examples_use_the_site_shared_path() -> Result<()> {
+    let project_root = paths::default_project_root_for("atlas");
     let laravel = Framework::parse("laravel")?
-        .environment_example("atlas", "example.com")?
+        .environment_example("atlas", &project_root, "example.com")?
         .ok_or_else(|| anyhow::anyhow!("missing Laravel environment defaults"))?;
-    assert!(laravel.contains("/srv/sites/atlas/shared/storage"));
+    assert!(laravel.contains("LARAVEL_STORAGE_PATH=/srv/sites/atlas/shared/storage\n"));
+    assert!(laravel.contains("VIEW_COMPILED_PATH=/srv/sites/atlas/shared/storage/framework/views\n"));
+    assert!(laravel.contains("DB_DATABASE=/srv/sites/atlas/shared/database.sqlite\n"));
     assert!(laravel.contains("APP_URL=https://example.com"));
+    assert!(!laravel.contains("CACHE_PATH=") && !laravel.contains("UPLOADS_PATH="));
     assert!(!laravel.contains("<project>"));
+
     let django = Framework::parse("django")?
-        .environment_example("atlas", "")?
+        .environment_example("atlas", &project_root, "")?
         .ok_or_else(|| anyhow::anyhow!("missing Django environment defaults"))?;
     assert!(django.contains("/srv/sites/atlas/shared/database.sqlite"));
     let rails = Framework::parse("rails")?
-        .environment_example("atlas", "")?
+        .environment_example("atlas", &project_root, "")?
         .ok_or_else(|| anyhow::anyhow!("missing Rails environment defaults"))?;
     assert!(rails.contains("/srv/sites/atlas/shared/storage/production.sqlite3"));
+    Ok(())
+}
+
+#[test]
+fn environment_examples_follow_the_configured_project_root() -> Result<()> {
+    let laravel = Framework::parse("laravel")?
+        .environment_example("atlas", "/data/apps/atlas", "")?
+        .ok_or_else(|| anyhow::anyhow!("missing Laravel environment defaults"))?;
+    assert!(laravel.contains("LARAVEL_STORAGE_PATH=/data/apps/atlas/shared/storage\n"));
+    assert!(!laravel.contains("/srv/sites/atlas"));
     Ok(())
 }
 

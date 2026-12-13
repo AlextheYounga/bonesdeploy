@@ -2,8 +2,8 @@ use std::fmt;
 
 use anyhow::{Context, Result, bail};
 use bonesdeploy_core::config::{Bones, Runtime};
-use bonesdeploy_core::framework::{Condition, FrameworkValue, Permission, Variant};
-use bonesdeploy_core::names;
+use bonesdeploy_core::framework::{Condition, FrameworkValue, Permission, Variant, render_environment_example};
+use bonesdeploy_core::{names, paths};
 use serde_json::{Map, Value, json};
 
 use crate::assets::frameworks::FrameworkPackage;
@@ -77,11 +77,12 @@ impl Framework {
         Ok(())
     }
 
-    pub fn environment_example(&self, project_name: &str, domain: &str) -> Result<Option<String>> {
+    pub fn environment_example(&self, project_name: &str, project_root: &str, domain: &str) -> Result<Option<String>> {
         let Some(source) = self.package.asset_text(names::ENV_EXAMPLE)? else {
             return Ok(None);
         };
-        Ok(Some(render(source, &[(names::PROJECT_NAME, project_name.to_owned()), (names::SITE_URL, site_url(domain))])))
+        let shared = paths::joined(project_root, paths::SHARED_DIR);
+        Ok(Some(render_environment_example(&source, project_name, &shared, &site_url(domain))))
     }
 }
 
@@ -149,13 +150,6 @@ fn framework_value_to_json(value: &FrameworkValue) -> Value {
         FrameworkValue::Bool(value) => Value::Bool(*value),
         FrameworkValue::Integer(value) => Value::Number((*value).into()),
     }
-}
-
-fn render(mut source: String, replacements: &[(&str, String)]) -> String {
-    for (name, value) in replacements {
-        source = source.replace(&format!("{{{name}}}"), value);
-    }
-    source
 }
 
 fn site_url(domain: &str) -> String {

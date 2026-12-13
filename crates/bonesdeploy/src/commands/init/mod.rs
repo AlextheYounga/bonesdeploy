@@ -67,7 +67,9 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
     let framework_environment = framework_selection
         .as_ref()
         .and_then(|selection| selection.framework.as_ref())
-        .map(|framework| framework.environment_example(&cfg.project_name, &cfg.domain))
+        .map(|framework| {
+            framework.environment_example(&cfg.project_name, &bones_config::project_root(&cfg), &cfg.domain)
+        })
         .transpose()?
         .flatten();
     if is_fresh {

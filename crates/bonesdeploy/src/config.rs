@@ -22,6 +22,17 @@ pub fn default_project_root_for(project_name: &str) -> String {
     paths::default_project_root_for(project_name)
 }
 
+/// Returns the configured project root, or the convention-derived root for the
+/// project name when the configuration leaves it empty.
+#[must_use]
+pub fn project_root(config: &Bones) -> String {
+    if config.project_root.is_empty() {
+        default_project_root_for(&config.project_name)
+    } else {
+        config.project_root.clone()
+    }
+}
+
 pub fn repo_directory_name() -> Result<String> {
     let cwd = env::current_dir()?;
     Ok(cwd.file_name().map_or_else(|| String::from("project"), |n| n.to_string_lossy().to_string()))

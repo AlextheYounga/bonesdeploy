@@ -3,6 +3,7 @@ mod common;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use anyhow::Result;
 use bonesdeploy_core::paths;
@@ -308,6 +309,92 @@ fn init_preserves_existing_application_environment_values() -> Result<()> {
     assert!(dotenv.contains("APP_URL=https://local.example.test\n"));
     assert!(dotenv.contains("APP_NAME=Existing application\n"));
     assert!(!dotenv.contains("DB_CONNECTION=sqlite\n"));
+    Ok(())
+}
+
+fn decrypt_production_environment(env: &TestEnv) -> Result<String> {
+    let gpg_home = env.home().join(".local/share/bonesdeploy/gnupg");
+    let encrypted = env.repo().join(paths::LOCAL_INFRA_ENV_SECRET);
+    let output = Command::new("gpg")
+        .arg("--homedir")
+        .arg(gpg_home)
+        .args(["--batch", "--yes", "--decrypt"])
+        .arg(encrypted)
+        .output()?;
+    assert!(
+        output.status.success(),
+        "failed to decrypt production environment: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(String::from_utf8(output.stdout)?)
+}
+
+fn init_laravel_with_existing_local_environment(local: &str) -> Result<TestEnv> {
+    let env = TestEnv::new()?;
+    fs::write(env.repo().join(paths::DOT_ENV), local)?;
+    let output = env.run(&[
+        "init",
+        "--non-interactive",
+        "--project-name",
+        "atlas",
+        "--host",
+        "deploy.example.com",
+        "--template",
+        "laravel",
+    ])?;
+    assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));
+    Ok(env)
+}
+
+#[test]
+fn existing_local_laravel_paths_stay_local_while_production_routes_them_to_shared() -> Result<()> {
+    let local = "APP_ENV=local\n\
+                 APP_KEY=base64:local-key\n\
+                 DB_CONNECTION=sqlite\n\
+                 DB_DATABASE=/home/developer/app/database/database.sqlite\n\
+                 DB_PASSWORD=local-secret\n\
+                 LARAVEL_STORAGE_PATH=/home/developer/app/storage\n\
+                 VIEW_COMPILED_PATH=/home/developer/app/storage/framework/views\n\
+                 CACHE_STORE=redis\n";
+    let env = init_laravel_with_existing_local_environment(local)?;
+
+    let local_after = fs::read_to_string(env.repo().join(paths::DOT_ENV))?;
+    assert!(local_after.contains("DB_DATABASE=/home/developer/app/database/database.sqlite\n"));
+    assert!(local_after.contains("LARAVEL_STORAGE_PATH=/home/developer/app/storage\n"));
+    assert!(!local_after.contains("/srv/sites/atlas/shared"));
+
+    let production = decrypt_production_environment(&env)?;
+    assert!(production.contains("DB_DATABASE=/srv/sites/atlas/shared/database.sqlite\n"), "{production}");
+    assert!(production.contains("LARAVEL_STORAGE_PATH=/srv/sites/atlas/shared/storage\n"), "{production}");
+    assert!(
+        production.contains("VIEW_COMPILED_PATH=/srv/sites/atlas/shared/storage/framework/views\n"),
+        "{production}"
+    );
+    assert!(production.contains("DB_PASSWORD=local-secret\n"), "{production}");
+    assert!(production.contains("CACHE_STORE=redis\n"), "{production}");
+    assert!(production.contains("APP_KEY=\n"), "{production}");
+    assert!(!production.contains("CACHE_PATH=") && !production.contains("UPLOADS_PATH="), "{production}");
+    Ok(())
+}
+
+#[test]
+fn existing_local_laravel_external_database_is_preserved_in_production() -> Result<()> {
+    let local = "APP_KEY=base64:local-key\n\
+                 DB_CONNECTION=pgsql\n\
+                 DB_HOST=db.example.com\n\
+                 DB_DATABASE=atlas_production\n\
+                 DB_USERNAME=atlas\n\
+                 DB_PASSWORD=external-secret\n";
+    let env = init_laravel_with_existing_local_environment(local)?;
+
+    let production = decrypt_production_environment(&env)?;
+    assert!(production.contains("DB_CONNECTION=pgsql\n"), "{production}");
+    assert!(production.contains("DB_HOST=db.example.com\n"), "{production}");
+    assert!(production.contains("DB_DATABASE=atlas_production\n"), "{production}");
+    assert!(production.contains("DB_USERNAME=atlas\n"), "{production}");
+    assert!(production.contains("DB_PASSWORD=external-secret\n"), "{production}");
+    assert!(production.contains("LARAVEL_STORAGE_PATH=/srv/sites/atlas/shared/storage\n"), "{production}");
+    assert!(!production.contains("/srv/sites/atlas/shared/database.sqlite"), "{production}");
     Ok(())
 }
 

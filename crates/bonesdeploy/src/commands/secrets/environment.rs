@@ -5,15 +5,35 @@ use std::path::Path;
 use anyhow::Result;
 use bonesdeploy_core::config;
 
-pub(super) fn prepare(path: &Path, framework_content: &str, local: &config::LoadedLocal) -> Result<String> {
-    let framework_parsed = config::parse_dotenv(framework_content)?;
-    merge_application_keys(path, &framework_parsed.applications)?;
+const DATABASE_CONNECTION: &str = "DB_CONNECTION";
+const DATABASE_PATH: &str = "DB_DATABASE";
+const SQLITE_CONNECTION: &str = "sqlite";
+
+pub(super) fn prepare(
+    local_env_path: Option<&Path>,
+    framework_content: &str,
+    local: &config::LoadedLocal,
+    shared_root: &str,
+) -> Result<String> {
+    let framework = config::parse_dotenv(framework_content)?;
+    if let Some(path) = local_env_path {
+        merge_application_keys(path, &framework.applications)?;
+    }
+    let database_path_is_shared = database_path_is_shared(&framework.applications, &local.applications);
 
     let mut production = framework_content.to_string();
-    let mut values = config::production_application_keys(&framework_parsed)?;
-    values.extend(local.applications.clone());
-    for (key, value) in values {
-        set_env_value(&mut production, &key, &value);
+    if !database_path_is_shared {
+        remove_env_value(&mut production, DATABASE_PATH);
+    }
+
+    for (key, value) in &local.applications {
+        let framework_owns_shared_path = framework.applications.get(key).is_some_and(|default| {
+            is_under_shared(default, shared_root) && (key != DATABASE_PATH || database_path_is_shared)
+        });
+        if framework_owns_shared_path {
+            continue;
+        }
+        set_env_value(&mut production, key, value);
     }
     set_env_value(&mut production, "APP_KEY", "");
     config::validate_dotenv(&production)?;
@@ -41,6 +61,19 @@ fn merge_application_keys(path: &Path, keys: &BTreeMap<String, String>) -> Resul
     Ok(())
 }
 
+fn database_path_is_shared(framework: &BTreeMap<String, String>, local: &BTreeMap<String, String>) -> bool {
+    local
+        .get(DATABASE_CONNECTION)
+        .filter(|connection| !connection.trim().is_empty())
+        .or_else(|| framework.get(DATABASE_CONNECTION))
+        .is_none_or(|connection| connection.eq_ignore_ascii_case(SQLITE_CONNECTION))
+}
+
+fn is_under_shared(value: &str, shared_root: &str) -> bool {
+    let value = Path::new(value.trim());
+    value.is_absolute() && value.starts_with(Path::new(shared_root))
+}
+
 fn set_env_value(content: &mut String, key: &str, value: &str) {
     let replacement = format!("{key}={value}");
     let mut found = false;
@@ -56,6 +89,18 @@ fn set_env_value(content: &mut String, key: &str, value: &str) {
     }
     if !found {
         output.push_str(&replacement);
+        output.push('\n');
+    }
+    *content = output;
+}
+
+fn remove_env_value(content: &mut String, key: &str) {
+    let mut output = String::new();
+    for line in content.lines() {
+        if line.split_once('=').is_some_and(|(name, _)| name.trim() == key) {
+            continue;
+        }
+        output.push_str(line);
         output.push('\n');
     }
     *content = output;

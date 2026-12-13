@@ -480,7 +480,7 @@ Debian/Ubuntu.
 - **secrets**
   - Subcommands: `init`, `edit`, `push`.
   - Manages the GPG-encrypted production environment at `infra/secrets/.env.gpg`.
-  - First initialization merges missing framework keys into the production environment, generates framework-native settings, validates, and encrypts the result. If the encrypted file already exists it is returned untouched; later additions go through `secrets edit`.
+  - First initialization seeds the production environment from the selected framework's embedded environment example and the local application values, generates framework-native settings, validates, and encrypts the result. Framework paths that route persistent state into the provisioned `shared/` tree remain framework-owned even when the local `.env` carries a different path; local secrets and explicit external backend settings are preserved. If the encrypted file already exists it is returned untouched; later additions go through `secrets edit`.
   - `secrets edit` decrypts `infra/secrets/.env.gpg` for editing and re-encrypts on save.
   - `secrets push` validates the decrypted content and sends it to the typed `bonesremote shared install-environment` operation, which atomically replaces remote `shared/.env` under the same `SiteMutation` lock used by deploy and shared import. It does not read, merge, or upload the local root `.env`.
 

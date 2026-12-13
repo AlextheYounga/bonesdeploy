@@ -20,8 +20,13 @@ Framework(
     ],
     shared: [
         (path: "storage"),
+        (path: "storage/app/private"),
+        (path: "storage/app/public"),
+        (path: "storage/framework/cache/data"),
         (path: "storage/framework/sessions"),
         (path: "storage/framework/views"),
+        (path: "storage/logs"),
+        // Legacy application-owned paths kept provisioned for existing apps.
         (path: "cache"),
         (path: "uploads"),
     ],

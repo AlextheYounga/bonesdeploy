@@ -8,8 +8,10 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
+use bonesdeploy_core::framework::render_environment_example;
 use bonesdeploy_core::names;
 
+use crate::assets::frameworks::FrameworkPackage;
 use crate::config;
 use crate::infra::{self, ssh};
 use crate::ui::output;
@@ -47,10 +49,11 @@ pub fn initialize_defaults(cfg: &config::Bones) -> Result<()> {
 
     let mut effective_config = cfg.clone();
     shared_config::apply_derived_defaults(&mut effective_config);
-    let env_path = Path::new(paths::DOT_ENV);
     let loaded = config::load_local(Path::new(paths::CONFIG_FILE))?;
-    let framework_content = installed_framework_environment(&effective_config)?;
-    let plaintext = environment::prepare(env_path, &framework_content, &loaded)?;
+    let framework_environment = installed_framework_environment(&effective_config)?;
+    let shared = paths::joined(&config::project_root(&effective_config), paths::SHARED_DIR);
+    let local_env_path = framework_environment.merge_missing_keys_into_local.then_some(Path::new(paths::DOT_ENV));
+    let plaintext = environment::prepare(local_env_path, &framework_environment.content, &loaded, &shared)?;
 
     gpg::ensure_installed()?;
     let key_fingerprint = gpg::ensure_project_key(&cfg.project_name)?;
@@ -79,15 +82,36 @@ pub fn initialize_defaults(cfg: &config::Bones) -> Result<()> {
     Ok(())
 }
 
-fn installed_framework_environment(config: &config::Bones) -> Result<String> {
-    let path = Path::new(paths::LOCAL_INFRA_FRAMEWORK_ENV_EXAMPLE);
-    if !path.is_file() {
-        return Ok(String::new());
-    }
+struct FrameworkEnvironment {
+    content: String,
+    merge_missing_keys_into_local: bool,
+}
+
+fn installed_framework_environment(config: &config::Bones) -> Result<FrameworkEnvironment> {
+    let framework_id =
+        config.framework.as_ref().map_or(config.runtime.template.as_str(), |framework| framework.id.as_str());
+    // Laravel uses its embedded example as the production source of truth, so
+    // existing local paths are not copied into the local `.env`. Other
+    // frameworks keep the previous installed-example behavior.
+    let (content, merge_missing_keys_into_local) = if framework_id == shared_config::LARAVEL_TEMPLATE {
+        let content = FrameworkPackage::built_in(framework_id)?.asset_text(names::ENV_EXAMPLE)?.unwrap_or_default();
+        (content, false)
+    } else {
+        let path = Path::new(paths::LOCAL_INFRA_FRAMEWORK_ENV_EXAMPLE);
+        let content = if path.is_file() {
+            fs::read_to_string(path).with_context(|| format!("Failed to read {}", path.display()))?
+        } else {
+            String::new()
+        };
+        (content, true)
+    };
     let site_url =
         if config.domain.is_empty() { String::new() } else { format!("{}{}", names::HTTPS_PREFIX, config.domain) };
-    let content = fs::read_to_string(&path).with_context(|| format!("Failed to read {}", path.display()))?;
-    Ok(content.replace("{project_name}", &config.project_name).replace("{site_url}", &site_url))
+    let shared = paths::joined(&config::project_root(config), paths::SHARED_DIR);
+    Ok(FrameworkEnvironment {
+        content: render_environment_example(&content, &config.project_name, &shared, &site_url),
+        merge_missing_keys_into_local,
+    })
 }
 
 pub fn edit() -> Result<()> {
