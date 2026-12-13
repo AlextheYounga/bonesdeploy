@@ -1,15 +1,16 @@
 use std::fs;
 use std::io::Cursor;
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 use anyhow::{Result, bail};
-use bonesdeploy_core::artifact::{ArtifactManifest, write_manifest};
+use bonesdeploy_core::artifact::{ArtifactManifest, read_manifest, write_manifest};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 
-use bonesremote::release::lifecycle::artifact::{MAX_ARTIFACT_PATH_BYTES, MAX_COMPRESSED_BYTES, receive};
+use bonesremote::release::lifecycle::artifact::{MAX_ARTIFACT_PATH_BYTES, MAX_COMPRESSED_BYTES, receive_payload};
 
 const SITE: &str = "demo";
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -42,6 +43,13 @@ fn framed_manifest(manifest: &ArtifactManifest, payload: &[u8]) -> Result<Vec<u8
     Ok(frame)
 }
 
+/// Exercises the production receipt path: the deployment request reads the
+/// manifest and `receive_payload` authenticates the stream before extraction.
+fn receive_frame(input: &mut Cursor<Vec<u8>>, site: &str, context: &Path) -> Result<()> {
+    let manifest = read_manifest(input)?;
+    receive_payload(input, &manifest, site, context)
+}
+
 fn special_archive(entry_type: tar::EntryType, path: &str, link: Option<&str>) -> Result<Vec<u8>> {
     let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
     let mut tar = tar::Builder::new(&mut gzip);
@@ -64,7 +72,7 @@ fn special_archive(entry_type: tar::EntryType, path: &str, link: Option<&str>) -
 fn receipt_materializes_regular_files_with_declared_digest() -> Result<()> {
     let context = tempdir()?;
     let mut frame = Cursor::new(framed(&archive(&[("bin/run", b"#!/bin/sh")])?)?);
-    receive(&mut frame, SITE, REVISION, context.path())?;
+    receive_frame(&mut frame, SITE, context.path())?;
     assert_eq!(fs::read(context.path().join("bin/run"))?, b"#!/bin/sh");
     assert_eq!(fs::metadata(context.path().join("bin/run"))?.permissions().mode() & 0o111, 0o111);
     Ok(())
@@ -79,42 +87,30 @@ fn receipt_rejects_digest_mismatch_and_trailing_transport_data() -> Result<()> {
     } else {
         bail!("test artifact frame is empty");
     }
-    assert!(receive(&mut Cursor::new(bad_digest), SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut Cursor::new(bad_digest), SITE, tempdir()?.path()).is_err());
 
     let mut trailing = framed(&payload)?;
     trailing.push(0);
-    assert!(receive(&mut Cursor::new(trailing), SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut Cursor::new(trailing), SITE, tempdir()?.path()).is_err());
     Ok(())
 }
 
 #[test]
 fn receipt_rejects_truncated_frames_and_payloads() -> Result<()> {
-    assert!(receive(&mut Cursor::new(vec![0, 0, 0]), SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut Cursor::new(vec![0, 0, 0]), SITE, tempdir()?.path()).is_err());
     let payload = archive(&[("file", b"contents")])?;
     let mut frame = framed(&payload)?;
     frame.pop();
-    assert!(receive(&mut Cursor::new(frame), SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut Cursor::new(frame), SITE, tempdir()?.path()).is_err());
     Ok(())
 }
 
 #[test]
-fn receipt_rejects_wrong_identity_and_oversized_declared_payload() -> Result<()> {
+fn receipt_rejects_wrong_site_and_oversized_declared_payload() -> Result<()> {
     let payload = archive(&[("file", b"contents")])?;
     let digest = format!("{:x}", Sha256::digest(&payload));
     let wrong_site = ArtifactManifest::new("other".into(), REVISION.into(), payload.len() as u64, &digest);
-    assert!(
-        receive(&mut Cursor::new(framed_manifest(&wrong_site, &payload)?), SITE, REVISION, tempdir()?.path()).is_err()
-    );
-    let wrong_revision = ArtifactManifest::new(
-        SITE.into(),
-        "fedcba9876543210fedcba9876543210fedcba98".into(),
-        payload.len() as u64,
-        &digest,
-    );
-    assert!(
-        receive(&mut Cursor::new(framed_manifest(&wrong_revision, &payload)?), SITE, REVISION, tempdir()?.path())
-            .is_err()
-    );
+    assert!(receive_frame(&mut Cursor::new(framed_manifest(&wrong_site, &payload)?), SITE, tempdir()?.path()).is_err());
     let oversized = ArtifactManifest::new(SITE.into(), REVISION.into(), MAX_COMPRESSED_BYTES + 1, &digest);
     assert!(oversized.validate().is_err());
     Ok(())
@@ -133,22 +129,22 @@ fn receipt_rejects_parent_paths_and_duplicate_paths() -> Result<()> {
         tar.append(&header, Cursor::new([]))?;
         tar.finish()?;
         drop(tar);
-        assert!(receive(&mut Cursor::new(framed(&gzip.finish()?)?), SITE, REVISION, tempdir()?.path()).is_err());
+        assert!(receive_frame(&mut Cursor::new(framed(&gzip.finish()?)?), SITE, tempdir()?.path()).is_err());
     }
     let mut duplicate = Cursor::new(framed(&archive(&[("file", b"one"), ("file", b"two")])?)?);
-    assert!(receive(&mut duplicate, SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut duplicate, SITE, tempdir()?.path()).is_err());
     Ok(())
 }
 
 #[test]
 fn receipt_rejects_conflicts_unsafe_links_and_special_entries() -> Result<()> {
     let mut conflict = Cursor::new(framed(&archive(&[("file", b"one"), ("file/child", b"two")])?)?);
-    assert!(receive(&mut conflict, SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut conflict, SITE, tempdir()?.path()).is_err());
     let unsafe_link = special_archive(tar::EntryType::Symlink, "link", Some("../escape"))?;
-    assert!(receive(&mut Cursor::new(framed(&unsafe_link)?), SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut Cursor::new(framed(&unsafe_link)?), SITE, tempdir()?.path()).is_err());
     for entry_type in [tar::EntryType::Link, tar::EntryType::Fifo] {
         let payload = special_archive(entry_type, "special", Some("target"))?;
-        assert!(receive(&mut Cursor::new(framed(&payload)?), SITE, REVISION, tempdir()?.path()).is_err());
+        assert!(receive_frame(&mut Cursor::new(framed(&payload)?), SITE, tempdir()?.path()).is_err());
     }
     Ok(())
 }
@@ -167,10 +163,10 @@ fn receipt_preserves_directory_modes_and_limits_symlink_targets() -> Result<()> 
     drop(tar);
     let payload = gzip.finish()?;
     let context = tempdir()?;
-    receive(&mut Cursor::new(framed(&payload)?), SITE, REVISION, context.path())?;
+    receive_frame(&mut Cursor::new(framed(&payload)?), SITE, context.path())?;
     assert_eq!(fs::metadata(context.path().join("private"))?.permissions().mode() & 0o777, 0o750);
     let long_target = "x".repeat(MAX_ARTIFACT_PATH_BYTES + 1);
     let payload = special_archive(tar::EntryType::Symlink, "link", Some(&long_target))?;
-    assert!(receive(&mut Cursor::new(framed(&payload)?), SITE, REVISION, tempdir()?.path()).is_err());
+    assert!(receive_frame(&mut Cursor::new(framed(&payload)?), SITE, tempdir()?.path()).is_err());
     Ok(())
 }

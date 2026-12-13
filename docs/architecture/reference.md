@@ -40,17 +40,19 @@ There is no provisioning request JSON or child process.
   terminal/plain-text reporting, and stable provisioning reports.
 - `templates.rs`: traversal-safe resolution against project-local managed and
   package template roots.
-- `lib.rs`: embedded managed template snapshot materialization,
-  built-in definition fallback, and safe rejection of legacy `infra/custom/`.
+- `lib.rs`: embedded managed template snapshot materialization and safe
+  rejection of legacy `infra/custom/`; framework definition fallback lives in
+  `frameworks/mod.rs` and core package lookup.
 
 ### Frameworks
 
 `bonesdeploy-core/frameworks/<name>/` contains built-in packages and is included
 in the published crate so the CLI and provisioning library embed the same files.
-The shared `src/frameworks/mod.rs` interpreter validates the installed
-`infra/framework/framework.ron` and returns the runtime plan used by both
-runtime provisioning and manifest declarations. It does not dispatch on a
-framework identifier.
+The shared `src/frameworks/mod.rs` interpreter validates the framework
+definition stored in `infra/config.ron` and returns the runtime plan used by
+both runtime provisioning and manifest declarations. Initialization embeds the
+selected package definition there; it does not install `framework.ron` as a
+project file. The interpreter does not dispatch on a framework identifier.
 
 Framework plans identify static roots or application services, language
 runtimes, proxy shape, AppArmor execution/writable paths, and shared
@@ -131,10 +133,11 @@ the current configuration before execution.
   optional package templates, and deployment scripts.
 
 Materialization copies the embedded sources to `infra/templates/` atomically and
-installs framework package files under `infra/framework/` and
-`infra/deployment/`. No Python-based BonesInfra process, wheel, pip environment,
-or subprocess participates in provisioning. Framework applications may still use
-managed Python or another framework runtime.
+installs framework package templates under `infra/framework/` and scripts under
+`infra/deployment/`; the selected definition is embedded in `infra/config.ron`.
+No Python-based BonesInfra process, wheel, pip environment, or subprocess
+participates in provisioning. Framework applications may still use managed
+Python or another framework runtime.
 
 ## `bonesremote`
 

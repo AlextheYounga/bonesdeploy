@@ -81,7 +81,7 @@ user never gets filesystem access to the deployment bundle.
 
 `bonesremote` holds one OS-backed deployment lock per site. Deploys,
 cancellations, and site imports all take it. Nothing stages or overwrites
-state while a release is building, preparing, or interrupted. The lock
+state while an uncommitted release is active or interrupted. The lock
 lives outside the replaceable site dataset, so replacing the dataset
 doesn't replace the lock.
 

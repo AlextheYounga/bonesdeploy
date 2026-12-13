@@ -227,7 +227,7 @@ fn remove_stale_runtime(host: &mut DeployHost<'_>, context: &ProvisioningContext
         host,
         "Remove stale PHP Docker artifacts",
         &format!(
-            "rm -rf -- {}/{project}; rm -f -- /etc/php/*/fpm/pool.d/{project}.conf /run/{project}/php-fpm.sock",
+            "rm -rf -- {}/{project}; rm -f -- /etc/php/*/fpm/pool.d/{project}.conf /run/php/php*-fpm-{project}.sock",
             paths::BONESDEPLOY_RUNTIME_IMAGES_ROOT,
             project = context.project_name,
         ),

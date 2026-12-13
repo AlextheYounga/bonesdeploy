@@ -151,6 +151,21 @@ fn dotenv_rejects_public_bonesdeploy_configuration() {
 }
 
 #[test]
+fn local_dotenv_accepts_operator_keys_that_application_environments_reject() -> Result<()> {
+    let local = "BONES_HOST=deploy.example.com\nBONES_BORG_PASSPHRASE=secret\nAPP_KEY=base64:abc123\n";
+    let parsed = config::parse_dotenv(local)?;
+    assert_eq!(parsed.managed.get("HOST").map(String::as_str), Some("deploy.example.com"));
+    assert_eq!(parsed.managed.get("BORG_PASSPHRASE").map(String::as_str), Some("secret"));
+
+    for key in ["HOST", "DOMAIN", "EMAIL", "BORG_PASSPHRASE"] {
+        let error = config::validate_dotenv(&format!("BONES_{key}=value\n"))
+            .expect_err("operator-only keys must be rejected from application environments");
+        assert!(error.to_string().contains(&format!("BONES_{key}")), "{error:#}");
+    }
+    Ok(())
+}
+
+#[test]
 fn ron_rejects_unknown_fields() -> Result<()> {
     let dir = tempdir()?;
     let config_path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);

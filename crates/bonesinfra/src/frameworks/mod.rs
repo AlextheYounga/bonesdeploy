@@ -178,7 +178,7 @@ fn runtime_installers(variant: &Variant, values: &Values<'_>) -> Result<Vec<Runt
                 } else {
                     built_in::default_version(&values.context.framework, names::PYTHON_VERSION)?
                         .with_context(|| {
-                            "framework definition installs Python without a version; set runtime.python_version in config.ron"
+                            "framework definition installs Python without a version; set framework.settings.python_version in infra/config.ron"
                         })?
                 };
                 mise::validate_version(&version)?;

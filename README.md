@@ -119,12 +119,15 @@ BonesDeploy can run applications directly on Linux or inside Docker. Native is
 the default. Select the backend during initialization or set `runtime.backend`
 in `infra/config.ron`:
 
-```json
-{
-    "runtime": {
-        "backend": "docker"
-    }
-}
+```ron
+Config(
+    schema: 1,
+    // ...
+    deployment: (
+        // ...
+        runtime: (backend: docker),
+    ),
+)
 ```
 
 Docker mode executes one conventional project-owned Compose file from each

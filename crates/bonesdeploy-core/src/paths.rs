@@ -87,7 +87,6 @@ pub const IMAGE_STORE_BASE_IMAGE_DIGEST: &str =
 pub const BUILD_CACHE_DIR: &str = "cache";
 pub const NGINX_SOCKET: &str = "nginx.sock";
 pub const NGINX_PID: &str = "nginx.pid";
-pub const PHP_FPM_SOCKET: &str = "php-fpm.sock";
 pub const DEFAULT_NGINX_SITE: &str = "default";
 pub const BONESDEPLOY_NGINX_DEFAULT_DENY_SITE: &str = "00-bonesdeploy-default-deny.conf";
 pub const BONESDEPLOY_NGINX_DEFAULT_DENY_CERT: &str = "bonesdeploy-default-deny.crt";
@@ -250,6 +249,12 @@ pub fn bonesremote_sites_root() -> PathBuf {
 #[must_use]
 pub fn bonesremote_site_root(site: &str) -> PathBuf {
     bonesremote_sites_root().join(site)
+}
+
+/// The per-site deployment lock shared by BonesRemote and the CLI rebuild guard.
+#[must_use]
+pub fn deployment_lock_path(sites_root: &Path, site: &str) -> PathBuf {
+    sites_root.join(format!(".{site}.{DEPLOYMENT_LOCK_FILE}"))
 }
 
 #[must_use]
