@@ -40,7 +40,9 @@ fn site_setup_plan_registers_the_complete_base_site_sequence() -> Result<()> {
     let plan = prepare_site_setup(&context, &runtime, &TemplateResolver::new(project.path()))?;
     let names = plan.operation_names();
 
-    assert_eq!(names.first().map(String::as_str), Some("Ensure runtime group exists"));
+    assert_eq!(names.first().map(String::as_str), Some("Verify runtime identity ownership"));
+    assert_eq!(names.get(1).map(String::as_str), Some("Ensure control-plane site state directory exists"));
+    assert!(names.iter().any(|name| name == "Ensure runtime group exists"));
     assert!(names.iter().any(|name| name == "Seed placeholder index page"));
     assert!(names.iter().any(|name| name == "Install root-only Borg passphrase file"));
     assert!(names.iter().any(|name| name == "Install scheduled backup cron entry"));

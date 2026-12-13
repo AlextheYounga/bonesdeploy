@@ -5,7 +5,7 @@ A remote release deployment tool for simple Linux servers. It produces two execu
 The command behavior is documented in this file and in the command examples in `README.md`.
 
 ## Deployment Methodology
-We have an SSH deployment user named `deploy` that handles deployment concerns. This user has a home folder, restricted sudo ability, but no password login. We also have a per-project service user named after the project. This is not a shared `applications` user; it must be a dedicated user per project so isolation works on a shared server. This user has no home folder, no login, and no sudo ability. The project name `deploy` is reserved so the global deploy account cannot collide with a runtime identity.
+We have an SSH deployment user named `deploy` that handles deployment concerns. This user has a home folder, restricted sudo ability, but no password login. We also have a per-project service user named after the project. This is not a shared `applications` user; it must be a dedicated user per project so isolation works on a shared server. This user has no home folder, no login, and no sudo ability. The project name `deploy` is reserved so the global deploy account cannot collide with a runtime identity. Names that collide with privileged or system accounts are rejected, and site setup refuses to adopt a pre-existing account unless the site's registration directory proves BonesDeploy owns that name.
 
 The `deploy` account is a fresh-host contract. Existing hosts provisioned with the former `git` or `bonesdeploy` deploy account must be reprovisioned; no account migration or SSH fallback is provided.
 
