@@ -1,6 +1,6 @@
 ---
 name: code-placement
-description: Decide where BonesDeploy code belongs and preserve dependency direction. Use before adding, moving, or substantially changing Rust or Python production code, command handlers, provisioning behavior, release behavior, integrations, persistence, presentation, embedded assets, or tests in this repository.
+description: Decide where BonesDeploy code belongs and preserve dependency direction. Use before adding, moving, or substantially changing Rust production code, command handlers, provisioning behavior, release behavior, integrations, persistence, presentation, embedded assets, or tests in this repository.
 ---
 
 # Code Placement
@@ -14,8 +14,8 @@ Place code by the responsibility it owns, not by the caller that first needs it.
 3. Find the existing owner below and inspect a sibling implementation.
 4. Keep entry points thin: parse, validate, delegate, and present.
 5. Keep dependencies flowing from entry points toward behavior and adapters.
-6. Check coupled Rust/Python contracts when changing configuration, paths, or frameworks.
-7. Put tests in the owning crate or Python package's test directory (see Test Placement) and test public behavior.
+6. Check coupled configuration, path, and framework contracts when changing those areas.
+7. Put tests in the owning crate's test directory (see Test Placement) and test public behavior.
 
 Do not create a new architectural area when an existing owner fits. Create a focused module when the behavior represents a distinct responsibility and the current file would otherwise mix reasons to change.
 
@@ -26,7 +26,6 @@ Do not create a new architectural area when an existing owner fits. Create a foc
 Own shared vocabulary and contracts used across processes:
 
 - canonical configuration and validation: `src/config/`
-- typed provisioning and remote transport models: `src/config/transport.rs`
 - product-owned paths and path composition: `src/paths.rs`
 - shared config keys, resource names, and template input names: `src/names.rs`
 - artifact and build contracts: `src/artifact.rs`, `src/build_contract.rs`

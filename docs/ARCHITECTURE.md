@@ -102,7 +102,8 @@ infra/
 
 BonesDeploy embeds managed privileged templates from `crates/bonesinfra/templates/`
 and atomically refreshes `infra/templates/`. The framework definition and
-selected answers live in `infra/config.ron`; package templates are installed
+selected answers live in `infra/config.ron`; the source `framework.ron` is not
+installed as a project file. Package templates, when present, are installed
 under `infra/framework/` and resolved only within that directory.
 
 `infra/custom/` is temporarily unsupported. New projects do not create it. Any
@@ -117,9 +118,10 @@ embedded by the shared core crate and included in published Cargo packages.
 Local packages selected with `bonesdeploy init --template <directory>` have the
 same layout and contract. Their source `infra/framework/framework.ron` declares
 variants, installers, web shape, services, permissions, shared directories,
-and build capabilities; init embeds that definition in `infra/config.ron` alongside
-the selected answers. The shared interpreter in `bonesinfra/src/frameworks/mod.rs`
-resolves those facts into runtime plans without matching framework identifiers.
+and build capabilities; init embeds that definition in `infra/config.ron`
+alongside the selected answers and does not install the RON file itself. The
+shared interpreter in `bonesinfra/src/frameworks/mod.rs` resolves those facts
+into runtime plans without matching framework identifiers.
 
 `provisioning/runtime/` interprets runtime plans using Rust-owned privileged
 capabilities. Packages cannot add arbitrary privileged hooks or choose system

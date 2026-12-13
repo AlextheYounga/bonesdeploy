@@ -5,7 +5,7 @@ not real. Do not invent.
 
 ## init
 
-`bonesdeploy init [--non-interactive] [--project-name <name>] [--branch <b>] [--remote <r>] [--host <h>] [--port <p>] [--template <t>] [--runtime-backend native|docker] [--framework-var <key=value>]...`
+`bonesdeploy init [--non-interactive] [--project-name <name>] [--branch <b>] [--host <h>] [--port <p>] [--template <t>] [--runtime-backend native|docker] [--framework-var <key=value>]...`
 
 Initializes one project and writes the canonical `.env`. It does not provision
 the server or site.

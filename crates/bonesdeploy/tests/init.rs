@@ -403,14 +403,17 @@ fn failure_before_completed_prompts_leaves_no_bones_assets() -> Result<()> {
 }
 
 #[test]
-fn rejects_old_bones_layout() -> Result<()> {
+fn rejects_old_bones_layout_with_deliberate_removal_guidance() -> Result<()> {
     let env = TestEnv::new()?;
     let repo = env.repo();
-    fs::create_dir(&repo.join(".bones"))?;
+    fs::create_dir(repo.join(paths::OLD_BONES_DIR))?;
 
     let output = env.run(INIT_ARGS)?;
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("bonesdeploy update"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Archive or remove .bones deliberately"), "{stderr}");
+    assert!(stderr.contains("bonesdeploy init"), "{stderr}");
+    assert!(!stderr.contains("bonesdeploy update"), "{stderr}");
 
     Ok(())
 }

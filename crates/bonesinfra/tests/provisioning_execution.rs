@@ -138,6 +138,14 @@ async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<(
         }
 
         let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
+        assert!(
+            commands.iter().any(|command| command.contains("/run/php/php*-fpm-atlas.sock")),
+            "Compose transition must remove the real versioned PHP-FPM socket"
+        );
+        assert!(
+            !commands.iter().any(|command| command.contains("/run/atlas/php-fpm.sock")),
+            "Compose transition must not target the unused path model socket"
+        );
         assert!(commands.iter().any(|command| command.contains("enable") && command.contains("atlas.target")));
         assert!(
             commands.iter().any(|command| command == &format!("chown root:atlas {}", context.paths.conf_root)),

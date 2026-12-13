@@ -76,10 +76,19 @@ pub(super) fn load_sensitive_environment(config: &mut Bones, path: &Path) -> Res
 
 /// Validates a complete application environment file.
 ///
+/// Application environments are production-bound. They use the same lexical
+/// grammar as the local operator file but must not contain any reserved
+/// `BONES_*` setting; those values belong only in the project-root local
+/// environment.
+///
 /// # Errors
-/// Returns an error when parsing fails.
+/// Returns an error when parsing fails or an operator-only key is present.
 pub fn validate_dotenv(content: &str) -> Result<()> {
-    parse_dotenv(content).map(|_| ())
+    let parsed = parse_dotenv(content)?;
+    if let Some(key) = parsed.managed.keys().next() {
+        bail!("BONES_{key} is a local operator setting and cannot appear in an application environment");
+    }
+    Ok(())
 }
 
 /// Returns application-owned values. Reserved `BONES_*` values are excluded.

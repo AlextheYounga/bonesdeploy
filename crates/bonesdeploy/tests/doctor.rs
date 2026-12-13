@@ -1,6 +1,9 @@
 mod common;
 
+use std::fs;
+
 use anyhow::Result;
+use bonesdeploy_core::paths;
 use common::TestEnv;
 
 const INIT_ARGS: &[&str] = &[
@@ -31,6 +34,20 @@ fn deployment_script_check_accepts_nested_build_and_prepare_layout() -> Result<(
     );
     let stdout = String::from_utf8_lossy(&doctor.stdout);
     assert!(stdout.contains("All checks passed."), "expected a clean doctor report: {stdout}");
+    Ok(())
+}
+
+#[test]
+fn local_doctor_guides_old_bones_layout_to_deliberate_removal_not_update() -> Result<()> {
+    let env = TestEnv::new()?;
+    fs::create_dir(env.repo().join(paths::OLD_BONES_DIR))?;
+
+    let doctor = env.run(&["site", "doctor", "--local"])?;
+    assert!(!doctor.status.success());
+    let stdout = String::from_utf8_lossy(&doctor.stdout);
+    assert!(stdout.contains("archive or remove .bones deliberately"), "{stdout}");
+    assert!(stdout.contains("bonesdeploy init"), "{stdout}");
+    assert!(!stdout.contains("bonesdeploy update"), "{stdout}");
     Ok(())
 }
 

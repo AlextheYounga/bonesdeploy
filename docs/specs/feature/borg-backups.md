@@ -181,7 +181,7 @@ name and a UTC timestamp. It then prunes archives older than the configured
 
 - `crates/bonesdeploy-core/src/config/model.rs`
 - `crates/bonesdeploy-core/src/config/local_env.rs`
-- `crates/bonesdeploy-core/src/config/transport.rs`
+- `crates/bonesdeploy-core/src/config/project.rs`
 - `crates/bonesdeploy-core/src/paths.rs`
 - `crates/bonesinfra/python/src/bonesinfra/config/paths.py`
 - `crates/bonesinfra/python/src/bonesinfra` provisioning and request parsing

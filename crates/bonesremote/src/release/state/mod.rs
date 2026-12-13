@@ -56,15 +56,11 @@ pub fn recovery_dir(site: &str) -> PathBuf {
     resolved_site_root(site).join(paths::RECOVERY_DIR)
 }
 
-fn deployment_lock_path(site: &str) -> PathBuf {
-    resolved_sites_root().join(format!(".{site}.{}", paths::DEPLOYMENT_LOCK_FILE))
-}
-
 pub struct DeploymentLock(File);
 
 impl DeploymentLock {
     pub fn acquire(site: &str) -> Result<Self> {
-        let path = deployment_lock_path(site);
+        let path = paths::deployment_lock_path(&resolved_sites_root(), site);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("Failed to create deployment state directory {}", parent.display()))?;
