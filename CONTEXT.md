@@ -61,7 +61,7 @@ Permissions are a **provisioning-time contract**, not a deployment-time repair. 
 
 ### Release Visibility and Cancellation
 
-`bonesdeploy site releases` asks `bonesremote` for the site's release state and renders the returned JSON locally; it stores no release state on the workstation. Releases are `active`, `previous`, `building`, `preparing`, or `interrupted`. A `building` or `interrupted` release can be cancelled with `bonesdeploy site releases kill <release>`; cancellation removes only that release's build container, temporary context, staged-release state, and transient deployment metadata.
+`bonesdeploy site releases` asks `bonesremote` for the site's release state and renders the returned JSON locally; it stores no release state on the workstation. Releases are `active`, `previous`, `building`, `preparing`, or `interrupted`. The deployment phase remains available as detail, but a switched-but-unverified release is reported as `interrupted`, never `active` or `previous`. A `building` or `interrupted` release can be cancelled with `bonesdeploy site releases kill <release>`; cancellation removes only that release's build container, temporary context, staged-release state, and transient deployment metadata.
 
 BonesRemote holds one OS-backed deployment lock per site. Deploys, cancellations, and site imports use the same stable lock, which lives outside the replaceable site dataset. A deploy or import must not stage or overwrite state while a release is building, preparing, or interrupted. Before staging, BonesRemote validates and safely receives the artifact before any release state is created.
 
@@ -76,8 +76,16 @@ commits the release. A post-switch state-write or service failure restores and
 verifies the previous release before cleanup. Failed restoration retains recovery
 evidence rather than clearing the active record.
 
-Deployment state (`deployment.json`, including the active deployment and staged
-release pointer) is written atomically (temp file, fsync, rename, directory fsync)
+The release each committed deployment actually replaced is retained in the
+deployment state after the transient active record clears. Rollback restores
+that recorded release, so `C -> rollback B -> deploy D -> rollback` returns to
+`B`, not to the rejected `C`. Older state without a recorded origin keeps the
+sorted-directory fallback; a recorded origin that has since been pruned makes
+rollback refuse instead of silently selecting a sorted predecessor.
+
+Deployment state (`deployment.json`, including the active deployment, staged
+release pointer, and durable release origins) is written atomically (temp file,
+fsync, rename, directory fsync)
 so a crash or disk-full condition never leaves truncated state that status,
 cancellation, or idle checks cannot parse. Previous `active-deployment.json` and
 `staged-release` files are migrated on first read. If malformed state is found,
@@ -475,7 +483,7 @@ Debian/Ubuntu.
   - Native sites are supported. Compose sites require `runtime.compose_port` so nginx remains the origin; application containers are never exposed directly by this feature.
 
 - **rollback**
-  - SSHes into the configured host and runs `bonesremote release rollback --site <project>`, which acquires the site lock and repoints `current` to the previous release without rebuilding, then restarts `<project>.target`. If the restart fails, the original release is restored and restarted.
+  - SSHes into the configured host and runs `bonesremote release rollback --site <project>`, which acquires the site lock and repoints `current` to the release the current release actually replaced without rebuilding, then restarts `<project>.target`. Sorted directory order is only used for older state with no recorded origin; a recorded origin that is no longer retained makes rollback refuse. If the restart fails, the original release is restored and restarted.
 
 - **secrets**
   - Subcommands: `init`, `edit`, `push`.
@@ -520,7 +528,7 @@ Debian/Ubuntu.
 - **release recover**
 	- Quarantines malformed `active-deployment.json` state into the site's `recovery/` directory. It first acquires the site deployment lock, proving no deployment process is alive, so malformed state written by a crash can never wedge status, cancellation, or idle checks while a deploy runs.
 - **release rollback**
-	- Acquires the site deployment lock and requires an idle site, then repoints `current` to the previous release. It is transactional: after switching `current`, it restarts and verifies the target, and if verification fails it restores the original release and restarts it before returning an error.
+	- Acquires the site deployment lock and requires an idle site, then repoints `current` to the release the current release actually replaced (using sorted directory order only for older state with no recorded origin). It is transactional: after switching `current`, it restarts and verifies the target, and if verification fails it restores the original release and restarts it before returning an error.
 - **service restart**
 	- Restarts the per-site systemd lifecycle target (`<project>.target`), which restarts all registered site services. Requires root privileges.
 

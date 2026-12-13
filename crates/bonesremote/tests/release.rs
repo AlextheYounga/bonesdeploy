@@ -20,6 +20,8 @@ mod output;
 mod process;
 #[path = "release/prune.rs"]
 mod prune;
+#[path = "release/rollback.rs"]
+mod rollback;
 #[path = "release/site_mutation.rs"]
 mod site_mutation;
 #[path = "release/state.rs"]
@@ -32,3 +34,5 @@ mod state_record;
 mod state_releases;
 #[path = "release/state_store.rs"]
 mod state_store;
+#[path = "release/status.rs"]
+mod status;
