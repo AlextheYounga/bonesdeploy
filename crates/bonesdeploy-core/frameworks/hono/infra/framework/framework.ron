@@ -2,6 +2,7 @@ Framework(
     schema: 1,
     id: "hono",
     name: "Hono",
+    build_packages: ["build-essential", "python3"],
     defaults: (values: {"internal_port": Integer(3200)}),
     permissions: [
         Directory(path: "*", mode: 750, recursive: false),

@@ -307,6 +307,7 @@ The bundled defaults cover fresh demo applications. Declare what your app uses:
 - `build-essential` when a Django dependency builds from source, plus database
   client headers as described above.
 - `build-essential` and `python3` for Node packages that compile with `node-gyp`.
+  The Hono template includes both by default.
 - `git` for Composer dependencies installed from version control.
 
 When Node 25 or later is selected, BonesDeploy also installs `libatomic1`

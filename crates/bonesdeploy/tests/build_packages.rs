@@ -127,6 +127,7 @@ fn builder_bootstrap_requests_only_the_frameworks_declared_packages() -> Result<
     for (framework, expected) in [
         ("angular", None),
         ("django", None),
+        ("hono", Some("build-essential python3")),
         ("laravel", Some("unzip")),
         ("next", None),
         ("nuxt", None),
