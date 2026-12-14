@@ -7,6 +7,7 @@ use bonesdeploy_core::config::{self, Bones, RuntimeBackend};
 use bonesremote::control_plane;
 use bonesremote::release::lifecycle::request;
 use bonesremote::release::state::{DeploymentLock, override_sites_root};
+use bonesremote::shared;
 
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -45,6 +46,24 @@ fn deployment_acquires_the_lock_before_reading_the_configuration_or_artifact() -
     };
     assert!(format!("{error:#}").contains("parse"), "{error:#}");
     assert_eq!(input.position(), 0);
+    Ok(())
+}
+
+#[test]
+fn shared_environment_installation_rejects_operator_only_bones_keys() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let _sites = override_sites_root(root.path().join("sites"));
+    let _conf = control_plane::override_control_plane_root(root.path().join("conf"));
+    control_plane::store("atlas", &config_ron(false)?)?;
+    let manifest = ArtifactManifest::new_native_tree("atlas".into(), REVISION.into(), 1, &"a".repeat(64));
+    let (mutation, _) = request::receive("atlas", &mut frame(&manifest)?)?;
+
+    let Err(error) =
+        shared::install_environment(&mutation, &mut Cursor::new(b"BONES_BORG_PASSPHRASE=operator-only\n".to_vec()))
+    else {
+        anyhow::bail!("operator-only dotenv key was accepted into the application environment");
+    };
+    assert!(error.to_string().contains("BONES_BORG_PASSPHRASE"), "{error:#}");
     Ok(())
 }
 

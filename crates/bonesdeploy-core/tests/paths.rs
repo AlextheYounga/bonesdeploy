@@ -1,5 +1,7 @@
 //! Path derivation for the `bonesdeploy-core` library.
 
+use std::path::Path;
+
 use bonesdeploy_core::paths;
 
 #[test]
@@ -20,4 +22,10 @@ fn legacy_project_files_keep_their_rejected_layout_names() {
         (paths::LEGACY_PROJECT_CONFIG_FILE, paths::LEGACY_PROJECT_CONFIG_JSON, paths::LEGACY_BUILD_ENV_FILE),
         ("config.ron", "bonesdeploy.json", ".env.build")
     );
+}
+
+#[test]
+fn deployment_lock_path_is_defined_once_against_the_sites_root() {
+    let root = Path::new("/root/.config/bonesremote/sites");
+    assert_eq!(paths::deployment_lock_path(root, "atlas"), root.join(".atlas.deployment.lock"));
 }

@@ -7,11 +7,11 @@ use crate::names::service_unit;
 use super::{
     APPARMOR_ENABLED_PARAM, APPARMOR_PROFILES, BACKUPS_ROOT, BONESDEPLOY_LOG_ROOT, BONESDEPLOY_NGINX_DEFAULT_DENY_CERT,
     BONESDEPLOY_NGINX_DEFAULT_DENY_KEY, BONESDEPLOY_NGINX_DEFAULT_DENY_SITE, BONESREMOTE_BINARY,
-    BONESREMOTE_CONFIG_DIR, BONESREMOTE_SITES_DIR, BORG_PASSPHRASE_FILE, CURRENT_LINK, DEFAULT_CONF_ROOT_PARENT,
+    BONESREMOTE_CONFIG_DIR, BONESREMOTE_SITES_DIR, BORG_PASSPHRASE_FILE, CONF_MAINTENANCE_DIR, CURRENT_LINK,
     DEFAULT_NGINX_SITE, DEFAULT_PROJECT_ROOT_PARENT, DEFAULT_WEB_ROOT, ETC_APPARMOR_D, ETC_NGINX_SITES_AVAILABLE,
     ETC_NGINX_SITES_ENABLED, ETC_SSL_CERTS, ETC_SSL_PRIVATE, ETC_SUDOERS_D, ETC_SYSTEMD_SYSTEM, INDEX_HTML, NGINX_CONF,
-    NGINX_PID, NGINX_SOCKET, PHP_FPM_SOCKET, PLACEHOLDER_RELEASE_NAME, RELEASES_DIR, RUNTIME_SOCKET_PARENT, SHARED_DIR,
-    USR_LOCAL_BIN, cloudflared_site_config_name, nginx_site_config_name,
+    NGINX_PID, NGINX_SOCKET, PLACEHOLDER_RELEASE_NAME, RELEASES_DIR, RUNTIME_SOCKET_PARENT, SHARED_DIR, USR_LOCAL_BIN,
+    cloudflared_site_config_name, nginx_site_config_name,
 };
 
 /// Complete convention-derived path vocabulary used while provisioning a site.
@@ -57,7 +57,6 @@ pub struct DeploymentPaths {
     pub runtime_nginx_dir: String,
     pub runtime_nginx_socket: String,
     pub runtime_nginx_pid: String,
-    pub runtime_php_fpm_socket: String,
     pub site_log_dir: String,
     pub acme_webroot: String,
     pub backup_repository: String,
@@ -74,8 +73,8 @@ impl DeploymentPaths {
     #[must_use]
     pub fn new(project_name: &str, project_root: &str, web_root: &str) -> Self {
         let project_root_path = Path::new(project_root);
-        let conf_root = Path::new(DEFAULT_CONF_ROOT_PARENT).join(project_name);
-        let maintenance_dir = conf_root.join("maintenance");
+        let conf_root = super::conf_root_for(project_name);
+        let maintenance_dir = conf_root.join(CONF_MAINTENANCE_DIR);
         let releases = project_root_path.join(RELEASES_DIR);
         let shared = project_root_path.join(SHARED_DIR);
         let current = project_root_path.join(CURRENT_LINK);
@@ -144,7 +143,6 @@ impl DeploymentPaths {
             runtime_nginx_socket: display(runtime_nginx_dir.join(NGINX_SOCKET)),
             runtime_nginx_pid: display(runtime_nginx_dir.join(NGINX_PID)),
             runtime_nginx_dir: display(&runtime_nginx_dir),
-            runtime_php_fpm_socket: display(runtime_socket_dir.join(PHP_FPM_SOCKET)),
             runtime_socket_dir: display(&runtime_socket_dir),
             site_log_dir: display(Path::new(BONESDEPLOY_LOG_ROOT).join(project_name)),
             acme_webroot: display(Path::new("/var/www").join(project_name)),

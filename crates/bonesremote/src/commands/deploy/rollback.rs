@@ -1,10 +1,11 @@
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::Result;
 
 use crate::privileges;
 use crate::release::SiteMutation;
 use crate::release::lifecycle::activate::{ActivationFailure, ReleaseActivation};
+use crate::release::rollback as rollback_target;
 use crate::release::state as release_state;
 use crate::runtime::service;
 
@@ -21,20 +22,13 @@ pub fn rollback(site: &str) -> Result<()> {
 
     let releases = release_state::list_releases_sorted(&cfg.project_root)?;
     if releases.len() < 2 {
-        bail!("Need at least two releases to perform rollback");
+        anyhow::bail!("Need at least two releases to perform rollback");
     }
 
     let current_name = release_state::current_release_name(&cfg.project_root)?;
-    let current_idx = releases
-        .iter()
-        .position(|name| name == &current_name)
-        .with_context(|| format!("Current release '{current_name}' was not found in releases/"))?;
+    let durable_previous = release_state::durable_previous_release(site, &current_name)?;
+    let previous_name = rollback_target::select_target(&current_name, &releases, durable_previous.as_deref())?;
 
-    if current_idx == 0 {
-        bail!("Current release is already the oldest release; cannot roll back");
-    }
-
-    let previous_name = releases[current_idx - 1].clone();
     switch_and_verify(&cfg.project_root, &current_name, &previous_name, || service::run_for_release(&mutation))?;
 
     println!("Rollback complete: {current_name} -> {previous_name}");

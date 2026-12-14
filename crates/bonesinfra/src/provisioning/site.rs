@@ -6,11 +6,11 @@ use anyhow::Result;
 use bonesdeploy_core::config::Bones;
 use rustinfra::api::FileMode;
 use rustinfra::operations::files::{DirectoryInput, File, FileInput, TemplateInput};
-use rustinfra::operations::server::{Group, GroupInput, User, UserInput};
 use rustinfra::operations::{DeployError, DeployHost};
 use serde_json::{Map, Value, json};
 
 use super::backup;
+use super::identities;
 use super::operations::{directory, escaped, named, shell, template as register_template};
 use crate::provisioning::ProvisioningPlan;
 use crate::{
@@ -40,7 +40,9 @@ pub fn prepare_site_setup(
     };
     let template_data = context.template_data()?;
     let deploy = runtime.prepare(|host| {
-        add_identities(host, context)?;
+        identities::guard(host, context)?;
+        add_site_registration(host, context)?;
+        identities::add(host, context)?;
         add_directories(host, context)?;
         add_placeholder(host, context, &templates.placeholder, &template_data)?;
         if context.backup.is_configured() {
@@ -65,32 +67,39 @@ pub async fn apply_site_setup(config: &Bones, project_root: &Path) -> Result<Pro
     runtime.execute_plan(plan).await
 }
 
-fn add_identities(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
-    let mut group = GroupInput::new(&context.runtime_group);
-    group.system = true;
-    host.add_stateful(Group, group, named("Ensure runtime group exists"))?;
-
-    let mut user = UserInput::new(&context.runtime_user);
-    user.system = true;
-    user.home = Some("/nonexistent".to_owned());
-    user.shell = Some(names::NOLOGIN_SHELL.to_owned());
-    user.group = Some(context.runtime_group.clone());
-    user.groups = vec![context.runtime_group.clone()];
-    user.append = true;
-    user.ensure_home = false;
-    user.create_home = false;
-    host.add_stateful(User, user, named("Ensure runtime user exists with groups"))?;
-    Ok(())
+/// Creates the root-owned site registration directory that proves this site
+/// name was registered by BonesDeploy. It must precede runtime identity creation
+/// so a failed identity step can be retried without adopting a foreign account.
+fn add_site_registration(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
+    let mut input = DirectoryInput::new(&context.paths.site_root);
+    input.user = Some("root".to_owned());
+    input.group = Some("root".to_owned());
+    input.mode = FileMode::from_bits(0o700);
+    directory(host, "Ensure control-plane site state directory exists", input)
 }
 
 fn add_directories(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
     let definitions = [
         (
-            "Ensure control-plane site state directory exists",
-            &context.paths.site_root,
+            "Ensure control-plane root is root-controlled",
+            paths::DEFAULT_CONF_ROOT_PARENT,
             Some("root"),
             Some("root"),
-            FileMode::from_bits(0o700),
+            FileMode::from_bits(0o755),
+        ),
+        (
+            "Ensure root-controlled site configuration directory exists",
+            &context.paths.conf_root,
+            Some("root"),
+            Some(context.runtime_group.as_str()),
+            FileMode::from_bits(0o750),
+        ),
+        (
+            "Ensure runtime-owned maintenance directory exists",
+            &context.paths.maintenance_dir,
+            Some(context.runtime_user.as_str()),
+            Some(context.runtime_group.as_str()),
+            FileMode::from_bits(0o750),
         ),
         (
             "Ensure project root parent directory is traversable",

@@ -787,3 +787,22 @@ separate so they are not mistaken for verified defects.
 - The prior focused audit at `docs/audit/conceptual-integrity.md` covers overlapping
   vocabulary issues; this report re-derived them independently and adds the systemic and
   sources-of-truth evidence.
+
+# Quick-win follow-up
+
+A focused remediation pass on branch `fix/quality-quick-wins` addressed the selected
+findings without widening scope. Status:
+
+| Finding | Status | Change |
+|---|---|---|
+| M4 | Fixed | The local `.env` grammar still accepts the four operator keys. `validate_dotenv` now rejects every `BONES_*` key, so `secrets push` and remote `shared/.env` installation cannot carry operator material such as the Borg passphrase. |
+| M6 | Docs fixed; code follow-up remains | Current docs now state that `init` embeds the selected definition in `infra/config.ron`, does not install `framework.ron`, and materializes package templates/scripts separately. The dead `infra/framework/.env.example` read and update-refresh ownership remain open. |
+| M10 | Docs fixed; duplicate removed | Docs now describe the enforced receipt checks: site, backend, length, digest, paths, and entry types; the manifest-declared revision is used as release identity, not compared with a separate CLI-supplied commit. Tests now exercise the production `receive_payload` path, and the test-only `receive` duplicate was deleted. |
+| M18 | Fixed | `paths::deployment_lock_path` owns the derivation; BonesRemote passes its thread-local sites root and the CLI rebuild guard passes the product sites root, preserving both behaviors. |
+| M24 | Fixed | Removed the unused `runtime_php_fpm_socket` path field and updated Compose-transition cleanup to remove the real `/run/php/php<version>-fpm-<site>.sock` sockets. |
+| M27 | Guidance fixed; compatibility retained | The Python-installer error now names `framework.settings.python_version` in `infra/config.ron` instead of the rejected `runtime.python_version`. Obsolete runtime fields and `Runtime.permissions` were left in place to avoid gratuitous config breakage. |
+| M28 | Fixed | `init` and local doctor now direct the operator to archive or remove `.bones` deliberately, then run `init`; they no longer point at an `update` that cannot migrate the layout. |
+| M38 | Current docs fixed | Removed stale transport identities, release-status terms, deploy identity naming, the removed `init --remote` flag, JSON-shaped RON examples, the Rails Python-editor setting, and the stale e2e `BONES_COMPOSE_PORT` mutation; regenerated the architecture page from its D2 sources. Historical design specs were left as history except where they were directly misleading about the current contract. |
+| M39 | Removed | Deleted the stale generated `tests/ASSERTIONS.md` inventory; no configured generator exists to refresh it. |
+| M40 | Skipped | `--continue-update` is hidden and passed by an older binary to the installed binary after self-update. Removing it would break upgrade chains from older releases, so compatibility does not permit the cleanup yet. |
+| M32 | Intentionally unchanged | Update still owns `infra/deployment` refresh; the ownership decision needs a product choice and was outside this pass. |

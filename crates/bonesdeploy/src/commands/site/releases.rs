@@ -54,9 +54,9 @@ pub async fn list() -> Result<()> {
 
 fn render_status(release: &Release) -> (String, String) {
     match release.status.as_str() {
-        "active" => (output::success_marker(), style("active").green().to_string()),
+        "active" => (output::success_marker(), style(format_status(release)).green().to_string()),
         "building" | "preparing" => (output::pending_marker(), style(format_status(release)).yellow().to_string()),
-        "interrupted" => (output::failure_marker(), style("interrupted").red().to_string()),
+        "interrupted" => (output::failure_marker(), style(format_status(release)).red().to_string()),
         "previous" => (style("·").dim().to_string(), style("previous").dim().to_string()),
         other => (output::pending_marker(), style(other).to_string()),
     }

@@ -17,7 +17,10 @@ use crate::ui;
 use collection::{
     collect_accounts, collect_identity_groups, collect_path_tree, collect_release, collect_sites, collect_sudo_policy,
 };
-use evaluators::{evaluate_active_release, evaluate_identities, evaluate_privileged_path, evaluate_runtime_sudo};
+use evaluators::{
+    evaluate_active_release, evaluate_identities, evaluate_privileged_path, evaluate_privileged_path_except,
+    evaluate_runtime_sudo,
+};
 use types::{Finding, unverified};
 
 pub struct Report {
@@ -92,6 +95,14 @@ pub fn audit(site_name: Option<&str>, exhaustive: bool) -> Report {
     for path in protected_paths() {
         match collect_path_tree(&path, false) {
             Ok(tree) => findings.push(evaluate_privileged_path(&tree, &untrusted)),
+            Err(error) => findings.push(unverified("Privileged configuration is root-controlled", error)),
+        }
+    }
+    for site in sites.iter().filter(|site| site_name.is_none_or(|name| name == site.name)) {
+        let conf_root = paths::conf_root_for(&site.name);
+        let maintenance = paths::conf_maintenance_dir_for(&site.name);
+        match collect_path_tree(&conf_root, false) {
+            Ok(tree) => findings.push(evaluate_privileged_path_except(&tree, &untrusted, &[maintenance])),
             Err(error) => findings.push(unverified("Privileged configuration is root-controlled", error)),
         }
     }

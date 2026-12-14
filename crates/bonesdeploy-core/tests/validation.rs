@@ -17,6 +17,16 @@ fn rejects_unit_name_syntax_and_reserved_targets() {
 }
 
 #[test]
+fn rejects_privileged_and_system_account_names() {
+    for reserved in ["root", "docker", "nginx", "www-data", "sshd", "systemd-network", "sudo"] {
+        assert!(validate_project_name(reserved).is_err(), "{reserved} must not be a runtime identity");
+    }
+    for accepted in ["atlas", "shop-2", "my-app"] {
+        assert!(validate_project_name(accepted).is_ok(), "{accepted} is a legitimate project name");
+    }
+}
+
+#[test]
 fn numbered_shell_scripts_require_digits_underscore_and_name() {
     assert!(is_numbered_shell_script("01_build.sh"));
     assert!(!is_numbered_shell_script("999_prepare.sh"));

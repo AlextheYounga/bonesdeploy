@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::privileges;
 use crate::release::process;
 use crate::release::state::{self as release_state, DeploymentPhase, DeploymentRecord};
+use crate::release::status;
 
 #[derive(Serialize)]
 struct Report {
@@ -41,39 +42,11 @@ pub fn run(site: &str) -> Result<()> {
 }
 
 fn release(name: &str, current: Option<&str>, active: Option<&DeploymentRecord>, staged: Option<&str>) -> Release {
-    if current == Some(name) {
-        return Release { name: name.to_string(), status: String::from("active"), phase: None, started_at: None };
-    }
+    let matching = active.filter(|active| active.release() == name);
+    let running = matching.is_some_and(process::matches);
+    let status = status::status_for(name, current, active, staged, running);
+    let phase = matching.map(|active| active.phase().clone());
+    let started_at = matching.map(|active| active.started_at().to_string());
 
-    if let Some(active) = active.filter(|active| active.release() == name) {
-        let running = process::matches(active);
-        return Release {
-            name: name.to_string(),
-            status: if running { phase_status(active.phase()) } else { String::from("interrupted") },
-            phase: Some(active.phase().clone()),
-            started_at: Some(active.started_at().to_string()),
-        };
-    }
-
-    if staged == Some(name) {
-        return Release { name: name.to_string(), status: String::from("interrupted"), phase: None, started_at: None };
-    }
-
-    Release { name: name.to_string(), status: String::from("previous"), phase: None, started_at: None }
-}
-
-fn phase_status(phase: &DeploymentPhase) -> String {
-    match phase {
-        DeploymentPhase::Created => String::from("created"),
-        DeploymentPhase::Received => String::from("received"),
-        DeploymentPhase::Materialized => String::from("materialized"),
-        DeploymentPhase::Promoted => String::from("promoted"),
-        DeploymentPhase::Prepared => String::from("prepared"),
-        DeploymentPhase::Sealed => String::from("sealed"),
-        DeploymentPhase::Activated => String::from("activated"),
-        DeploymentPhase::Verified => String::from("verified"),
-        DeploymentPhase::Completed => String::from("completed"),
-        DeploymentPhase::CleanupPending => String::from("cleanup_pending"),
-        DeploymentPhase::Failed => String::from("failed"),
-    }
+    Release { name: name.to_string(), status: status.as_str().to_string(), phase, started_at }
 }

@@ -56,15 +56,11 @@ pub fn recovery_dir(site: &str) -> PathBuf {
     resolved_site_root(site).join(paths::RECOVERY_DIR)
 }
 
-fn deployment_lock_path(site: &str) -> PathBuf {
-    resolved_sites_root().join(format!(".{site}.{}", paths::DEPLOYMENT_LOCK_FILE))
-}
-
 pub struct DeploymentLock(File);
 
 impl DeploymentLock {
     pub fn acquire(site: &str) -> Result<Self> {
-        let path = deployment_lock_path(site);
+        let path = paths::deployment_lock_path(&resolved_sites_root(), site);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("Failed to create deployment state directory {}", parent.display()))?;
@@ -106,14 +102,38 @@ pub fn read_active_deployment(site: &str) -> Result<Option<DeploymentRecord>> {
 
 pub fn write_active_deployment(site: &str, deployment: &DeploymentRecord) -> Result<()> {
     let state = store::read_state(site)?;
-    let state = state.with_active(Some(deployment.clone()));
+    let state = state.archiving_committed_origin().with_active(Some(deployment.clone()));
     store::write_state(site, &state).with_context(|| format!("Failed to write active deployment state for {site}"))
 }
 
 pub fn clear_active_deployment(site: &str) -> Result<()> {
     let state = store::read_state(site)?;
-    let state = state.with_active(None);
+    let state = state.archiving_committed_origin().with_active(None);
     store::write_state(site, &state).with_context(|| format!("Failed to clear active deployment state for {site}"))
+}
+
+/// Drops durable release origins whose release directory was pruned. Intentional
+/// here rather than in the rollback query: losing an origin for a retained
+/// release would make rollback fall back to sorted order.
+pub fn retain_release_origins(site: &str, releases: &[String]) -> Result<()> {
+    let state = store::read_state(site)?;
+    let state = state.retaining_release_origins(releases);
+    store::write_state(site, &state).with_context(|| format!("Failed to retain release origins for {site}"))
+}
+
+/// Returns the release that `release` actually replaced, preferring durable
+/// deployment history and falling back to a still-present committed record for
+/// state written before origins were archived. `None` means the origin is
+/// unknown (for example, older state with no record).
+pub fn durable_previous_release(site: &str, release: &str) -> Result<Option<String>> {
+    let state = store::read_state(site)?;
+    if let Some(previous) = state.previous_release(release) {
+        return Ok(Some(previous.to_string()));
+    }
+    Ok(state
+        .active()
+        .filter(|active| active.release() == release)
+        .and_then(|active| active.previous_release().map(str::to_string)))
 }
 
 /// Returns `Ok(name)` with the staged release present in the store, or an error

@@ -14,6 +14,8 @@ pub fn run_locked(mutation: &SiteMutation, keep: usize) -> Result<()> {
         println!("Pruned releases: {}", pruned.join(", "));
     }
 
+    let retained = release_state::list_releases_sorted(project_root)?;
+    release_state::retain_release_origins(mutation.site(), &retained)?;
     Ok(())
 }
 

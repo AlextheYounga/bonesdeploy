@@ -1,6 +1,7 @@
 mod backup;
 mod deletion;
 mod helpers;
+mod identities;
 mod maintenance;
 mod operations;
 mod plan;

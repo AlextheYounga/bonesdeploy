@@ -204,7 +204,9 @@ fn rejects_unversioned_python_without_a_declared_default() -> Result<()> {
         return Err(anyhow::anyhow!("unversioned Python without a declared default was accepted"));
     };
 
-    assert!(format!("{error:#}").contains("runtime.python_version"));
+    let message = format!("{error:#}");
+    assert!(message.contains("framework.settings.python_version"), "{message}");
+    assert!(!message.contains("runtime.python_version"), "{message}");
     Ok(())
 }
 

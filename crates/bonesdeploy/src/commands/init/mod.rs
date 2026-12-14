@@ -44,7 +44,9 @@ fn run_with_prefetch(args: &Args, prefetch_bonesinfra: impl FnOnce() -> Result<(
     prefetch_bonesinfra()?;
 
     if fs::symlink_metadata(paths::OLD_BONES_DIR).is_ok() {
-        anyhow::bail!("Old .bones layout detected. Run `bonesdeploy update` first.");
+        anyhow::bail!(
+            "Old .bones layout detected. Archive or remove .bones deliberately, then run `bonesdeploy init` again."
+        );
     }
 
     if Path::new(paths::LEGACY_PROJECT_CONFIG_FILE).exists() {
