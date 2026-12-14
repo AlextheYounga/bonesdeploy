@@ -295,6 +295,7 @@ contract:
 
 - `frameworks/laravel/`    → Laravel (PHP + PHP-FPM)
 - `frameworks/django/`     → Django (Python + Gunicorn)
+- `frameworks/hono/`       → Hono (Node.js + nginx proxy)
 - `frameworks/angular/`    → Angular (static browser application)
 - `frameworks/next/`       → Next.js (Node)
 - `frameworks/nuxt/`       → Nuxt (Node)

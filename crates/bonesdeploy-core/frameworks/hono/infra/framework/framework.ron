@@ -1,0 +1,31 @@
+Framework(
+    schema: 1,
+    id: "hono",
+    name: "Hono",
+    defaults: (values: {"internal_port": Integer(3200)}),
+    permissions: [
+        Directory(path: "*", mode: 750, recursive: false),
+        File(path: "*", mode: 640, recursive: true),
+    ],
+    variants: [(
+        web_root: "public",
+        install: [Node(version: "node_version")],
+        web: Proxy(service: "hono", template: None),
+        services: [(
+            name: "hono",
+            label: "Hono app server",
+            command: (
+                executable: "{node}",
+                arguments: ["--env-file-if-exists=.env", "dist/index.js"],
+                environment: {
+                    "NODE_ENV": "production",
+                    "PORT": "{port}",
+                    "HOST": "127.0.0.1",
+                },
+            ),
+            listener: Tcp(port: "internal_port"),
+            executable_paths: ["{node}"],
+            capabilities: [SharedEnvironment],
+        )],
+    )],
+)

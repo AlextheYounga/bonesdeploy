@@ -306,6 +306,7 @@ fn preserves_representative_built_in_runtime_behavior() -> Result<()> {
         ("angular", "Deploy per-site static nginx config"),
         ("vue", "Deploy per-site static nginx config"),
         ("django", "Deploy gunicorn systemd service"),
+        ("hono", "Deploy hono systemd service"),
         ("laravel", "Deploy worker systemd service"),
         ("rails", "Deploy puma systemd service"),
         ("sveltekit", "Deploy sveltekit systemd service"),

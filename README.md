@@ -254,6 +254,8 @@ bonesdeploy init --non-interactive --project-name atlas --host deploy.example.co
 ```
 
 See `bonesdeploy skill doc templates` for every template and its variables.
+For Hono's Node.js starter, use `bonesdeploy init --template hono` and
+follow the [Hono listener setup](crates/bonesdeploy/assets/skill/templates.md#hono).
 
 This creates:
 

@@ -203,8 +203,20 @@ fn install_docker(host: &mut DeployHost<'_>, docker_source: &Path) -> Result<(),
 }
 
 fn remove_stale_runtime(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
-    let names =
-        ["docker", "nginx", "worker", "django", "gunicorn", "next", "nuxt", "puma", "rails", "sveltekit", "vue"];
+    let names = [
+        "docker",
+        "nginx",
+        "worker",
+        "django",
+        "gunicorn",
+        "hono",
+        "next",
+        "nuxt",
+        "puma",
+        "rails",
+        "sveltekit",
+        "vue",
+    ];
     let units = names.iter().map(|name| names::service_unit(&context.project_name, name)).collect::<Vec<_>>().join(" ");
     shell(
         host,

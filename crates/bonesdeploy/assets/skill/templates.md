@@ -65,6 +65,26 @@ bonesdeploy init --non-interactive --project-name atlas --host deploy.example.co
   --template django --framework-var wsgi_module=project.wsgi:application
 ```
 
+### hono
+
+Hono's Node.js starter, behind nginx. Run `bonesdeploy init --template hono`
+in the app repository. Commit a `package-lock.json`, `pnpm-lock.yaml`, or
+`yarn.lock` and keep the starter's `build` script that emits `dist/index.js`.
+
+In `src/index.ts`, pass the deployment host and port to `@hono/node-server`:
+
+```ts
+serve({
+  fetch: app.fetch,
+  hostname: process.env.HOST ?? '127.0.0.1',
+  port: Number(process.env.PORT ?? '3000'),
+})
+```
+
+The template defaults to loopback port `3200`. If it's already in use,
+set a free port in `framework.defaults.values["internal_port"]` in
+`infra/config.ron` before provisioning the site.
+
 ### next
 
 Next.js. Static export or Node server.
