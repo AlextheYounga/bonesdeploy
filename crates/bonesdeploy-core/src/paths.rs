@@ -9,6 +9,7 @@ pub use deployment::DeploymentPaths;
 
 pub const DEFAULT_PROJECT_ROOT_PARENT: &str = "/srv/sites";
 pub const DEFAULT_CONF_ROOT_PARENT: &str = "/srv/conf";
+pub const CONF_MAINTENANCE_DIR: &str = "maintenance";
 pub const DEFAULT_WEB_ROOT: &str = "public";
 
 pub const DEPLOY_USER: &str = "deploy";
@@ -87,7 +88,6 @@ pub const IMAGE_STORE_BASE_IMAGE_DIGEST: &str =
 pub const BUILD_CACHE_DIR: &str = "cache";
 pub const NGINX_SOCKET: &str = "nginx.sock";
 pub const NGINX_PID: &str = "nginx.pid";
-pub const PHP_FPM_SOCKET: &str = "php-fpm.sock";
 pub const DEFAULT_NGINX_SITE: &str = "default";
 pub const BONESDEPLOY_NGINX_DEFAULT_DENY_SITE: &str = "00-bonesdeploy-default-deny.conf";
 pub const BONESDEPLOY_NGINX_DEFAULT_DENY_CERT: &str = "bonesdeploy-default-deny.crt";
@@ -205,6 +205,20 @@ pub fn default_project_root_for(project_name: &str) -> String {
     Path::new(DEFAULT_PROJECT_ROOT_PARENT).join(project_name).display().to_string()
 }
 
+/// Root-controlled directory holding one site's privileged runtime
+/// configuration (`nginx.conf` and BonesRemote's control-plane snapshot).
+#[must_use]
+pub fn conf_root_for(project_name: &str) -> PathBuf {
+    Path::new(DEFAULT_CONF_ROOT_PARENT).join(project_name)
+}
+
+/// Deliberately runtime-owned subtree of [`conf_root_for`] containing the
+/// maintenance page and its enabled marker.
+#[must_use]
+pub fn conf_maintenance_dir_for(project_name: &str) -> PathBuf {
+    conf_root_for(project_name).join(CONF_MAINTENANCE_DIR)
+}
+
 #[must_use]
 pub fn default_web_root() -> String {
     DEFAULT_WEB_ROOT.to_string()
@@ -250,6 +264,12 @@ pub fn bonesremote_sites_root() -> PathBuf {
 #[must_use]
 pub fn bonesremote_site_root(site: &str) -> PathBuf {
     bonesremote_sites_root().join(site)
+}
+
+/// The per-site deployment lock shared by BonesRemote and the CLI rebuild guard.
+#[must_use]
+pub fn deployment_lock_path(sites_root: &Path, site: &str) -> PathBuf {
+    sites_root.join(format!(".{site}.{DEPLOYMENT_LOCK_FILE}"))
 }
 
 #[must_use]

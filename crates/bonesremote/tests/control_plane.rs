@@ -1,5 +1,5 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 
 use anyhow::Result;
@@ -45,6 +45,55 @@ fn storing_configuration_for_another_project_is_refused() -> Result<()> {
         anyhow::bail!("configuration for another project was accepted");
     };
     assert!(format!("{error:#}").contains("expected `atlas`"), "{error:#}");
+    assert!(!snapshot_path("atlas").exists());
+    Ok(())
+}
+
+#[test]
+fn storing_repairs_a_group_writable_control_plane_directory() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let _scope = override_control_plane_root(root.path().to_path_buf());
+    let directory = root.path().join("atlas");
+    fs::create_dir_all(&directory)?;
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o770))?;
+
+    store("atlas", &config_ron("atlas")?)?;
+
+    assert_eq!(fs::metadata(&directory)?.permissions().mode() & 0o777, 0o750);
+    assert_eq!(load("atlas")?.project_name, "atlas");
+    Ok(())
+}
+
+#[test]
+fn storing_refuses_a_symlinked_control_plane_directory() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let _scope = override_control_plane_root(root.path().to_path_buf());
+    let outside = root.path().join("outside");
+    fs::create_dir_all(&outside)?;
+    symlink(&outside, root.path().join("atlas"))?;
+
+    let Err(error) = store("atlas", &config_ron("atlas")?) else {
+        anyhow::bail!("a symlinked control-plane directory was accepted");
+    };
+    assert!(format!("{error:#}").contains("must be a real directory"), "{error:#}");
+    assert!(!outside.join(paths::CONTROL_PLANE_CONFIG_FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn storing_refuses_a_group_writable_privileged_entry() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let _scope = override_control_plane_root(root.path().to_path_buf());
+    let directory = root.path().join("atlas");
+    fs::create_dir_all(&directory)?;
+    let nginx = directory.join(paths::NGINX_CONF);
+    fs::write(&nginx, "worker_processes 1;")?;
+    fs::set_permissions(&nginx, fs::Permissions::from_mode(0o660))?;
+
+    let Err(error) = store("atlas", &config_ron("atlas")?) else {
+        anyhow::bail!("privileged configuration writable by the runtime group was accepted");
+    };
+    assert!(format!("{error:#}").contains("writable by its group or other"), "{error:#}");
     assert!(!snapshot_path("atlas").exists());
     Ok(())
 }

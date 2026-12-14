@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -11,10 +12,10 @@ use super::{atomic_write, resolved_site_root};
 /// The centrally-stored, authoritative per-site deployment state.
 ///
 /// One JSON document per site is the only runtime-mutated state file: the
-/// in-flight deployment record, the staged-release pointer, and the reserved
-/// future keys. Reads by `list`, `status`, cancellation, recovery, and idle
-/// checks and writes by deployment all go through this store, so state is never
-/// reconstructed from several files.
+/// in-flight deployment record, the staged-release pointer, the durable
+/// release origins, and the reserved future keys. Reads by `list`, `status`,
+/// cancellation, recovery, and idle checks and writes by deployment all go
+/// through this store, so state is never reconstructed from several files.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub struct SiteState {
     #[serde(default)]
@@ -23,6 +24,13 @@ pub struct SiteState {
     active: Option<DeploymentRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     staged_release: Option<String>,
+    /// Durable deployment lineage: each release mapped to the release that was
+    /// serving when it was deployed. A committed deployment's origin is archived
+    /// here before its in-flight record can be replaced or cleared, so rollback
+    /// can restore the release that was actually replaced after the record is
+    /// gone. Older state simply has no entries.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    release_origins: BTreeMap<String, String>,
 }
 
 impl SiteState {
@@ -32,12 +40,37 @@ impl SiteState {
     pub fn staged_release(&self) -> Option<&str> {
         self.staged_release.as_deref()
     }
+    pub fn previous_release(&self, release: &str) -> Option<&str> {
+        self.release_origins.get(release).map(String::as_str)
+    }
     pub fn with_active(mut self, active: Option<DeploymentRecord>) -> Self {
         self.active = active;
         self
     }
     pub fn with_staged_release(mut self, staged_release: Option<String>) -> Self {
         self.staged_release = staged_release;
+        self
+    }
+    /// Archives the origin of a committed active deployment before the record is
+    /// replaced or cleared. In-flight, failed, and cancelled deployments are not
+    /// origins of a serving release, so they are deliberately not archived.
+    #[must_use]
+    pub fn archiving_committed_origin(mut self) -> Self {
+        if let Some(active) = self.active.as_ref()
+            && active.phase().is_committed()
+            && let Some(previous) = active.previous_release()
+        {
+            self.release_origins.insert(active.release().to_string(), previous.to_string());
+        }
+        self
+    }
+    /// Drops lineage for release directories that no longer exist. Entries for
+    /// retained releases are kept even when their origin was pruned: rollback
+    /// must then report the known missing target instead of losing the record and
+    /// falling back to sorted order.
+    #[must_use]
+    pub fn retaining_release_origins(mut self, releases: &[String]) -> Self {
+        self.release_origins.retain(|release, _| releases.iter().any(|retained| retained == release));
         self
     }
 }
@@ -105,7 +138,7 @@ fn migrate_previous(site: &str) -> Result<SiteState> {
         return Ok(SiteState::default());
     }
 
-    let state = SiteState { schema_version: SCHEMA_VERSION, active, staged_release };
+    let state = SiteState { schema_version: SCHEMA_VERSION, active, staged_release, ..SiteState::default() };
     write_state(site, &state)?;
 
     if previous_active_path.exists() {

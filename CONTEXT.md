@@ -61,9 +61,9 @@ Permissions are a **provisioning-time contract**, not a deployment-time repair. 
 
 ### Release Visibility and Cancellation
 
-`bonesdeploy site releases` asks `bonesremote` for the site's release state and renders the returned JSON locally; it stores no release state on the workstation. Releases are `active`, `previous`, `building`, `preparing`, or `interrupted`. A `building` or `interrupted` release can be cancelled with `bonesdeploy site releases kill <release>`; cancellation removes only that release's build container, temporary context, staged-release state, and transient deployment metadata.
+`bonesdeploy site releases` asks `bonesremote` for the site's release state and renders the returned JSON locally; it stores no release state on the workstation. Releases are `active`, `previous`, `building`, `preparing`, or `interrupted`. The deployment phase remains available as detail, but a switched-but-unverified release is reported as `interrupted`, never `active` or `previous`. A `building` or cancellable `interrupted` release can be cancelled with `bonesdeploy site releases kill <release>`; cancellation removes its temporary build context, staged-release state, transient deployment metadata, and unreferenced Compose images. Builds run locally.
 
-BonesRemote holds one OS-backed deployment lock per site. Deploys, cancellations, and site imports use the same stable lock, which lives outside the replaceable site dataset. A deploy or import must not stage or overwrite state while a release is building, preparing, or interrupted. Before staging, BonesRemote validates and safely receives the artifact before any release state is created.
+BonesRemote holds one OS-backed deployment lock per site. Deploys, cancellations, and site imports use the same stable lock, which lives outside the replaceable site dataset. A deploy or import must not stage or overwrite state while an uncommitted release is active or interrupted. Before staging, BonesRemote validates and safely receives the artifact before any release state is created.
 
 Config sync also acquires that lock and refuses interrupted, unverified state.
 Deploy loads its configuration after locking. Separate sync and deploy SSH requests
@@ -76,8 +76,16 @@ commits the release. A post-switch state-write or service failure restores and
 verifies the previous release before cleanup. Failed restoration retains recovery
 evidence rather than clearing the active record.
 
-Deployment state (`deployment.json`, including the active deployment and staged
-release pointer) is written atomically (temp file, fsync, rename, directory fsync)
+The release each committed deployment actually replaced is retained in the
+deployment state after the transient active record clears. Rollback restores
+that recorded release, so `C -> rollback B -> deploy D -> rollback` returns to
+`B`, not to the rejected `C`. Older state without a recorded origin keeps the
+sorted-directory fallback; a recorded origin that has since been pruned makes
+rollback refuse instead of silently selecting a sorted predecessor.
+
+Deployment state (`deployment.json`, including the active deployment, staged
+release pointer, and durable release origins) is written atomically (temp file,
+fsync, rename, directory fsync)
 so a crash or disk-full condition never leaves truncated state that status,
 cancellation, or idle checks cannot parse. Previous `active-deployment.json` and
 `staged-release` files are migrated on first read. If malformed state is found,
@@ -108,7 +116,7 @@ plus four local `BONES_*` values: host, domain, email, and Borg passphrase.
   framework capabilities and answers, build settings, and backup schedule/retention.
 - `LocalEnvironment` preserves application-owned `.env` content and overlays
   `BONES_HOST`, `BONES_DOMAIN`, `BONES_EMAIL`, and `BONES_BORG_PASSPHRASE`.
-- `ProductionEnvironment` is the decrypted `infra/secrets/.env.gpg`, conceptually `.env.production`, published to the host as `shared/.env` by `bonesdeploy secrets push` (which `deploy` also invokes when the remote file is missing). It contains application runtime keys and never `BONES_*` keys.
+- `ProductionEnvironment` is the decrypted `infra/secrets/.env.gpg`, conceptually `.env.production`, published to the host as `shared/.env` by `bonesdeploy secrets push` (which `deploy` also invokes when the remote file is missing). It contains application runtime keys; the shared grammar rejects every `BONES_*` key in this environment.
 
 Public build inputs live in `deployment.build.env` in `infra/config.ron`.
 Framework runtime versions and answers live in `infra/config.ron` under
@@ -208,9 +216,11 @@ root `.env`, runtime environment, credentials, host home, SSH agent, or Docker
 socket.
 
 The local build packages the complete post-build context as a `tar.gz` and
-streams it over SSH with a manifest. BonesRemote checks the site, exact branch
-commit, pinned builder identity, compressed length, and SHA-256 digest before
-extracting bounded relative paths and safe relative symlinks. It then promotes,
+streams it over SSH with a manifest. The manifest declares the source revision,
+which names the release; BonesRemote checks the site, runtime backend,
+compressed length, and SHA-256 digest before extracting bounded relative paths
+and safe relative symlinks. It does not independently compare that declared
+revision with a CLI-supplied commit or verify the builder identity. It then promotes,
 wires shared paths, prepares, seals, activates, restarts, prunes, or rolls back
 through the one shared lifecycle. Production hosts create no native build user,
 cache, rootless container state, or image store, and no failure falls back to a
@@ -274,11 +284,14 @@ bonesdeploy/
 
 ### Framework Packages
 Built-in framework packages live under `crates/bonesdeploy-core/frameworks/<fw>/`
-directories. Each package installs a validated
-`infra/framework/framework.ron` source definition, optional package templates
-under `infra/framework/`, and build or prepare scripts under
-`infra/deployment/`. A local package directory passed to
-`bonesdeploy init --template <directory>` uses the same contract:
+directories. Each package carries a validated `infra/framework/framework.ron`
+source definition, optional package templates under `infra/framework/`, and
+build or prepare scripts under `infra/deployment/`. Initialization embeds the
+selected definition in `infra/config.ron`, materializes package templates under
+`infra/framework/templates/`, and installs build or prepare scripts under
+`infra/deployment/`; it does not install `framework.ron` itself. A local package
+directory passed to `bonesdeploy init --template <directory>` uses the same
+contract:
 
 - `frameworks/laravel/`    → Laravel (PHP + PHP-FPM)
 - `frameworks/django/`     → Django (Python + Gunicorn)
@@ -311,10 +324,9 @@ production gem-source access.
 
 Packages declare typed framework settings, runtime shape, permissions, shared
 paths, services, and deployment assets. They also declare `build_packages`,
-`build_php_extensions`, and `build_corepack` for the local builder. Installed
-definitions written before those fields existed fall back to the built-in
-package's declarations, so an updated BonesDeploy keeps existing projects
-building. The pinned
+`build_php_extensions`, and `build_corepack` for the local builder. Definitions
+written before those fields existed fall back to the built-in package's
+declarations, so an updated BonesDeploy keeps existing projects building. The pinned
 `buildpack-deps:bookworm-curl` builder installs the declared build packages
 before running scripts; Node 25+ also receives `libatomic1` in the builder and
 on native Node servers. Managed runtime installation needs `curl`, CA
@@ -332,8 +344,9 @@ address-family restriction. AppArmor reads only bounded resolver state under
 addons beneath the sealed release; the application owns its Nuxt Content
 database file and BonesDeploy does not migrate it.
 
-Projects materialize managed templates under `infra/templates/` and
-keep the installed package under `infra/framework/`. Rust BonesInfra resolves
+Projects materialize managed templates under `infra/templates/` and keep the
+selected framework definition and answers in `infra/config.ron`; package
+templates, when present, live under `infra/framework/`. Rust BonesInfra resolves
 only these project-local copies. Site setup uses one generic static placeholder
 instead of framework-specific placeholder applications. Custom provisioning is
 temporarily unsupported: new projects do not create `infra/custom/`, and
@@ -475,7 +488,7 @@ Debian/Ubuntu.
   - Native sites are supported. Compose sites require `runtime.compose_port` so nginx remains the origin; application containers are never exposed directly by this feature.
 
 - **rollback**
-  - SSHes into the configured host and runs `bonesremote release rollback --site <project>`, which acquires the site lock and repoints `current` to the previous release without rebuilding, then restarts `<project>.target`. If the restart fails, the original release is restored and restarted.
+  - SSHes into the configured host and runs `bonesremote release rollback --site <project>`, which acquires the site lock and repoints `current` to the release the current release actually replaced without rebuilding, then restarts `<project>.target`. Sorted directory order is only used for older state with no recorded origin; a recorded origin that is no longer retained makes rollback refuse. If the restart fails, the original release is restored and restarted.
 
 - **secrets**
   - Subcommands: `init`, `edit`, `push`.
@@ -518,9 +531,9 @@ Debian/Ubuntu.
 - **release drop-failed**
 	- Deletes a failed staged release and clears staged release state.
 - **release recover**
-	- Quarantines malformed `active-deployment.json` state into the site's `recovery/` directory. It first acquires the site deployment lock, proving no deployment process is alive, so malformed state written by a crash can never wedge status, cancellation, or idle checks while a deploy runs.
+	- Quarantines malformed `deployment.json` state (and any legacy `active-deployment.json` or `staged-release` files) into the site's `recovery/` directory. It first acquires the site deployment lock, proving no deployment process is alive, so malformed state written by a crash can never wedge status, cancellation, or idle checks while a deploy runs.
 - **release rollback**
-	- Acquires the site deployment lock and requires an idle site, then repoints `current` to the previous release. It is transactional: after switching `current`, it restarts and verifies the target, and if verification fails it restores the original release and restarts it before returning an error.
+	- Acquires the site deployment lock and requires an idle site, then repoints `current` to the release the current release actually replaced (using sorted directory order only for older state with no recorded origin). It is transactional: after switching `current`, it restarts and verifies the target, and if verification fails it restores the original release and restarts it before returning an error.
 - **service restart**
 	- Restarts the per-site systemd lifecycle target (`<project>.target`), which restarts all registered site services. Requires root privileges.
 

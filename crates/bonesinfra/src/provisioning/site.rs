@@ -81,6 +81,27 @@ fn add_site_registration(host: &mut DeployHost<'_>, context: &ProvisioningContex
 fn add_directories(host: &mut DeployHost<'_>, context: &ProvisioningContext) -> Result<(), DeployError> {
     let definitions = [
         (
+            "Ensure control-plane root is root-controlled",
+            paths::DEFAULT_CONF_ROOT_PARENT,
+            Some("root"),
+            Some("root"),
+            FileMode::from_bits(0o755),
+        ),
+        (
+            "Ensure root-controlled site configuration directory exists",
+            &context.paths.conf_root,
+            Some("root"),
+            Some(context.runtime_group.as_str()),
+            FileMode::from_bits(0o750),
+        ),
+        (
+            "Ensure runtime-owned maintenance directory exists",
+            &context.paths.maintenance_dir,
+            Some(context.runtime_user.as_str()),
+            Some(context.runtime_group.as_str()),
+            FileMode::from_bits(0o750),
+        ),
+        (
             "Ensure project root parent directory is traversable",
             &context.paths.project_root_parent,
             None,

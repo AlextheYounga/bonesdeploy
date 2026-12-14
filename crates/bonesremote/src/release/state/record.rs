@@ -119,6 +119,9 @@ impl DeploymentRecord {
     pub fn context(&self) -> Option<&str> {
         self.context.as_deref()
     }
+    pub fn previous_release(&self) -> Option<&str> {
+        self.previous_release.as_deref()
+    }
     pub fn set_context(&mut self, context: String) {
         self.context = Some(context);
     }
