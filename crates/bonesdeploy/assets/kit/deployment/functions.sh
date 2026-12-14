@@ -200,7 +200,7 @@ node_ensure_corepack() {
 	installed_version="$(corepack --version 2>/dev/null || true)"
 	if [ "$installed_version" != "$target_version" ]; then
 		log "Installing Corepack ${target_version}..."
-		npm install --global --prefix "$NODE_DIR" "corepack@${target_version}"
+		MISE_SKIP_RESHIM=1 npm install --global --prefix "$NODE_DIR" "corepack@${target_version}"
 	fi
 
 	corepack enable --install-directory "$NODE_DIR/bin" 2>/dev/null || true

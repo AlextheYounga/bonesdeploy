@@ -94,7 +94,7 @@ fn node_build_can_skip_corepack_or_install_it_when_enabled() -> Result<()> {
         fs::create_dir_all(&bin)?;
         for (name, script) in [
             ("node", "#!/bin/sh\necho v24.19.0\n"),
-            ("npm", "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$NPM_LOG\"\n"),
+            ("npm", "#!/bin/sh\nprintf '%s\\n' \"${MISE_SKIP_RESHIM:-unset} $*\" >> \"$NPM_LOG\"\n"),
             ("corepack", "#!/bin/sh\n[ \"$1\" != --version ] || echo 0.0.0\n"),
         ] {
             let path = bin.join(name);
@@ -118,6 +118,9 @@ fn node_build_can_skip_corepack_or_install_it_when_enabled() -> Result<()> {
             .output()?;
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
         assert_eq!(log.exists(), enabled, "Corepack installation did not respect the project setting");
+        if enabled {
+            assert!(fs::read_to_string(&log)?.starts_with("1 install --global "), "Corepack install must skip reshim");
+        }
     }
     Ok(())
 }
