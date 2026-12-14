@@ -45,7 +45,11 @@ mise_export_environment() {
 
 mise_install_runtime() {
 	local tool="$1" version="$2"
-	[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$tool requires an exact X.Y.Z version in config.ron"
+	if [[ "$tool" = node ]]; then
+		node_assert_exact_version "$version"
+	else
+		[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$tool requires an exact X.Y.Z version in config.ron"
+	fi
 	mise_bootstrap
 	# Never discover or execute project mise configuration, hooks, or plugins.
 	(

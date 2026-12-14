@@ -1,6 +1,9 @@
 use anyhow::{Context, Result, anyhow};
 use bonesdeploy_core::config::Runtime;
+use bonesdeploy_core::{mise, names};
 use serde_json::Value;
+use std::process::Command;
+use std::str;
 
 use super::{Args, FrameworkSelection};
 use crate::assets::frameworks::framework_names;
@@ -25,6 +28,16 @@ pub fn collect_framework_config(args: &Args) -> Result<FrameworkSelection> {
     let map = if args.non_interactive {
         collect_non_interactive_answers(&framework, args, &defaults)?
     } else {
+        let mut defaults = defaults;
+        let version = local_node_version();
+        let chosen = match version {
+            Some(version) => {
+                println!("Using local Node.js version {version}.");
+                version
+            }
+            None => prompts::prompt_node_version()?,
+        };
+        defaults.insert(names::NODE_VERSION.to_owned(), Value::String(chosen));
         collect_interactive_answers(&framework, &defaults)?
     };
     Ok(FrameworkSelection { framework: Some(framework), config: map })
@@ -52,14 +65,34 @@ fn collect_non_interactive_answers(
         let parsed = parse_framework_var(raw)?;
         user_vars.insert(parsed.0, parsed.1);
     }
+    if let Some(value) = user_vars.remove(names::NODE_VERSION) {
+        let version = value.as_str().context("node_version must be a string")?;
+        mise::validate_node_version(version)?;
+        user_vars.insert(names::NODE_VERSION.to_owned(), value);
+    }
+    let node_version = user_vars.remove(names::NODE_VERSION);
     framework
         .validate_answers(&user_vars)
         .with_context(|| format!("Invalid --framework-var answers for {framework}"))?;
+    if let Some(version) = node_version {
+        user_vars.insert(names::NODE_VERSION.to_owned(), version);
+    }
     let mut merged = defaults.clone();
     for (key, value) in user_vars {
         merged.insert(key, value);
     }
     Ok(merged)
+}
+
+fn local_node_version() -> Option<String> {
+    let output = Command::new("node").arg("--version").output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let output = str::from_utf8(&output.stdout).ok()?.trim();
+    let version = output.strip_prefix('v').unwrap_or(output);
+    mise::validate_node_version(version).ok()?;
+    Some(version.to_owned())
 }
 
 fn collect_interactive_answers(

@@ -11,6 +11,86 @@ use common::TestEnv;
 
 const INIT_ARGS: &[&str] = &["init", "--non-interactive", "--project-name", "atlas", "--host", "deploy.example.com"];
 
+#[test]
+fn interactive_init_saves_the_local_node_version_for_builds() -> Result<()> {
+    let env = TestEnv::new()?;
+    let bin = env.home().join("bin");
+    fs::create_dir_all(&bin)?;
+    let node = bin.join("node");
+    fs::write(&node, "#!/bin/sh\nprintf 'v26.1.0-rc.1\\n'\n")?;
+    fs::set_permissions(&node, fs::Permissions::from_mode(0o755))?;
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH")?);
+    let output = Command::new(common::binary())
+        .args([
+            "init",
+            "--project-name",
+            "atlas",
+            "--host",
+            "deploy.example.com",
+            "--branch",
+            "main",
+            "--port",
+            "22",
+            "--runtime-backend",
+            "native",
+            "--template",
+            "angular",
+        ])
+        .current_dir(env.repo())
+        .env("HOME", env.home())
+        .env("XDG_CONFIG_HOME", env.home().join(".config"))
+        .env("XDG_DATA_HOME", env.home().join(".local/share"))
+        .env("XDG_CACHE_HOME", env.home().join(".cache"))
+        .env("XDG_STATE_HOME", env.home().join(".local/state"))
+        .env("PATH", path)
+        .output()?;
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let config = bonesdeploy_core::config::load(&env.repo().join(paths::CONFIG_FILE))?;
+    assert_eq!(config.runtime.node_version, "26.1.0-rc.1");
+    assert!(
+        bonesdeploy_core::build_contract::environment(&config, env.repo())?
+            .contains(&("NODE_VERSION".to_owned(), "26.1.0-rc.1".to_owned()))
+    );
+    Ok(())
+}
+
+#[test]
+fn non_interactive_init_accepts_an_explicit_node_version_and_rejects_invalid_versions() -> Result<()> {
+    let env = TestEnv::new()?;
+    let output = env.run(&[
+        "init",
+        "--non-interactive",
+        "--project-name",
+        "atlas",
+        "--host",
+        "deploy.example.com",
+        "--template",
+        "angular",
+        "--framework-var",
+        "node_version=19.2.3",
+    ])?;
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let config = bonesdeploy_core::config::load(&env.repo().join(paths::CONFIG_FILE))?;
+    assert_eq!(config.runtime.node_version, "19.2.3");
+
+    let env = TestEnv::new()?;
+    let output = env.run(&[
+        "init",
+        "--non-interactive",
+        "--project-name",
+        "atlas",
+        "--host",
+        "deploy.example.com",
+        "--template",
+        "angular",
+        "--framework-var",
+        "node_version=latest",
+    ])?;
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("exact X.Y.Z version"));
+    Ok(())
+}
+
 fn init_success(env: &TestEnv) -> Result<()> {
     let output = env.run(INIT_ARGS)?;
     assert!(output.status.success(), "init failed: {}", String::from_utf8_lossy(&output.stderr));

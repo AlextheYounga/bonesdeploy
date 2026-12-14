@@ -115,7 +115,7 @@ fn framework_libraries_are_installed_before_the_managed_runtime_is_validated() -
 
 #[test]
 fn node_25_runtime_provisions_libatomic_before_installing_node() -> Result<()> {
-    for (version, needs_atomic) in [("24.19.0", false), ("25.9.0", true)] {
+    for (version, needs_atomic) in [("24.19.0", false), ("25.9.0", true), ("26.1.0-rc.1", true)] {
         let project = tempfile::tempdir()?;
         let mut config = config("sveltekit");
         config.runtime.node_version = version.into();

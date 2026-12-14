@@ -8,7 +8,11 @@ mise_url="${5:?mise URL required}"
 mise_sha256="${6:?mise checksum required}"
 root="${7:?mise root required}"
 case "$tool" in node | python | ruby) ;; *) exit 1 ;; esac
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+version_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+if [[ "$tool" = node ]]; then
+	version_pattern='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'
+fi
+[[ "$version" =~ $version_pattern ]] || {
 	echo "Runtime version must be an exact X.Y.Z version: $version" >&2
 	exit 1
 }

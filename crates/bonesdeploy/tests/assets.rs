@@ -258,7 +258,7 @@ fn mise_install_uses_the_pinned_binary_and_exact_runtime_version() -> Result<()>
     let status = Command::new("bash")
         .current_dir(temp.path())
         .arg("-c")
-        .arg("source \"$FUNCTIONS_FILE\"\nmise_install_runtime node 1.2.3\n")
+        .arg("source \"$FUNCTIONS_FILE\"\nmise_install_runtime node 1.2.3-rc.1\n")
         .env("FUNCTIONS_FILE", &functions_file)
         .env("BUILD_CACHE_DIR", temp.path().join("cache"))
         .env("FAKE_MISE", &fake_mise)
@@ -268,6 +268,6 @@ fn mise_install_uses_the_pinned_binary_and_exact_runtime_version() -> Result<()>
         .env("PATH", format!("{}:/usr/bin:/bin", fake_bin.display()))
         .status()?;
     assert!(status.success(), "mise fixture installation failed");
-    assert!(temp.path().join("cache/mise/data/installs/node/1.2.3/bin/node").is_file());
+    assert!(temp.path().join("cache/mise/data/installs/node/1.2.3-rc.1/bin/node").is_file());
     Ok(())
 }

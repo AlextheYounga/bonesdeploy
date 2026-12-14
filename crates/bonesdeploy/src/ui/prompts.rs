@@ -5,6 +5,19 @@ use serde_json::Value;
 use crate::config::Bones;
 use crate::frameworks::{Framework, Question, QuestionKind};
 use bonesdeploy_core::config::RuntimeBackend;
+use bonesdeploy_core::mise;
+
+pub fn prompt_node_version() -> Result<String> {
+    loop {
+        let version =
+            Text::new("Node.js version (exact version, e.g. 24.19.0):").prompt().map_err(|err| anyhow!(err))?;
+        let version = version.trim().strip_prefix('v').unwrap_or(version.trim());
+        match mise::validate_node_version(version) {
+            Ok(()) => return Ok(version.to_owned()),
+            Err(error) => eprintln!("{error}"),
+        }
+    }
+}
 
 fn config_default<'a>(
     existing_config: Option<&'a Bones>,

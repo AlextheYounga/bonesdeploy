@@ -162,7 +162,11 @@ fn runtime_installers(variant: &Variant, values: &Values<'_>) -> Result<Vec<Runt
         .map(|installer| match installer {
             Installer::Node { version } | Installer::PythonVersion { version } | Installer::RubyVersion { version } => {
                 let version = values.string(version)?;
-                mise::validate_version(&version)?;
+                if matches!(installer, Installer::Node { .. }) {
+                    mise::validate_node_version(&version)?;
+                } else {
+                    mise::validate_version(&version)?;
+                }
                 Ok(match installer {
                     Installer::Node { .. } => RuntimeInstaller::Node { version },
                     Installer::PythonVersion { .. } => RuntimeInstaller::Python { version },

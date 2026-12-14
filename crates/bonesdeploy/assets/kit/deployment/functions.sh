@@ -143,7 +143,7 @@ node_resolve_version() {
 node_assert_exact_version() {
 	local version="$1"
 
-	if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
 		return
 	fi
 
@@ -164,7 +164,7 @@ node_configure_paths() {
 node_is_installed() {
 	local version="$1"
 
-	[ -x "$NODE_BIN" ] && "$NODE_BIN" --version | grep -qx "v$version"
+	[ -x "$NODE_BIN" ] && "$NODE_BIN" --version | grep -Fxq "v$version"
 }
 
 node_corepack_version() {

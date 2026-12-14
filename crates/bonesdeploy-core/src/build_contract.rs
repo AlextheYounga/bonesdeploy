@@ -116,7 +116,7 @@ pub fn environment(cfg: &Bones, _source_context: &Path) -> Result<Vec<(String, S
         }
         values.push((key.clone(), value.clone()));
     }
-    mise::validate_version(&cfg.runtime.node_version)?;
+    mise::validate_node_version(&cfg.runtime.node_version)?;
     values.push(("NODE_VERSION".to_owned(), cfg.runtime.node_version.clone()));
     if let Some(version) = runtime_version(cfg, names::PHP_VERSION)? {
         values.push(("PHP_VERSION".to_owned(), version));

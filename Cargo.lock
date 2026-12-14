@@ -280,6 +280,7 @@ dependencies = [
  "anyhow",
  "ron",
  "rust-embed",
+ "semver",
  "serde",
  "serde_json",
  "tempfile",

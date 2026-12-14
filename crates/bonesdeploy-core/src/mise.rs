@@ -18,6 +18,13 @@ pub fn validate_version(version: &str) -> Result<()> {
     Ok(())
 }
 
+/// Validates an exact Node.js version, including prereleases.
+pub fn validate_node_version(version: &str) -> Result<()> {
+    semver::Version::parse(version).map(|_| ()).map_err(|_| {
+        anyhow::anyhow!("Node version must be an exact X.Y.Z version (optionally with a prerelease), got '{version}'")
+    })
+}
+
 #[must_use]
 pub fn runtime_root(tool: &str, version: &str) -> String {
     format!("{INSTALLS}/{tool}/{version}")

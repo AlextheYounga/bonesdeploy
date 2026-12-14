@@ -253,6 +253,12 @@ bonesdeploy init --non-interactive --project-name atlas --host deploy.example.co
   --template laravel --framework-var php_version=8.5
 ```
 
+Interactive initialization uses the local `node --version` for the selected
+framework, or asks for an exact version if Node is unavailable. For
+non-interactive initialization, pass `--framework-var node_version=24.19.0`
+to select a version explicitly; otherwise the framework default is used.
+The selected version is saved in `infra/config.ron` for builds and provisioning.
+
 See `bonesdeploy skill doc templates` for every template and its variables.
 For Hono's Node.js starter, use `bonesdeploy init --template hono` and
 follow the [Hono listener setup](crates/bonesdeploy/assets/skill/templates.md#hono).
