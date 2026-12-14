@@ -250,7 +250,7 @@ dependencies = [
 
 [[package]]
 name = "bonesdeploy"
-version = "2.1.4"
+version = "2.1.5"
 dependencies = [
  "anyhow",
  "bonesdeploy-core",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "bonesdeploy-core"
-version = "2.1.4"
+version = "2.1.5"
 dependencies = [
  "anyhow",
  "ron",
@@ -287,7 +287,7 @@ dependencies = [
 
 [[package]]
 name = "bonesinfra"
-version = "2.1.4"
+version = "2.1.5"
 dependencies = [
  "anyhow",
  "bonesdeploy-core",
@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "bonesremote"
-version = "2.1.4"
+version = "2.1.5"
 dependencies = [
  "anyhow",
  "bonesdeploy-core",
@@ -487,7 +487,7 @@ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
 name = "cleancode"
-version = "2.1.4"
+version = "2.1.5"
 dependencies = [
  "syn 2.0.119",
 ]
@@ -904,7 +904,7 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "e2e"
-version = "2.1.4"
+version = "2.1.5"
 dependencies = [
  "anyhow",
  "bonesdeploy-core",
