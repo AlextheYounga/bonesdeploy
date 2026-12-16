@@ -123,7 +123,10 @@ pub fn environment(cfg: &Bones, _source_context: &Path) -> Result<Vec<(String, S
     }
     let (build_packages, build_php_extensions, build_corepack) = match cfg.runtime.backend {
         RuntimeBackend::Docker => (String::new(), String::new(), true),
-        RuntimeBackend::Native => native_build_inputs(cfg)?,
+        RuntimeBackend::Native => {
+            let inputs = native_build_inputs(cfg)?;
+            (inputs.packages.join(" "), inputs.php_extensions.join(" "), inputs.corepack)
+        }
     };
     values.push((variables::BUILD_APT_PACKAGES.to_owned(), build_packages));
     values.push((variables::BUILD_PHP_EXTENSIONS.to_owned(), build_php_extensions));
@@ -142,28 +145,57 @@ pub fn environment(cfg: &Bones, _source_context: &Path) -> Result<Vec<(String, S
     Ok(values)
 }
 
+/// Returns the APT packages a native build must install before its build
+/// scripts run.
+///
+/// # Errors
+/// Returns an error when the installed framework definition is invalid or
+/// does not match the selected template.
+pub fn native_build_packages(cfg: &Bones) -> Result<Vec<String>> {
+    if cfg.runtime.backend.is_docker() {
+        return Ok(Vec::new());
+    }
+    Ok(native_build_inputs(cfg)?.packages)
+}
+
+struct NativeBuildInputs {
+    packages: Vec<String>,
+    php_extensions: Vec<String>,
+    corepack: bool,
+}
+
+impl Default for NativeBuildInputs {
+    fn default() -> Self {
+        Self { packages: Vec::new(), php_extensions: Vec::new(), corepack: true }
+    }
+}
+
 /// Resolves build inputs from the project definition, or a built-in definition
 /// for callers that have not loaded a project config.
 ///
 /// # Errors
 /// Returns an error when the installed definition is invalid, names a
 /// different framework than the selected template, or cannot be read.
-fn native_build_inputs(cfg: &Bones) -> Result<(String, String, bool)> {
+fn native_build_inputs(cfg: &Bones) -> Result<NativeBuildInputs> {
     if let Some(definition) = &cfg.framework {
         definition.validate()?;
         if !cfg.runtime.template.is_empty() && definition.id != cfg.runtime.template {
             bail!("config.ron framework {} does not match selected framework {}", definition.id, cfg.runtime.template);
         }
-        return Ok((
-            definition.build_packages.join(" "),
-            definition.build_php_extensions.join(" "),
-            definition.build_corepack,
-        ));
+        return Ok(NativeBuildInputs {
+            packages: definition.build_packages.clone(),
+            php_extensions: definition.build_php_extensions.clone(),
+            corepack: definition.build_corepack,
+        });
     }
     let Some(definition) = framework::built_in::find(&cfg.runtime.template)? else {
-        return Ok((String::new(), String::new(), true));
+        return Ok(NativeBuildInputs::default());
     };
-    Ok((definition.build_packages.join(" "), definition.build_php_extensions.join(" "), definition.build_corepack))
+    Ok(NativeBuildInputs {
+        packages: definition.build_packages,
+        php_extensions: definition.build_php_extensions,
+        corepack: definition.build_corepack,
+    })
 }
 
 /// Resolves the managed runtime version from project settings and definition.

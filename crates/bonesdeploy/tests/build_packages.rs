@@ -1,6 +1,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result};
@@ -18,14 +18,10 @@ fn project_declared_build_packages_replace_framework_defaults() -> Result<()> {
             FrameworkPackage::built_in(framework)?.materialize(project.path())?;
             let mut definition = FrameworkPackage::built_in(framework)?.definition;
             definition.build_packages = vec![package.to_owned()];
-            let environment = build_environment(definition, project.path())?;
+            let config = config_for(definition);
+            let environment = build_contract::environment(&config, project.path())?;
             assert_eq!(declared(&environment, "BONES_BUILD_APT_PACKAGES")?, package);
-            let log = run_builder_bootstrap(project.path(), package)?;
-            assert_eq!(
-                fs::read_to_string(log)?,
-                format!("update\ninstall -y --no-install-recommends {package}\n"),
-                "{framework} did not install exactly its declared packages"
-            );
+            assert_eq!(build_contract::native_build_packages(&config)?, vec![package.to_owned()]);
         }
     }
     Ok(())
@@ -126,7 +122,7 @@ fn node_build_can_skip_corepack_or_install_it_when_enabled() -> Result<()> {
 }
 
 #[test]
-fn builder_bootstrap_requests_only_the_frameworks_declared_packages() -> Result<()> {
+fn frameworks_declare_only_the_build_packages_they_require() -> Result<()> {
     for (framework, expected) in [
         ("angular", None),
         ("django", None),
@@ -141,27 +137,25 @@ fn builder_bootstrap_requests_only_the_frameworks_declared_packages() -> Result<
         let project = tempfile::tempdir()?;
         FrameworkPackage::built_in(framework)?.materialize(project.path())?;
         let definition = FrameworkPackage::built_in(framework)?.definition;
-        let environment = build_environment(definition, project.path())?;
+        let config = config_for(definition);
+        let environment = build_contract::environment(&config, project.path())?;
         let packages = declared(&environment, "BONES_BUILD_APT_PACKAGES")?;
         assert_eq!(expected, (!packages.is_empty()).then_some(packages), "{framework} default build packages changed");
-        let log = run_builder_bootstrap(project.path(), packages)?;
-        match expected {
-            None => assert!(!log.exists(), "{framework} ran apt despite declaring no build packages"),
-            Some(packages) => assert_eq!(
-                fs::read_to_string(log)?,
-                format!("update\ninstall -y --no-install-recommends {packages}\n"),
-                "{framework}: unexpected apt commands"
-            ),
-        }
+        assert_eq!(build_contract::native_build_packages(&config)?.join(" "), packages);
     }
     Ok(())
 }
 
-fn build_environment(framework: Framework, project: &Path) -> Result<Vec<(String, String)>> {
+fn config_for(framework: Framework) -> Bones {
     let mut config = Bones::for_site("atlas");
     config.runtime.template = framework.id.clone();
     config.build.env = framework.build_env.clone();
     config.framework = Some(framework);
+    config
+}
+
+fn build_environment(framework: Framework, project: &Path) -> Result<Vec<(String, String)>> {
+    let config = config_for(framework);
     build_contract::environment(&config, project)
 }
 
@@ -171,25 +165,4 @@ fn declared<'a>(environment: &'a [(String, String)], key: &str) -> Result<&'a st
         .find(|(name, _)| name == key)
         .map(|(_, value)| value.as_str())
         .with_context(|| format!("missing {key} environment"))
-}
-
-/// Runs the builder bootstrap with a recording `apt-get` and returns the log
-/// path, which does not exist when the bootstrap installed nothing.
-fn run_builder_bootstrap(project: &Path, packages: &str) -> Result<PathBuf> {
-    let bin = project.join("bin");
-    fs::create_dir_all(&bin)?;
-    let apt = bin.join("apt-get");
-    fs::write(&apt, "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$APT_LOG\"\n")?;
-    fs::set_permissions(&apt, fs::Permissions::from_mode(0o755))?;
-    let log = project.join("apt.log");
-    let output = Command::new("bash")
-        .arg("-c")
-        .arg(include_str!("../src/build/bootstrap.sh"))
-        .current_dir(project)
-        .env("BONES_BUILD_APT_PACKAGES", packages)
-        .env("APT_LOG", &log)
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-        .output()?;
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    Ok(log)
 }

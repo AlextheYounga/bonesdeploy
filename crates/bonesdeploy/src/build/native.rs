@@ -29,6 +29,7 @@ pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> R
     let cache = local_cache_path(&config.project_name);
     fs::create_dir_all(&cache).with_context(|| format!("Failed to create local build cache {}", cache.display()))?;
     let environment = build_contract::environment(config, source)?;
+    let build_packages = build_contract::native_build_packages(config)?;
     let ownership = mount_ownership(source)?;
     let input = ContainerStart {
         source,
@@ -41,9 +42,7 @@ pub fn build(config: &Bones, context: &BuildContext, docker: &DockerClient) -> R
     };
     let mut container = BuildContainer::start(&input, docker)?;
     let build_result = (|| {
-        let mut bootstrap = NamedTempFile::new().context("Failed to create builder bootstrap script")?;
-        bootstrap.write_all(include_bytes!("bootstrap.sh"))?;
-        container.run_script(bootstrap.path(), timeout)?;
+        container.install_build_packages(&build_packages, timeout)?;
         for script in scripts {
             let name = script.file_name().and_then(|value| value.to_str()).unwrap_or("<unknown>");
             println!("Running local build script {name}...");
@@ -238,6 +237,31 @@ impl<'a> BuildContainer<'a> {
         })
     }
 
+    fn install_build_packages(&mut self, packages: &[String], timeout: Option<u64>) -> Result<()> {
+        if packages.is_empty() {
+            return Ok(());
+        }
+        let mut update = self.docker.command()?;
+        update.current_dir(&self.source).args(["exec", &self.name, "apt-get", "update"]);
+        self.run_command(update, "update apt package index in local build container", timeout)?;
+
+        let mut install = self.docker.command()?;
+        install
+            .current_dir(&self.source)
+            .args([
+                "exec",
+                "-e",
+                "DEBIAN_FRONTEND=noninteractive",
+                &self.name,
+                "apt-get",
+                "install",
+                "-y",
+                "--no-install-recommends",
+            ])
+            .args(packages);
+        self.run_command(install, "install declared build packages in local build container", timeout)
+    }
+
     fn run_script(&mut self, script: &Path, timeout: Option<u64>) -> Result<()> {
         let script_input =
             fs::File::open(script).with_context(|| format!("Failed to open build script {}", script.display()))?;
@@ -246,7 +270,11 @@ impl<'a> BuildContainer<'a> {
             .current_dir(&self.source)
             .args(["exec", "-i", &self.name, "bash", "-c", "umask 0002; exec bash -s"])
             .stdin(script_input);
-        let result = command::run(command, &format!("execute build script {}", script.display()), timeout);
+        self.run_command(command, &format!("execute build script {}", script.display()), timeout)
+    }
+
+    fn run_command(&mut self, command: Command, action: &str, timeout: Option<u64>) -> Result<()> {
+        let result = command::run(command, action, timeout);
         if let Err(error) = result {
             if command::timed_out(&error) {
                 self.usable = false;

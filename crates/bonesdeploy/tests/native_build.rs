@@ -37,10 +37,34 @@ fn native_builder_reuses_one_root_container_and_restores_mount_ownership() -> Re
     let commands = fs::read_to_string(docker_log)?;
     assert!(!commands.contains("--user"), "build command must retain container root: {commands}");
     assert_eq!(commands.lines().filter(|line| line.starts_with("run --detach ")).count(), 1, "{commands}");
-    // The bootstrap plus both fixture build scripts run in that one container.
-    assert_eq!(commands.lines().filter(|line| line.starts_with("exec -i ")).count(), 3, "{commands}");
+    // Both fixture build scripts run in that one container.
+    assert_eq!(commands.lines().filter(|line| line.starts_with("exec -i ")).count(), 2, "{commands}");
+    assert!(!commands.contains("apt-get"), "unexpected package installation: {commands}");
     assert!(commands.contains("find -P /workspace/source /workspace/cache -exec chown -h"));
     assert!(commands.lines().any(|line| line.starts_with("rm --force bonesdeploy-build-")), "{commands}");
+    Ok(())
+}
+
+#[test]
+fn native_builder_installs_declared_build_packages_through_docker_exec() -> Result<()> {
+    let (output, commands, _) = run_native_helper_with_framework("success", "hono")?;
+
+    anyhow::ensure!(output.status.success(), "helper failed: {}", String::from_utf8_lossy(&output.stderr));
+    let lines = commands.lines().collect::<Vec<_>>();
+    let update = lines
+        .iter()
+        .position(|line| line.starts_with("exec ") && line.ends_with(" apt-get update"))
+        .context("build package index update was not executed")?;
+    let install = lines
+        .iter()
+        .position(|line| {
+            line.starts_with("exec -e DEBIAN_FRONTEND=noninteractive ")
+                && line.ends_with(" apt-get install -y --no-install-recommends build-essential python3")
+        })
+        .context("declared build packages were not installed")?;
+    let first_script =
+        lines.iter().position(|line| line.starts_with("exec -i ")).context("build script was not run")?;
+    assert!(update < install && install < first_script, "package setup order was incorrect: {commands}");
     Ok(())
 }
 
@@ -127,6 +151,10 @@ fn native_builder_helper() -> Result<()> {
     }
     let mut config = Bones::for_site("native-root-test");
     config.branch = "main".into();
+    if let Ok(framework) = env::var("BONESDEPLOY_NATIVE_FRAMEWORK") {
+        config.runtime.template = framework.clone();
+        config.framework = Some(bonesdeploy_core::framework::built_in::definition(&framework)?);
+    }
     let scenario = env::var("BONESDEPLOY_NATIVE_SCENARIO").unwrap_or_else(|_| "success".into());
     if scenario == "timeout" {
         config.build.timeout_seconds = 1;
@@ -151,6 +179,17 @@ fn run_native_helper(scenario: &str) -> Result<(Output, String)> {
 }
 
 fn run_native_helper_with_error_log(scenario: &str) -> Result<(Output, String, String)> {
+    run_native_helper_with_optional_framework(scenario, None)
+}
+
+fn run_native_helper_with_framework(scenario: &str, framework: &str) -> Result<(Output, String, String)> {
+    run_native_helper_with_optional_framework(scenario, Some(framework))
+}
+
+fn run_native_helper_with_optional_framework(
+    scenario: &str,
+    framework: Option<&str>,
+) -> Result<(Output, String, String)> {
     let project = tempfile::tempdir()?;
     initialize_project(project.path())?;
     let tools = tempfile::tempdir()?;
@@ -159,7 +198,8 @@ fn run_native_helper_with_error_log(scenario: &str) -> Result<(Output, String, S
     let removal_count = tools.path().join("removal-count");
     write_fake_docker(tools.path())?;
     let path = format!("{}:{}", tools.path().display(), env::var("PATH").unwrap_or_default());
-    let output = Command::new(env::current_exe()?)
+    let mut command = Command::new(env::current_exe()?);
+    command
         .args(["--exact", "native_builder_helper", "--nocapture"])
         .current_dir(project.path())
         .env("BONESDEPLOY_NATIVE_BUILD_HELPER", "1")
@@ -168,9 +208,11 @@ fn run_native_helper_with_error_log(scenario: &str) -> Result<(Output, String, S
         .env("DOCKER_LOG", &docker_log)
         .env("REMOVAL_COUNT", &removal_count)
         .env("PATH", path)
-        .env("XDG_CACHE_HOME", tools.path().join("cache"))
-        .output()
-        .context("run native build helper")?;
+        .env("XDG_CACHE_HOME", tools.path().join("cache"));
+    if let Some(framework) = framework {
+        command.env("BONESDEPLOY_NATIVE_FRAMEWORK", framework);
+    }
+    let output = command.output().context("run native build helper")?;
     Ok((output, fs::read_to_string(docker_log)?, fs::read_to_string(error_log).unwrap_or_default()))
 }
 
