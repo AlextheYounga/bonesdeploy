@@ -166,7 +166,7 @@ fn add_static(
         host,
         context,
         "Validate nginx configuration with static config",
-        &format!("nginx -t -c {}", escaped(&context.paths.site_nginx_config)?),
+        &format!("nginx -t -c {}", escaped(&context.paths.site_nginx_config)),
     )
 }
 
@@ -271,11 +271,11 @@ fn run_as_runtime(
         name,
         &format!(
             "runuser -u {} -- sh -lc {}",
-            escaped(&context.runtime_user)?,
+            escaped(&context.runtime_user),
             escaped(&format!(
                 "cd {} && HOME=$(getent passwd {} | cut -d: -f6) XDG_CONFIG_HOME=$HOME/.config PATH={RUNTIME_COMMAND_PATH} {command}",
                 context.paths.current, context.runtime_user,
-            ))?
+            ))
         ),
     )
 }

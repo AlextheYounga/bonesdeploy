@@ -3,10 +3,10 @@ use bonesdeploy_core::names;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use bonesremote::commands::doctor::security::evaluators::{
+use bonesremote::inspection::security::evaluators::{
     evaluate_active_release, evaluate_privileged_path, evaluate_privileged_path_except,
 };
-use bonesremote::commands::doctor::security::types::{
+use bonesremote::inspection::security::types::{
     Account, CurrentState, FileKind, FileNode, PathTree, ReleaseEvidence, Status,
 };
 

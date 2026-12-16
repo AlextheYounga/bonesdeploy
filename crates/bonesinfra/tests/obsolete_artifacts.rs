@@ -20,7 +20,7 @@ fn entry(path: impl Into<String>, kind: ArtifactKind) -> RemoteEntry {
 
 #[test]
 fn obsolete_plan_reports_undeclared_project_units_and_configuration() -> Result<()> {
-    let (context, project) = context()?;
+    let (context, _) = context()?;
     let entries = vec![
         entry("/etc/systemd/system/example-oldworker.service", ArtifactKind::File),
         entry("/etc/systemd/system/example.target.requires/example-oldworker.service", ArtifactKind::Link),
@@ -28,7 +28,7 @@ fn obsolete_plan_reports_undeclared_project_units_and_configuration() -> Result<
         entry("/etc/nginx/sites-available/example-legacy.conf", ArtifactKind::Link),
     ];
 
-    let plan = obsolete_deletion_plan(&context, project.path(), &entries)?;
+    let plan = obsolete_deletion_plan(&context, &entries)?;
 
     let paths = plan.artifacts.iter().map(|artifact| artifact.path.as_str()).collect::<Vec<_>>();
     assert_eq!(
@@ -47,7 +47,7 @@ fn obsolete_plan_reports_undeclared_project_units_and_configuration() -> Result<
 
 #[test]
 fn obsolete_plan_keeps_declared_tunnel_backup_control_plane_and_shared_material() -> Result<()> {
-    let (context, project) = context()?;
+    let (context, _) = context()?;
     let entries = vec![
         entry(context.paths.nginx_site_available.clone(), ArtifactKind::File),
         entry(context.paths.nginx_site_enabled.clone(), ArtifactKind::Link),
@@ -62,7 +62,7 @@ fn obsolete_plan_keeps_declared_tunnel_backup_control_plane_and_shared_material(
         entry(format!("/etc/letsencrypt/live/{}/fullchain.pem", context.domain), ArtifactKind::Link),
     ];
 
-    let plan = obsolete_deletion_plan(&context, project.path(), &entries)?;
+    let plan = obsolete_deletion_plan(&context, &entries)?;
 
     assert!(plan.artifacts.is_empty(), "{:?}", plan.artifacts);
     assert!(plan.services.is_empty());
@@ -71,7 +71,7 @@ fn obsolete_plan_keeps_declared_tunnel_backup_control_plane_and_shared_material(
 
 #[test]
 fn obsolete_plan_ignores_unrelated_host_artifacts_and_other_projects() -> Result<()> {
-    let (context, project) = context()?;
+    let (context, _) = context()?;
     let entries = vec![
         entry(format!("{}/nginx.service", paths::ETC_SYSTEMD_SYSTEM), ArtifactKind::File),
         entry("/etc/systemd/system/other-oldworker.service", ArtifactKind::File),
@@ -81,7 +81,7 @@ fn obsolete_plan_ignores_unrelated_host_artifacts_and_other_projects() -> Result
         entry("/var/www/example/index.html", ArtifactKind::File),
     ];
 
-    let plan = obsolete_deletion_plan(&context, project.path(), &entries)?;
+    let plan = obsolete_deletion_plan(&context, &entries)?;
 
     assert!(plan.artifacts.is_empty(), "{:?}", plan.artifacts);
     Ok(())
@@ -89,10 +89,10 @@ fn obsolete_plan_ignores_unrelated_host_artifacts_and_other_projects() -> Result
 
 #[test]
 fn obsolete_plan_never_removes_directories_even_inside_a_managed_path() -> Result<()> {
-    let (context, project) = context()?;
+    let (context, _) = context()?;
     let entries = vec![entry("/srv/conf/example/legacy-directory", ArtifactKind::Directory)];
 
-    let plan = obsolete_deletion_plan(&context, project.path(), &entries)?;
+    let plan = obsolete_deletion_plan(&context, &entries)?;
 
     assert!(plan.artifacts.is_empty(), "{:?}", plan.artifacts);
     Ok(())
@@ -100,10 +100,10 @@ fn obsolete_plan_never_removes_directories_even_inside_a_managed_path() -> Resul
 
 #[test]
 fn obsolete_plan_round_trips_through_persisted_json() -> Result<()> {
-    let (context, project) = context()?;
+    let (context, _) = context()?;
     let entries = vec![entry("/etc/systemd/system/example-oldworker.service", ArtifactKind::File)];
 
-    let plan = obsolete_deletion_plan(&context, project.path(), &entries)?;
+    let plan = obsolete_deletion_plan(&context, &entries)?;
 
     assert_eq!(DeletionPlan::parse(&plan.to_json()?, &context)?, plan);
     Ok(())

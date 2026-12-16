@@ -115,7 +115,7 @@ pub async fn apply_obsolete_cleanup(
 fn stop_services(host: &mut DeployHost<'_>, plan: &DeletionPlan) -> Result<(), DeployError> {
     for service in &plan.services {
         if service.owner == "tunnel" || service.owner == OBSOLETE_OWNER {
-            let unit = escaped(&service.unit)?;
+            let unit = escaped(&service.unit);
             shell(
                 host,
                 &format!("Stop and disable {} when installed", service.name),
@@ -142,7 +142,7 @@ fn remove_artifacts(host: &mut DeployHost<'_>, plan: &DeletionPlan) -> Result<()
             input.recursive = true;
             directory(host, &name, input)?;
         } else {
-            shell(host, &name, &format!("rm -f -- {}", escaped(&artifact.path)?))?;
+            shell(host, &name, &format!("rm -f -- {}", escaped(&artifact.path)))?;
         }
     }
     Ok(())

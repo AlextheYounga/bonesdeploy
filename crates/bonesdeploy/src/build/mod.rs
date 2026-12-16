@@ -52,20 +52,3 @@ fn native_build_scripts(config: &Bones, source: &Path) -> Result<Option<(PathBuf
     }
     Ok(scripts)
 }
-
-#[cfg(test)]
-mod tests {
-    use bonesdeploy_core::config::Bones;
-
-    use super::environment_file_prefix;
-
-    #[test]
-    fn environment_file_prefix_identifies_project_and_source_revision() {
-        let config = Bones::for_site("atlas");
-
-        assert_eq!(
-            environment_file_prefix("build", &config, "0123456789abcdef"),
-            "bonesdeploy-build-env-atlas-0123456789abcdef-"
-        );
-    }
-}

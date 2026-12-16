@@ -9,22 +9,32 @@ use tokio::io::{DuplexStream, duplex};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep};
 
-use crate::infra::ssh;
+use super::ssh;
 
 /// How long the CLI waits for the remote guard to prove it holds the lock.
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
 const READY_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
-/// The site's release deployment lock, held across the runtime switch.
+/// The site's release deployment lock, held across a CLI-driven switch.
 ///
 /// BonesRemote owns this lock through `DeploymentLock::acquire`. No BonesRemote
 /// command holds it for an external CLI phase, so the CLI acquires the same
 /// lock file with `flock` through a dedicated SSH channel and keeps that
 /// channel open for the duration of the switch. The channel closing is what
 /// releases the lock, so a crashed or killed CLI cannot strand it.
-pub(super) struct SiteDeploymentLock {
+pub struct SiteDeploymentLock {
     writer: Option<DuplexStream>,
     hold: Option<JoinHandle<Result<()>>>,
+}
+
+/// The remote guard command and the readiness marker it creates.
+///
+/// The guard takes the lock non-blockingly, prints the busy message on stderr
+/// when another deployment holds it, signals readiness by creating the marker,
+/// and releases the lock when the CLI closes the guard's stdin.
+pub struct SiteLockGuard {
+    pub command: String,
+    pub marker: String,
 }
 
 impl SiteDeploymentLock {
@@ -34,21 +44,19 @@ impl SiteDeploymentLock {
     /// Returns an error when the privileged SSH connection fails, another
     /// deployment already holds the lock, or the guard cannot confirm holding
     /// it before [`READY_TIMEOUT`].
-    pub(super) async fn acquire(config: &Bones) -> Result<Self> {
+    pub async fn acquire(config: &Bones) -> Result<Self> {
         let site = config.project_name.clone();
-        let lock = deployment_lock_path(&site);
-        let marker = marker_path(&site);
-        let command = hold_command(&site, &lock, &marker);
+        let guard = guard_command(&site);
         let session = ssh::SshTransport::connect_privileged(config)
             .await
             .context("Failed to connect as the privileged remote user to acquire the site deployment lock")?;
         let (reader, writer) = duplex(64);
-        let hold = tokio::spawn(async move { session.stream_cmd_with_reader(&command, &[], reader).await });
+        let hold = tokio::spawn(async move { session.stream_cmd_with_reader(&guard.command, &[], reader).await });
 
         let probe = ssh::SshTransport::connect_privileged(config)
             .await
             .context("Failed to connect as the privileged remote user to confirm the site deployment lock")?;
-        let ready = wait_until_locked(&probe, &marker, &hold).await;
+        let ready = wait_until_locked(&probe, &guard.marker, &hold).await;
         let _ = probe.close().await;
 
         if let Err(error) = ready {
@@ -64,7 +72,7 @@ impl SiteDeploymentLock {
     ///
     /// # Errors
     /// Returns an error when the guard process failed while holding the lock.
-    pub(super) async fn release(mut self) -> Result<()> {
+    pub async fn release(mut self) -> Result<()> {
         drop(self.writer.take());
         let Some(hold) = self.hold.take() else {
             return Ok(());
@@ -74,8 +82,26 @@ impl SiteDeploymentLock {
     }
 }
 
-fn deployment_lock_path(site: &str) -> String {
-    paths::deployment_lock_path(&paths::bonesremote_sites_root(), site).display().to_string()
+/// Composes the remote guard command for one site.
+///
+/// The command embeds the shared deployment lock path from
+/// [`paths::deployment_lock_path`], so the CLI holds the very lock BonesRemote
+/// uses for site deployments.
+#[must_use]
+pub fn guard_command(site: &str) -> SiteLockGuard {
+    let lock = paths::deployment_lock_path(&paths::bonesremote_sites_root(), site).display().to_string();
+    let marker = marker_path(site);
+    let busy = ssh::shell_quote(&format!("Another deployment is running for {site}."));
+    let lock = ssh::shell_quote(&lock);
+    let marker_quoted = ssh::shell_quote(&marker);
+    SiteLockGuard {
+        command: format!(
+            "set -eu; mkdir -p \"$(dirname {lock})\"; rm -f {marker_quoted}; exec 9>>{lock}; \
+             if ! flock -n 9; then printf '%s\\n' {busy} >&2; exit 1; fi; \
+             : > {marker_quoted}; cat >/dev/null; rm -f {marker_quoted}"
+        ),
+        marker,
+    }
 }
 
 fn marker_path(site: &str) -> String {
@@ -86,17 +112,6 @@ fn marker_path(site: &str) -> String {
         "{}/bonesdeploy-{site}-rebuild-{}-{stamp}-{attempt}.lock-ready",
         paths::RUNTIME_SOCKET_PARENT,
         process::id()
-    )
-}
-
-fn hold_command(site: &str, lock: &str, marker: &str) -> String {
-    let lock = ssh::shell_quote(lock);
-    let marker = ssh::shell_quote(marker);
-    let busy = ssh::shell_quote(&format!("Another deployment is running for {site}."));
-    format!(
-        "set -eu; mkdir -p \"$(dirname {lock})\"; rm -f {marker}; exec 9>>{lock}; \
-         if ! flock -n 9; then printf '%s\\n' {busy} >&2; exit 1; fi; \
-         : > {marker}; cat >/dev/null; rm -f {marker}"
     )
 }
 
@@ -114,32 +129,5 @@ async fn wait_until_locked(probe: &ssh::SshTransport, marker: &str, hold: &JoinH
             bail!("Timed out waiting for the site deployment lock");
         }
         sleep(READY_POLL_INTERVAL).await;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{deployment_lock_path, hold_command, marker_path};
-
-    #[test]
-    fn deployment_lock_path_matches_the_bonesremote_site_lock() {
-        assert_eq!(deployment_lock_path("atlas"), "/root/.config/bonesremote/sites/.atlas.deployment.lock");
-    }
-
-    #[test]
-    fn hold_command_uses_a_non_blocking_flock_on_the_site_lock_and_closes_on_stdin_eof() {
-        let command = hold_command("atlas", "/root/.config/bonesremote/sites/.atlas.deployment.lock", "/run/marker");
-        assert!(command.contains("flock -n 9"));
-        assert!(command.contains("cat >/dev/null"));
-        assert!(command.contains("Another deployment is running for atlas."));
-    }
-
-    #[test]
-    fn marker_path_is_unique_per_attempt_inside_the_runtime_directory() {
-        let first = marker_path("atlas");
-        let second = marker_path("atlas");
-        assert!(first.starts_with("/run/bonesdeploy-atlas-rebuild-"));
-        assert!(first.ends_with(".lock-ready"));
-        assert_ne!(first, second);
     }
 }

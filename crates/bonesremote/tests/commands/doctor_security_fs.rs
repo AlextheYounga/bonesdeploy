@@ -3,8 +3,8 @@ use bonesdeploy_core::names;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use bonesremote::commands::doctor::security::fs::{Authority, account_can_modify};
-use bonesremote::commands::doctor::security::types::{Account, FileKind, FileNode, PathTree};
+use bonesremote::inspection::security::fs::{Authority, account_can_modify};
+use bonesremote::inspection::security::types::{Account, FileKind, FileNode, PathTree};
 
 fn account() -> Account {
     Account {

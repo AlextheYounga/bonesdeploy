@@ -92,11 +92,11 @@ fn rails_service_keeps_excluded_bundler_groups_out_of_runtime_resolution() -> Re
     config.framework = built_in::find("rails")?;
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
-    let RuntimePlan::Server(plan) = frameworks::plan(&context, project.path())? else {
+    let RuntimePlan::Server(plan) = frameworks::plan(&context)? else {
         return Err(anyhow::anyhow!("Rails must provision a service runtime"));
     };
     assert!(
-        plan.command.contains("BUNDLE_WITHOUT=development:test"),
+        plan.command.contains("BUNDLE_WITHOUT='development:test'"),
         "Puma must exclude development and test bundles at runtime: {}",
         plan.command
     );

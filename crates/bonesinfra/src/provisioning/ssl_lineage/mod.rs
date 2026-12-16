@@ -17,7 +17,7 @@ use rustinfra::facts::FactExecutor;
 use rustinfra::facts::files::{FindInFile, FindInFileInput};
 use rustinfra::facts::server::Command as CommandFact;
 
-use crate::shell_quote;
+use bonesdeploy_core::shell_quote;
 
 mod deletion;
 mod router;
@@ -65,7 +65,7 @@ impl SslLineage {
 /// Returns an error for an invalid domain or a path that cannot be shell-quoted.
 pub fn lineage_check_command(certificate: &str, key: &str, domain: &str) -> Result<String, BoxError> {
     validate_domain(domain)?;
-    Ok(certificate_check_command(&shell_quote::quote(certificate)?, &shell_quote::quote(key)?, domain))
+    Ok(certificate_check_command(&shell_quote::quote(certificate), &shell_quote::quote(key), domain))
 }
 
 fn certificate_key_pair_command(certificate: &str, key: &str) -> String {
@@ -76,8 +76,8 @@ fn certificate_key_pair_command(certificate: &str, key: &str) -> String {
     )
 }
 
-pub(super) fn certificate_key_pair_check(certificate: &str, key: &str) -> Result<String, BoxError> {
-    Ok(certificate_key_pair_command(&shell_quote::quote(certificate)?, &shell_quote::quote(key)?))
+pub(super) fn certificate_key_pair_check(certificate: &str, key: &str) -> String {
+    certificate_key_pair_command(&shell_quote::quote(certificate), &shell_quote::quote(key))
 }
 
 fn certificate_check_command(certificate: &str, key: &str, domain: &str) -> String {
@@ -123,7 +123,7 @@ pub(crate) async fn resolve_usable(facts: &FactExecutor<'_>, domain: &str) -> Re
 
 async fn top_level_names(facts: &FactExecutor<'_>, root: &str) -> Result<Vec<String>, BoxError> {
     let command =
-        format!("find {} -mindepth 1 -maxdepth 1 -printf '%f\\n' 2>/dev/null || true", shell_quote::quote(root)?,);
+        format!("find {} -mindepth 1 -maxdepth 1 -printf '%f\\n' 2>/dev/null || true", shell_quote::quote(root),);
     let output = facts.get(&CommandFact, &command).await?;
     Ok(output
         .into_iter()

@@ -39,7 +39,7 @@ fn deletion_stops_services_before_removing_deepest_artifacts() -> Result<()> {
     let runtime = ProvisioningRuntime::new(&context.server)?;
     let project = tempfile::tempdir()?;
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let plan = DeletionPlan::resolve(&context, project.path())?;
+    let plan = DeletionPlan::resolve(&context)?;
     let deploy = prepare_site_delete(&runtime, &context, &plan)?;
     let names = names(&deploy);
 
@@ -61,7 +61,7 @@ fn deletion_does_not_declare_individual_certbot_files_and_runs_lineage_cleanup_l
     let runtime = ProvisioningRuntime::new(&context.server)?;
     let project = tempfile::tempdir()?;
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let plan = DeletionPlan::resolve(&context, project.path())?;
+    let plan = DeletionPlan::resolve(&context)?;
     assert!(
         !plan.artifacts.iter().any(|artifact| artifact.path.starts_with(paths::ETC_LETSENCRYPT_LIVE)),
         "{:?}",
@@ -83,7 +83,7 @@ async fn run_deletion(sans: &str, nginx_reference: &str) -> Result<Vec<String>> 
     let runtime = ProvisioningRuntime::new(&context.server)?;
     let project = tempfile::tempdir()?;
     bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let plan = DeletionPlan::resolve(&context, project.path())?;
+    let plan = DeletionPlan::resolve(&context)?;
     let deploy = prepare_site_delete(&runtime, &context, &plan)?;
 
     let connector = Arc::new(RecordingConnector::default());
@@ -122,7 +122,7 @@ async fn run_deletion(sans: &str, nginx_reference: &str) -> Result<Vec<String>> 
 async fn deletion_uses_certbot_to_remove_only_an_exclusive_site_owned_lineage() -> Result<()> {
     let commands = run_deletion("DNS:app.example.com", "clear").await?;
     assert!(
-        commands.iter().any(|command| command == "certbot delete --non-interactive --cert-name app.example.com"),
+        commands.iter().any(|command| command == "certbot delete --non-interactive --cert-name 'app.example.com'"),
         "{commands:?}"
     );
     assert!(!commands.iter().any(|command| command.starts_with("rm -f -- '/etc/letsencrypt/live/")), "{commands:?}");

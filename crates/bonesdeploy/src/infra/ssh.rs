@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 use bonesdeploy_core::config::{default_deploy_user, parse_port};
+pub use bonesdeploy_core::shell_quote::quote as shell_quote;
 use openssh::{Session, SessionBuilder, Stdio};
 use tokio::io::{self as tokio_io, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::time::{Instant, timeout, timeout_at};
@@ -230,10 +231,6 @@ impl SshTransport {
         .map_err(|_| anyhow!("SSH operation timed out"))?
         .context("SSH transport failed while starting remote command")
     }
-}
-
-pub fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
 }
 
 fn take_stdin(child: &mut openssh::RemoteChild<'_>) -> Result<openssh::ChildStdin> {

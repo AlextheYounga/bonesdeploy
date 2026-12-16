@@ -4,7 +4,7 @@ use std::process::Command;
 
 use bonesdeploy_core::paths;
 
-use crate::commands::doctor::security::types::Account;
+use crate::inspection::security::types::Account;
 
 pub(crate) fn collect_accounts() -> Result<BTreeMap<String, Account>, String> {
     let passwd =

@@ -1,13 +1,17 @@
-use bonesdeploy_core::names;
+//! Built-in framework runtime plans: install ordering, representative
+//! behavior, and the plan details products rely on.
 
-use std::fs;
+use bonesdeploy_core::names;
 
 use anyhow::Result;
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
-use bonesdeploy_core::framework::{Framework, Installer, RuntimeCapability, built_in};
+use bonesdeploy_core::framework::{Installer, RuntimeCapability, built_in};
 use bonesinfra::frameworks;
 use bonesinfra::provisioning::{ProvisioningPlan, prepare_runtime, prepare_site_setup};
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
+
+#[path = "runtime_plan/definition.rs"]
+mod definition;
 
 fn names(plan: &ProvisioningPlan) -> Vec<String> {
     plan.operation_names()
@@ -19,81 +23,6 @@ fn config(framework: &str) -> Bones {
     config.runtime.template = framework.to_owned();
     config.framework = built_in::find(framework).ok().flatten();
     config
-}
-
-#[test]
-fn provisions_unknown_static_framework_from_config_definition() -> Result<()> {
-    let project = tempfile::tempdir()?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
-    fs::write(
-        &definition,
-        r#"Framework(
-    schema: 1,
-    id: "acme",
-    name: "Acme",
-    variants: [(web_root: "public", web: Static)],
-)"#,
-    )?;
-    let mut config = config("acme");
-    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
-    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let context = ProvisioningContext::from_bones(&config)?;
-    let runtime = ProvisioningRuntime::new(&context.server)?;
-
-    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
-
-    assert!(operations.iter().any(|name| name == "Deploy per-site static nginx config"));
-    assert!(!operations.iter().any(|name| name.contains("placeholder server")));
-    Ok(())
-}
-
-// doc: docs/specs/feature/extensible-framework-packages.md#prepares-an-unknown-framework-from-its-installed-definition
-#[test]
-fn provisions_unknown_service_framework_from_config_definition() -> Result<()> {
-    let project = tempfile::tempdir()?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
-    fs::write(
-        &definition,
-        r#"Framework(
-    schema: 1,
-    id: "acme-server",
-    name: "Acme Server",
-    defaults: (values: {"runtime_node": String("22.1.0")}),
-    variants: [(
-        web_root: "public",
-        install: [Node(version: "runtime_node")],
-        web: Proxy(service: "app", template: None),
-        services: [(
-            name: "app",
-            label: "Acme app",
-            command: (executable: "{node}", arguments: ["server.js"]),
-            listener: Unix(name: "app.sock"),
-            executable_paths: ["{node}"],
-        ), (
-            name: "worker",
-            label: "Acme background worker",
-            command: (executable: "{node}", arguments: ["worker.js"]),
-            listener: None,
-            executable_paths: ["{node}"],
-        )],
-    )],
-)"#,
-    )?;
-    let mut config = config("acme-server");
-    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
-    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let context = ProvisioningContext::from_bones(&config)?;
-    let runtime = ProvisioningRuntime::new(&context.server)?;
-
-    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
-
-    assert!(operations.iter().any(|name| name == "Install managed node 22.1.0"));
-    assert!(operations.iter().any(|name| name == "Validate managed node as runtime user"));
-    assert!(operations.iter().any(|name| name == "Deploy app systemd service"));
-    assert!(operations.iter().any(|name| name == "Deploy worker systemd service"));
-    Ok(())
 }
 
 #[test]
@@ -135,149 +64,10 @@ fn node_25_runtime_provisions_libatomic_before_installing_node() -> Result<()> {
 }
 
 #[test]
-fn provisions_django_snapshots_from_the_framework_default() -> Result<()> {
-    let project = tempfile::tempdir()?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
-    fs::write(
-        &definition,
-        r#"Framework(
-    schema: 1,
-    id: "django",
-    name: "Django",
-    variants: [(
-        web_root: "public",
-        install: [Python],
-        web: Proxy(service: "app", template: None),
-        services: [(
-            name: "app",
-            label: "Acme app",
-            command: (executable: "{python}"),
-            listener: Unix(name: "app.sock"),
-            executable_paths: ["{python}"],
-        )],
-    )],
-)"#,
-    )?;
-    let mut config = config("django");
-    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
-    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
-    let context = ProvisioningContext::from_bones(&config)?;
-    let runtime = ProvisioningRuntime::new(&context.server)?;
-
-    let operations = names(&prepare_runtime(&context, &runtime, &TemplateResolver::new(project.path()))?);
-
-    assert!(operations.iter().any(|name| name == "Install managed python 3.14.0"));
-    Ok(())
-}
-
-#[test]
-fn rejects_unversioned_python_without_a_declared_default() -> Result<()> {
-    let project = tempfile::tempdir()?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
-    fs::write(
-        &definition,
-        r#"Framework(
-    schema: 1,
-    id: "acme-python",
-    name: "Acme Python",
-    variants: [(
-        web_root: "public",
-        install: [Python],
-        web: Proxy(service: "app", template: None),
-        services: [(
-            name: "app",
-            label: "Acme app",
-            command: (executable: "{python}"),
-            listener: Unix(name: "app.sock"),
-            executable_paths: ["{python}"],
-        )],
-    )],
-)"#,
-    )?;
-    let mut config = config("acme-python");
-    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
-    let context = ProvisioningContext::from_bones(&config)?;
-
-    let Err(error) = frameworks::plan(&context, project.path()) else {
-        return Err(anyhow::anyhow!("unversioned Python without a declared default was accepted"));
-    };
-
-    let message = format!("{error:#}");
-    assert!(message.contains("framework.settings.python_version"), "{message}");
-    assert!(!message.contains("runtime.python_version"), "{message}");
-    Ok(())
-}
-
-#[test]
-fn rejects_php_versions_that_could_escape_the_managed_runtime() -> Result<()> {
-    let project = tempfile::tempdir()?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
-    fs::write(
-        &definition,
-        r#"Framework(
-    schema: 1,
-    id: "acme-php",
-    name: "Acme PHP",
-    defaults: (values: {"php_version": String("8.5; touch /tmp/pwned")}),
-    variants: [(
-        web_root: "public",
-        install: [Php(version: "php_version", extensions: ["curl"], composer: false)],
-        web: FastCgi(version: "php_version", template: None),
-    )],
-)"#,
-    )?;
-    let mut config = config("acme-php");
-    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
-    let context = ProvisioningContext::from_bones(&config)?;
-
-    let Err(error) = frameworks::plan(&context, project.path()) else {
-        return Err(anyhow::anyhow!("unsafe PHP version was accepted"));
-    };
-
-    assert!(format!("{error:#}").contains("numeric major.minor"));
-    assert!(!project.path().join("pwned").exists());
-    Ok(())
-}
-
-#[test]
-fn php_framework_can_declare_extra_runtime_packages() -> Result<()> {
-    let project = tempfile::tempdir()?;
-    let definition = project.path().join("infra/framework/framework.ron");
-    fs::create_dir_all(definition.parent().ok_or_else(|| anyhow::anyhow!("missing framework parent"))?)?;
-    fs::write(
-        &definition,
-        r#"Framework(
-    schema: 1,
-    id: "acme-php",
-    name: "Acme PHP",
-    defaults: (values: {"php_version": String("8.5")}),
-    variants: [(
-        web_root: "public",
-        install: [Php(version: "php_version", extensions: ["curl"], composer: false),
-                  Apt(packages: ["libpq5"])],
-        web: FastCgi(version: "php_version", template: None),
-    )],
-)"#,
-    )?;
-    let mut config = config("acme-php");
-    config.framework = Some(Framework::from_ron(&fs::read_to_string(&definition)?)?);
-    let context = ProvisioningContext::from_bones(&config)?;
-    let frameworks::RuntimePlan::PhpFpm(plan) = frameworks::plan(&context, project.path())? else {
-        return Err(anyhow::anyhow!("expected PHP-FPM plan"));
-    };
-    assert_eq!(plan.packages, ["libpq5"]);
-    Ok(())
-}
-
-#[test]
 fn laravel_provisions_the_native_storage_tree_in_the_shared_directory() -> Result<()> {
-    let project = tempfile::tempdir()?;
     let config = config("laravel");
     let context = ProvisioningContext::from_bones(&config)?;
-    let frameworks::RuntimePlan::PhpFpm(plan) = frameworks::plan(&context, project.path())? else {
+    let frameworks::RuntimePlan::PhpFpm(plan) = frameworks::plan(&context)? else {
         return Err(anyhow::anyhow!("expected Laravel PHP-FPM plan"));
     };
 
@@ -339,7 +129,7 @@ fn declares_only_the_app_armor_access_required_by_django_and_sveltekit() -> Resu
         let config = config(framework);
         bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
         let context = ProvisioningContext::from_bones(&config)?;
-        let plan = frameworks::plan(&context, project.path())?;
+        let plan = frameworks::plan(&context)?;
         let frameworks::RuntimePlan::Server(server) = plan else {
             return Err(anyhow::anyhow!("{framework} did not produce a server plan"));
         };
@@ -350,12 +140,10 @@ fn declares_only_the_app_armor_access_required_by_django_and_sveltekit() -> Resu
 
 #[test]
 fn nuxt_server_declares_shared_content_and_native_addon_capability() -> Result<()> {
-    let project = tempfile::tempdir()?;
     let mut config = config("nuxt");
     config.runtime.extra.insert(names::IS_STATIC.to_owned(), serde_json::json!(false));
-    bonesinfra::materialize_project_artifacts(project.path(), &config.runtime)?;
     let context = ProvisioningContext::from_bones(&config)?;
-    let plan = frameworks::plan(&context, project.path())?;
+    let plan = frameworks::plan(&context)?;
     let frameworks::RuntimePlan::Server(server) = plan else {
         return Err(anyhow::anyhow!("Nuxt server mode did not produce a server plan"));
     };
@@ -431,5 +219,31 @@ fn compose_runtime_installs_docker_and_managed_ingress() -> Result<()> {
     assert!(operations.iter().any(|name| name == "Install Docker Engine and Compose plugin"));
     assert!(operations.iter().any(|name| name == "Deploy Compose runtime service"));
     assert!(operations.iter().any(|name| name == "Deploy per-site app nginx config"));
+    Ok(())
+}
+
+#[test]
+fn a_static_framework_plan_has_no_application_to_hide_during_a_switch() -> Result<()> {
+    let context = ProvisioningContext::from_bones(&config("angular"))?;
+
+    assert!(!frameworks::serves_application(&context)?);
+    Ok(())
+}
+
+#[test]
+fn an_application_framework_plan_is_hidden_behind_the_maintenance_page() -> Result<()> {
+    let context = ProvisioningContext::from_bones(&config("laravel"))?;
+
+    assert!(frameworks::serves_application(&context)?);
+    Ok(())
+}
+
+#[test]
+fn a_compose_backend_serves_an_application_even_when_its_framework_is_static() -> Result<()> {
+    let mut config = config("angular");
+    config.runtime.backend = RuntimeBackend::Docker;
+    let context = ProvisioningContext::from_bones(&config)?;
+
+    assert!(frameworks::serves_application(&context)?);
     Ok(())
 }

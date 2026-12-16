@@ -16,8 +16,8 @@ fn context() -> Result<(ProvisioningContext, tempfile::TempDir)> {
 
 #[test]
 fn deletion_plan_keeps_backup_data_and_includes_tunnel_cleanup() -> Result<()> {
-    let (context, project) = context()?;
-    let plan = DeletionPlan::resolve(&context, project.path())?;
+    let (context, _) = context()?;
+    let plan = DeletionPlan::resolve(&context)?;
 
     assert!(!plan.artifacts.iter().any(|artifact| artifact.path == context.paths.backup_repository));
     assert!(!plan.artifacts.iter().any(|artifact| artifact.path == context.paths.backup_passphrase_file));
@@ -58,8 +58,8 @@ fn persisted_plan_rejects_unknown_fields_unsafe_paths_and_services() -> Result<(
 
 #[test]
 fn persisted_plan_round_trips_after_revalidation() -> Result<()> {
-    let (context, project) = context()?;
-    let plan = DeletionPlan::resolve(&context, project.path())?;
+    let (context, _) = context()?;
+    let plan = DeletionPlan::resolve(&context)?;
 
     assert_eq!(DeletionPlan::parse(&plan.to_json()?, &context)?, plan);
     Ok(())

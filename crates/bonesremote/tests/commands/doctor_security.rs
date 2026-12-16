@@ -3,9 +3,9 @@ use bonesdeploy_core::names;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use bonesremote::commands::doctor::security::evaluators::evaluate_identities;
-use bonesremote::commands::doctor::security::fs::has_login_shell;
-use bonesremote::commands::doctor::security::types::{Account, Site, Status};
+use bonesremote::inspection::security::evaluators::evaluate_identities;
+use bonesremote::inspection::security::fs::has_login_shell;
+use bonesremote::inspection::security::types::{Account, Site, Status};
 
 fn account(name: &str, uid: u32, gid: u32) -> Account {
     Account { name: name.to_string(), uid, gid, shell: names::NOLOGIN_SHELL.to_string(), groups: BTreeSet::from([gid]) }

@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use bonesremote::commands::doctor::security::collection::filesystem::{collect_path_tree, collect_release};
-use bonesremote::commands::doctor::security::types::{Account, Site};
+use bonesremote::inspection::security::collection::filesystem::{collect_path_tree, collect_release};
+use bonesremote::inspection::security::types::{Account, Site};
 
 fn temporary_root(name: &str) -> PathBuf {
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();

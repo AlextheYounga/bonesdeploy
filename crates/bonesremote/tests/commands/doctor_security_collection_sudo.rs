@@ -1,7 +1,5 @@
-use bonesremote::commands::doctor::security::collection::sudo::{
-    classify_sudo_denial, command_output, sudo_listing_denies,
-};
-use bonesremote::commands::doctor::security::types::PolicyDecision;
+use bonesremote::inspection::security::collection::sudo::{classify_sudo_denial, command_output, sudo_listing_denies};
+use bonesremote::inspection::security::types::PolicyDecision;
 
 #[test]
 fn sudo_policy_denial_is_distinct_from_collector_failure() {

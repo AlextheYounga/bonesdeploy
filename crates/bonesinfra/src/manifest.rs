@@ -17,7 +17,7 @@ mod obsolete;
 pub use declarations::{Artifact, ManagedService, declarations};
 pub use inspection::{
     ArtifactState, ComposeReport, ComposeService, ManifestReport, ManifestStrategy, ResolvedArtifact, ResolvedService,
-    inspect,
+    inspect, verify_not_regressed,
 };
 pub use obsolete::{OBSOLETE_OWNER, RemoteEntry, inspect_obsolete, obsolete_deletion_plan};
 
@@ -61,8 +61,8 @@ impl DeletionPlan {
     /// # Errors
     /// Returns an error for an unknown framework, invalid framework setting,
     /// unsafe artifact path, or unsafe service unit.
-    pub fn resolve(context: &ProvisioningContext, project_root: &Path) -> Result<Self> {
-        let (artifacts, services, _) = declarations(context, project_root)?;
+    pub fn resolve(context: &ProvisioningContext) -> Result<Self> {
+        let (artifacts, services, _) = declarations(context)?;
         let retained = [
             context.paths.backup_repository.as_str(),
             context.paths.backup_passphrase_file.as_str(),

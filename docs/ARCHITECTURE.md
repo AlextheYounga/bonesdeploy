@@ -79,9 +79,9 @@ behavior such as installing a backup passphrase or resolving a site manifest.
 | Phased concurrent provisioning plans | `crates/bonesinfra/src/provisioning/plan.rs` |
 | Framework package contract | `bonesdeploy-core::framework` |
 | Framework package selection and installation | `crates/bonesdeploy/src/assets/frameworks.rs` |
-| Installed framework interpretation | `crates/bonesinfra/src/frameworks/mod.rs` |
+| Installed framework interpretation | `crates/bonesinfra/src/frameworks/` |
 | Server/site/runtime/SSL/tunnel plans | `crates/bonesinfra/src/provisioning/` |
-| Shared operation registration and quoting | `crates/bonesinfra/src/provisioning/operations.rs` |
+| Shared operation registration and quoting | `crates/bonesinfra/src/provisioning/operations.rs` and `bonesdeploy-core::shell_quote` |
 | Cross-process config/resource names | `crates/bonesdeploy-core/src/names.rs` |
 | Manifest declarations, inspection, deletion safety | `crates/bonesinfra/src/manifest/` |
 | Release lifecycle and site mutation locks | `crates/bonesremote/src/release` |

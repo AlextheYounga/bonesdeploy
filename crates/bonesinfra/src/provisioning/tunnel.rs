@@ -87,7 +87,7 @@ pub fn prepare_tunnel_start(
             &context.paths.systemd_site_target_requires,
             &names::service_unit(&context.project_name, "cloudflared"),
         );
-        shell(host, "Keep quick tunnel outside the site target", &format!("rm -f -- {}", escaped(&requirement)?))?;
+        shell(host, "Keep quick tunnel outside the site target", &format!("rm -f -- {}", escaped(&requirement)))?;
         host.add_with_options(
             DaemonReload,
             DaemonReloadInput::default(),
@@ -120,10 +120,10 @@ pub fn prepare_tunnel_stop(
             "Stop and remove project quick tunnel",
             &format!(
                 "if systemctl cat -- {service} >/dev/null 2>&1; then systemctl disable --now -- {service}; fi; rm -f -- {} {} {} {}",
-                escaped(&context.paths.systemd_cloudflared_service)?,
-                escaped(&context.paths.nginx_cloudflared_site_enabled)?,
-                escaped(&context.paths.nginx_cloudflared_site_available)?,
-                escaped(&requirement)?
+                escaped(&context.paths.systemd_cloudflared_service),
+                escaped(&context.paths.nginx_cloudflared_site_enabled),
+                escaped(&context.paths.nginx_cloudflared_site_available),
+                escaped(&requirement)
             ),
         )?;
         host.add_with_options(

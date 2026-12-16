@@ -1,9 +1,9 @@
 use rustinfra::operations::files::{Directory, DirectoryInput, Link, LinkInput, Template, TemplateInput};
 use rustinfra::operations::server::{Shell, ShellCommands};
 use rustinfra::operations::systemd::{Service, ServiceInput};
-use rustinfra::operations::{DeployError, DeployHost, OperationId, OperationOptions};
+use rustinfra::operations::{DeployError, DeployHost, OperationOptions};
 
-use crate::shell_quote;
+use bonesdeploy_core::shell_quote;
 
 pub(super) fn named(name: &str) -> OperationOptions {
     OperationOptions { name: Some(name.to_owned()), ..OperationOptions::default() }
@@ -34,7 +34,6 @@ pub(super) fn service(host: &mut DeployHost<'_>, name: &str, input: ServiceInput
     Ok(())
 }
 
-pub(super) fn escaped(value: &str) -> Result<String, DeployError> {
+pub(super) fn escaped(value: &str) -> String {
     shell_quote::quote(value)
-        .map_err(|_| DeployError::InconsistentOperation { id: OperationId::new("invalid-shell-argument") })
 }

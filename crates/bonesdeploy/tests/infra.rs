@@ -1,4 +1,4 @@
-use bonesdeploy::infra::{artifact_deploy_command, remove_site_command, sync_control_plane_command};
+use bonesdeploy::infra::{artifact_deploy_command, remove_site_command, sync_control_plane_command, version_is_older};
 use bonesdeploy::infra::{git, ssh};
 
 #[test]
@@ -26,4 +26,15 @@ fn branch_validation_uses_git_reference_rules() {
 #[test]
 fn shell_quote_preserves_single_quotes() {
     assert_eq!(ssh::shell_quote("site's"), "'site'\\''s'");
+}
+
+#[test]
+fn an_older_remote_version_is_detected_against_the_local_cli() {
+    assert!(version_is_older("2.0.6", "2.0.7"));
+    assert!(version_is_older("1.9.9", "2.0.0"));
+    assert!(!version_is_older("2.0.7", "2.0.7"));
+    assert!(!version_is_older("2.0.8", "2.0.7"));
+    assert!(!version_is_older("2.0.7-rc.1", "2.0.7"));
+    assert!(!version_is_older("unknown", "2.0.7"));
+    assert!(!version_is_older("2.0", "2.0.7"));
 }

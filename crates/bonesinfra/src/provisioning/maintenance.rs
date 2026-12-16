@@ -53,7 +53,7 @@ pub fn prepare_maintenance_disable(
         shell(
             host,
             "Disable site maintenance mode",
-            &format!("rm -f -- {}", escaped(&context.paths.maintenance_flag)?),
+            &format!("rm -f -- {}", escaped(&context.paths.maintenance_flag)),
         )?;
         Ok(())
     })

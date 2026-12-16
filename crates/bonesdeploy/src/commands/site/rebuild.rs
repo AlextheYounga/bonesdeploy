@@ -3,8 +3,8 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use bonesdeploy_core::paths;
 use bonesinfra::ProvisioningContext;
-use bonesinfra::frameworks::{RuntimePlan, plan};
-use bonesinfra::manifest::{ManifestReport, inspect, inspect_obsolete};
+use bonesinfra::frameworks::serves_application;
+use bonesinfra::manifest::{ManifestReport, inspect, inspect_obsolete, verify_not_regressed};
 use bonesinfra::provisioning::{
     apply_maintenance_disable, apply_maintenance_enable, apply_maintenance_ingress_upgrade, apply_obsolete_cleanup,
     apply_runtime, apply_site_setup,
@@ -12,10 +12,10 @@ use bonesinfra::provisioning::{
 
 use crate::config;
 use crate::infra;
+use crate::infra::site_lock::SiteDeploymentLock;
 use crate::ui::output;
 use crate::ui::prompts;
 
-mod lock;
 mod preflight;
 
 /// Rebuilds the site runtime in place from the current project configuration.
@@ -50,7 +50,7 @@ pub async fn run(yes: bool) -> Result<()> {
         "Site rebuild failed before the maintenance window; the site keeps serving the current release. Rerun `bonesdeploy site rebuild` after fixing the cause.",
     )?;
 
-    let lock = lock::SiteDeploymentLock::acquire(&config).await?;
+    let lock = SiteDeploymentLock::acquire(&config).await?;
 
     let maintenance =
         MaintenanceWindow::open(&config).await.context("Unable to start maintenance mode before the switch")?;
@@ -101,7 +101,7 @@ async fn verify(config: &config::Bones, before: &ManifestReport) -> Result<()> {
     let after = inspect(config, Path::new(".")).await.context(
         "Site rebuild could not re-inspect the site after the switch; rerun `bonesdeploy site rebuild` to converge.",
     )?;
-    preflight::verify_manifest_not_regressed(before, &after)
+    verify_not_regressed(before, &after)
 }
 
 async fn remove_obsolete(config: &config::Bones) -> Result<()> {
@@ -136,7 +136,8 @@ struct MaintenanceWindow {
 
 impl MaintenanceWindow {
     async fn open(config: &config::Bones) -> Result<Self> {
-        if !serves_application(config)? {
+        let context = ProvisioningContext::from_bones(config)?;
+        if !serves_application(&context)? {
             return Ok(Self { active: false });
         }
         let probe = infra::maintenance_probe(config).await?;
@@ -181,51 +182,6 @@ impl MaintenanceWindow {
             .context(
                 "The runtime switch succeeded, but maintenance mode is still on. Run `bonesdeploy site maintenance off` to serve the site again.",
             )?;
-        Ok(())
-    }
-}
-
-fn serves_application(config: &config::Bones) -> Result<bool> {
-    let context = ProvisioningContext::from_bones(config)?;
-    if context.backend.is_docker() {
-        return Ok(true);
-    }
-    Ok(!matches!(plan(&context, Path::new("."))?, RuntimePlan::Static { .. }))
-}
-
-#[cfg(test)]
-mod tests {
-    use anyhow::Result;
-    use bonesdeploy_core::config::{Bones, RuntimeBackend};
-    use bonesdeploy_core::framework::built_in;
-
-    use super::serves_application;
-
-    fn config(framework: &str) -> Result<Bones> {
-        let mut config = Bones::for_site("atlas");
-        config.host = "server.example.com".to_owned();
-        config.runtime.template = framework.to_owned();
-        config.framework = built_in::find(framework)?;
-        Ok(config)
-    }
-
-    #[test]
-    fn static_site_has_no_application_to_hide_during_a_switch() -> Result<()> {
-        assert!(!serves_application(&config("angular")?)?);
-        Ok(())
-    }
-
-    #[test]
-    fn application_site_is_hidden_behind_the_maintenance_page() -> Result<()> {
-        assert!(serves_application(&config("laravel")?)?);
-        Ok(())
-    }
-
-    #[test]
-    fn compose_site_is_hidden_even_when_its_framework_is_static() -> Result<()> {
-        let mut config = config("angular")?;
-        config.runtime.backend = RuntimeBackend::Docker;
-        assert!(serves_application(&config)?);
         Ok(())
     }
 }

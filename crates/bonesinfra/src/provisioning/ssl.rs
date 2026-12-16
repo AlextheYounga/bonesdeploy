@@ -184,10 +184,10 @@ fn add_certificate(
     context: &ProvisioningContext,
     selection: &SslSelection,
 ) -> Result<(), DeployError> {
-    let email = escaped(&context.email)?;
-    let webroot = escaped(&context.paths.acme_webroot)?;
-    let domain = escaped(&context.domain)?;
-    let name = escaped(selection.lineage())?;
+    let email = escaped(&context.email);
+    let webroot = escaped(&context.paths.acme_webroot);
+    let domain = escaped(&context.domain);
+    let name = escaped(selection.lineage());
     let command = format!(
         "certbot certonly --non-interactive --agree-tos --email {email} --cert-name {name} \
          --webroot -w {webroot} -d {domain} --keep-until-expiring"

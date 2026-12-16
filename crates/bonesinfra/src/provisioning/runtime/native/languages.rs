@@ -65,7 +65,7 @@ pub(super) fn add(
                 host,
                 context,
                 &format!("Validate managed {tool} as runtime user"),
-                &format!("{} --version", escaped(&mise::site_binary(&context.paths.project_root, tool))?),
+                &format!("{} --version", escaped(&mise::site_binary(&context.paths.project_root, tool))),
             )?;
         }
     }
