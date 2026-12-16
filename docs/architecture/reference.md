@@ -35,7 +35,8 @@ There is no provisioning request JSON or child process.
 - `context.rs`: validated `ServerContext` and `ProvisioningContext` derived
   directly from `Bones`, plus structured template data.
 - `frameworks/mod.rs`: interpreter for the installed declarative framework
-  definition.
+  definition; `frameworks/values.rs` resolves definition values and renders
+  service commands and paths from them.
 - `execution.rs`: RustInfra inventory construction, SSH execution, live
   terminal/plain-text reporting, and stable provisioning reports.
 - `templates.rs`: traversal-safe resolution against project-local managed and
@@ -48,7 +49,7 @@ There is no provisioning request JSON or child process.
 
 `bonesdeploy-core/frameworks/<name>/` contains built-in packages and is included
 in the published crate so the CLI and provisioning library embed the same files.
-The shared `src/frameworks/mod.rs` interpreter validates the framework
+The shared `src/frameworks/` interpreter validates the framework
 definition stored in `infra/config.ron` and returns the runtime plan used by
 both runtime provisioning and manifest declarations. Initialization embeds the
 selected package definition there; it does not install `framework.ron` as a
@@ -80,8 +81,9 @@ declares Python `3.14.0`). PHP/FPM and Compose runtime handling are unchanged.
   placeholder release.
 - `provisioning/backup.rs`: encrypted Borg repository, passphrase, and backup
   cron provisioning.
-- `provisioning/operations.rs`: shared named operation registration, shell
-  registration, and argument quoting.
+- `provisioning/operations.rs`: shared named operation registration and shell
+  registration; argument quoting is the cross-crate contract in
+  `bonesdeploy-core::shell_quote`.
 - `provisioning/plan.rs`: ordered phases of independent provisioning chains;
   chains in one phase run concurrently and operation accounting is merged.
 - `provisioning/runtime/`: native framework and Compose orchestration, language

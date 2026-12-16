@@ -8,7 +8,7 @@ use rustinfra::facts::{FactExecutor, FactOptions};
 use rustinfra::operations::{StatefulOperation, StatefulOperationFuture};
 
 use super::{BoxError, SslLineage, certificate_key_pair_check, existing_lineages, renewal_configuration_is_managed};
-use crate::shell_quote;
+use bonesdeploy_core::shell_quote;
 
 /// Removes whole Certbot lineages only when they are positively identified as
 /// exclusive BonesDeploy site certificates.
@@ -47,7 +47,7 @@ impl StatefulOperation for DeleteLineages {
             let mut commands = Vec::new();
             for lineage in lineages {
                 let command =
-                    format!("certbot delete --non-interactive --cert-name {}", shell_quote::quote(lineage.name())?,);
+                    format!("certbot delete --non-interactive --cert-name {}", shell_quote::quote(lineage.name()));
                 commands.push(InfraCommand::Shell(StringCommand::new([command])));
             }
             Ok(commands)
@@ -83,7 +83,7 @@ async fn exclusively_owned_lineages(
 async fn lineage_is_intact(facts: &FactExecutor<'_>, lineage: &SslLineage) -> Result<bool, BoxError> {
     let command = format!(
         "{} && printf yes || printf no",
-        certificate_key_pair_check(&lineage.certificate_path(), &lineage.key_path())?
+        certificate_key_pair_check(&lineage.certificate_path(), &lineage.key_path())
     );
     Ok(facts.get(&CommandFact, &command).await?.is_some_and(|output| output.trim() == "yes"))
 }
@@ -94,7 +94,7 @@ async fn certificate_dns_names(
 ) -> Result<Option<Vec<String>>, BoxError> {
     let command = format!(
         "openssl x509 -in {certificate} -noout -ext subjectAltName 2>/dev/null || true",
-        certificate = shell_quote::quote(&lineage.certificate_path())?,
+        certificate = shell_quote::quote(&lineage.certificate_path()),
     );
     Ok(facts.get(&CommandFact, &command).await?.as_deref().and_then(parse_dns_sans))
 }
@@ -116,13 +116,13 @@ fn parse_dns_sans(output: &str) -> Option<Vec<String>> {
 async fn lineage_is_unreferenced(facts: &FactExecutor<'_>, lineage: &SslLineage) -> Result<bool, BoxError> {
     let live = Path::new(paths::ETC_LETSENCRYPT_LIVE).join(lineage.name()).display().to_string();
     let archive = Path::new(paths::ETC_LETSENCRYPT_ARCHIVE).join(lineage.name()).display().to_string();
-    let live_quoted = shell_quote::quote(&live)?;
-    let archive_quoted = shell_quote::quote(&archive)?;
-    let live_root = shell_quote::quote(paths::ETC_LETSENCRYPT_LIVE)?;
-    let renewal_root = shell_quote::quote(paths::ETC_LETSENCRYPT_RENEWAL)?;
+    let live_quoted = shell_quote::quote(&live);
+    let archive_quoted = shell_quote::quote(&archive);
+    let live_root = shell_quote::quote(paths::ETC_LETSENCRYPT_LIVE);
+    let renewal_root = shell_quote::quote(paths::ETC_LETSENCRYPT_RENEWAL);
     let renewal_file = shell_quote::quote(
         &Path::new(paths::ETC_LETSENCRYPT_RENEWAL).join(format!("{}.conf", lineage.name())).display().to_string(),
-    )?;
+    );
 
     let nginx = format!(
         "grep -R -q -F -e {live_quoted} -e {archive_quoted} /etc/nginx 2>/dev/null; \
@@ -159,8 +159,8 @@ async fn lineage_is_unreferenced(facts: &FactExecutor<'_>, lineage: &SslLineage)
          case \"$fullchain\" in {archive}/*) ;; *) printf unsafe; exit 0;; esac; \
          case \"$key\" in {archive}/*) ;; *) printf unsafe; exit 0;; esac; \
          printf safe",
-        certificate = shell_quote::quote(&lineage.certificate_path())?,
-        key = shell_quote::quote(&lineage.key_path())?,
+        certificate = shell_quote::quote(&lineage.certificate_path()),
+        key = shell_quote::quote(&lineage.key_path()),
         archive = archive,
     );
     command_reports(facts, &own_links, "safe").await

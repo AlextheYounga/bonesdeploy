@@ -47,8 +47,8 @@ pub(super) fn add_ingress_config(
         "Validate nginx configuration with PHP config",
         &format!(
             "runuser -u {} -- nginx -t -c {}",
-            escaped(&context.runtime_user)?,
-            escaped(&context.paths.site_nginx_config)?
+            escaped(&context.runtime_user),
+            escaped(&context.paths.site_nginx_config)
         ),
     )?;
     Ok(())
@@ -123,7 +123,7 @@ fn install_php(host: &mut DeployHost<'_>, plan: &PhpFpmPlan) -> Result<(), Deplo
         DownloadInput::new("https://packages.sury.org/debsuryorg-archive-keyring.deb", keyring_package),
         named("Download PHP repo keyring package"),
     )?;
-    shell(host, "Install PHP repo keyring package", &format!("dpkg -i {}", escaped(keyring_package)?))?;
+    shell(host, "Install PHP repo keyring package", &format!("dpkg -i {}", escaped(keyring_package)))?;
     shell(
         host,
         "Add PHP apt repository",

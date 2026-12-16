@@ -18,7 +18,7 @@ fn ignores_an_installed_definition_when_config_has_none() -> Result<()> {
     config.runtime.template = "acme".to_owned();
     let context = ProvisioningContext::from_bones(&config)?;
 
-    let Err(error) = frameworks::plan(&context, project.path()) else {
+    let Err(error) = frameworks::plan(&context) else {
         return Err(anyhow::anyhow!("config without a framework was accepted"));
     };
 

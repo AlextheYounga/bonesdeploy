@@ -2,7 +2,7 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
 use bonesdeploy_core::paths;
 use rustinfra::connectors::Connector;
@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{Artifact, ArtifactKind, ManagedService, declarations};
 use crate::provisioning::ssl_lineage;
-use crate::shell_quote;
 use crate::{ProvisioningContext, ProvisioningRuntime, reject_custom_provisioning};
+use bonesdeploy_core::shell_quote;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -85,6 +85,39 @@ pub struct ManifestReport {
     pub compose: Option<ComposeReport>,
 }
 
+/// Verifies that an operation did not lose a resource the inventory reported
+/// as healthy beforehand.
+///
+/// Missing artifacts beforehand are allowed to appear afterwards; present
+/// artifacts becoming missing, and running services stopping, are regressions.
+///
+/// # Errors
+/// Returns an error naming the first artifact or service that regressed, with
+/// the operator guidance that matches the converge-forward contract.
+pub fn verify_not_regressed(before: &ManifestReport, after: &ManifestReport) -> Result<()> {
+    for previous in before.entries.iter().filter(|entry| entry.state == ArtifactState::Present) {
+        let current = after.entries.iter().find(|entry| entry.path == previous.path);
+        if !current.is_some_and(|entry| entry.state == ArtifactState::Present) {
+            bail!(
+                "Site rebuild lost declared artifact {} ({}).\n\nNext: rerun `bonesdeploy site rebuild` to converge, then inspect with `bonesdeploy site doctor`. The previous generation is not restored automatically.",
+                previous.name,
+                previous.path
+            );
+        }
+    }
+    for previous in before.managed_services.iter().filter(|service| service.running) {
+        let current = after.managed_services.iter().find(|service| service.unit == previous.unit);
+        if !current.is_some_and(|service| service.running) {
+            bail!(
+                "Site rebuild left {} ({}) stopped.\n\nNext: rerun `bonesdeploy site rebuild` to converge, then inspect with `bonesdeploy site doctor`. The previous generation is not restored automatically.",
+                previous.name,
+                previous.unit
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Inspects the declared project resources through RustInfra facts.
 ///
 /// # Errors
@@ -93,7 +126,7 @@ pub struct ManifestReport {
 pub async fn inspect(config: &Bones, project_root: &Path) -> Result<ManifestReport> {
     reject_custom_provisioning(project_root)?;
     let context = ProvisioningContext::from_bones(config)?;
-    let (artifacts, services, mode) = declarations(&context, project_root)?;
+    let (artifacts, services, mode) = declarations(&context)?;
     let output = Arc::new(Mutex::new(None));
     let runtime = ProvisioningRuntime::new(&context.server)?;
     let input = InspectionInput { context: context.clone(), artifacts, services, mode };
@@ -225,7 +258,7 @@ async fn inspect_artifacts(
                 facts
                     .get(
                         &Command,
-                        &format!("test -S {} && echo true || echo false", shell_quote::quote(&artifact.path)?),
+                        &format!("test -S {} && echo true || echo false", shell_quote::quote(&artifact.path)),
                     )
                     .await?
                     .as_deref()
@@ -282,7 +315,7 @@ async fn inspect_compose(
         .await?
         .as_deref()
         == Some("available");
-    let status_command = format!("bonesremote status --site {}", shell_quote::quote(&context.project_name)?);
+    let status_command = format!("bonesremote status --site {}", shell_quote::quote(&context.project_name));
     let status = facts.get(&Command, &status_command).await?;
     let (files, services, error) = compose_status(status.as_deref());
     Ok(ComposeReport {

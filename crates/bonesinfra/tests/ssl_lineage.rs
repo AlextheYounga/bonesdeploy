@@ -96,7 +96,7 @@ async fn managed_existing_lineage_uses_certbot_renew_without_replacing_sans() ->
 
     let commands = connector.commands.lock().unwrap_or_else(|e| e.into_inner());
     assert!(
-        commands.iter().any(|command| command == "certbot renew --non-interactive --cert-name app.example.com-0001"),
+        commands.iter().any(|command| command == "certbot renew --non-interactive --cert-name 'app.example.com-0001'"),
         "{commands:?}"
     );
     assert!(
@@ -118,7 +118,7 @@ async fn missing_lineage_is_issued_with_an_explicit_name_then_enables_tls() -> R
         .iter()
         .find(|command| command.contains("certbot certonly"))
         .ok_or_else(|| anyhow::anyhow!("missing issuance command: {commands:?}"))?;
-    assert!(certbot.contains("--cert-name app.example.com"), "{certbot}");
+    assert!(certbot.contains("--cert-name 'app.example.com'"), "{certbot}");
     assert!(!certbot.contains("--force-renewal"), "{certbot}");
     drop(commands);
 

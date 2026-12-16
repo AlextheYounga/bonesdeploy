@@ -7,8 +7,8 @@ use rustinfra::facts::{FactExecutor, FactOptions};
 use rustinfra::operations::{StatefulOperation, StatefulOperationFuture};
 
 use super::{SslLineage, next_certificate_name, renewal_configuration_is_managed, usable_lineage};
-use crate::shell_quote;
 use crate::{ProvisioningContext, ProvisioningRuntime};
+use bonesdeploy_core::shell_quote;
 
 /// The certificate lineage selected for SSL provisioning.
 ///
@@ -156,7 +156,7 @@ impl StatefulOperation for RenewLineage {
                 return Ok(Vec::new());
             }
             let command =
-                format!("certbot renew --non-interactive --cert-name {}", shell_quote::quote(input.lineage.as_str())?,);
+                format!("certbot renew --non-interactive --cert-name {}", shell_quote::quote(input.lineage.as_str()),);
             Ok(vec![InfraCommand::Shell(StringCommand::new([command]))])
         })
     }

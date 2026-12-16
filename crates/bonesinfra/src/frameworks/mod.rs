@@ -1,25 +1,22 @@
-use std::collections::BTreeMap;
-use std::path::{Component, Path};
-
 use anyhow::{Context, Result, bail};
 use bonesdeploy_core::framework::built_in;
-use bonesdeploy_core::framework::{
-    Command, Condition, Framework, FrameworkValue, Installer, Listener, Service, Variant, Web,
-};
+use bonesdeploy_core::framework::{Condition, Framework, Installer, Listener, Service, Variant, Web};
 use bonesdeploy_core::{mise, names, paths};
 
 use crate::ProvisioningContext;
-use crate::shell_quote;
 
 mod model;
+mod values;
+
 pub use model::{PhpFpmPlan, ProjectServicePlan, RuntimeInstaller, RuntimePlan, ServerPlan};
+use values::{Renderer, Values, render_paths, validate_rendered_paths};
 
 /// Interprets the framework definition embedded in the provisioning context.
 ///
 /// # Errors
 /// Returns an error for a missing or invalid definition, an unselected
 /// variant, or values that cannot be converted into a native runtime plan.
-pub fn plan(context: &ProvisioningContext, _project_root: &Path) -> Result<RuntimePlan> {
+pub fn plan(context: &ProvisioningContext) -> Result<RuntimePlan> {
     let framework = context
         .framework_definition
         .as_ref()
@@ -215,175 +212,18 @@ fn project_service_plan(
     })
 }
 
-fn render_paths(
-    service: &Service,
-    renderer: &Renderer<'_>,
-    context: &ProvisioningContext,
-    executable: bool,
-) -> Result<Vec<String>> {
-    let paths = if executable { &service.executable_paths } else { &service.writable_paths };
-    let rendered = paths.iter().map(|path| renderer.value(path)).collect::<Result<Vec<_>>>()?;
-    validate_rendered_paths(&rendered, context)?;
-    Ok(rendered)
-}
-
-fn validate_rendered_paths(paths: &[String], context: &ProvisioningContext) -> Result<()> {
-    let allowed_roots = [
-        context.paths.current.as_str(),
-        context.paths.releases.as_str(),
-        context.paths.shared.as_str(),
-        context.paths.runtime_socket_dir.as_str(),
-        context.paths.site_log_dir.as_str(),
-        "/usr/bin",
-        "/bin",
-        &paths::joined(&context.paths.project_root, "runtimes"),
-    ];
-    for path in paths {
-        if path.chars().any(|character| {
-            !(character.is_ascii_alphanumeric() || matches!(character, '/' | '_' | '-' | '.' | '*' | '?'))
-        }) || Path::new(path)
-            .components()
-            .any(|component| matches!(component, Component::ParentDir | Component::CurDir))
-            || !allowed_roots.iter().any(|root| path == *root || path.starts_with(&format!("{root}/")))
-        {
-            bail!("resolved service path is outside supported runtime roots: {path}");
-        }
+/// Whether the selected runtime serves an application rather than static
+/// files, so a runtime switch must hide the site behind the maintenance page.
+///
+/// Compose stacks always serve an application, even when their framework
+/// package declares a static web root.
+///
+/// # Errors
+/// Returns an error when the embedded framework definition cannot be
+/// interpreted into a runtime plan.
+pub fn serves_application(context: &ProvisioningContext) -> Result<bool> {
+    if context.backend.is_docker() {
+        return Ok(true);
     }
-    Ok(())
-}
-
-struct Values<'a> {
-    context: &'a ProvisioningContext,
-    framework: &'a Framework,
-    defaults: BTreeMap<String, FrameworkValue>,
-}
-
-impl<'a> Values<'a> {
-    fn new(context: &'a ProvisioningContext, framework: &'a Framework) -> Self {
-        let mut defaults = framework.defaults.values.clone();
-        defaults.extend(framework.questions.iter().map(|question| (question.key.clone(), question.default_value())));
-        Self { context, framework, defaults }
-    }
-
-    fn value(&self, key: &str) -> Result<FrameworkValue> {
-        if key == names::NODE_VERSION {
-            return Ok(FrameworkValue::String(self.context.node_version.clone()));
-        }
-        if let Some(value) = self.context.extra.get(key) {
-            let value = match value {
-                serde_json::Value::String(value) => FrameworkValue::String(value.clone()),
-                serde_json::Value::Bool(value) => FrameworkValue::Bool(*value),
-                serde_json::Value::Number(value) => FrameworkValue::Integer(
-                    value.as_i64().with_context(|| format!("framework value {key} is outside the integer range"))?,
-                ),
-                _ => bail!("framework value {key} must be a string, boolean, or integer"),
-            };
-            if let Some(question) = self.framework.question(key) {
-                question.validate_value(&value)?;
-            }
-            return Ok(value);
-        }
-        self.defaults.get(key).cloned().with_context(|| format!("framework value {key} is missing"))
-    }
-
-    fn string(&self, key: &str) -> Result<String> {
-        match self.value(key)? {
-            FrameworkValue::String(value) => Ok(value),
-            _ => bail!("framework value {key} must be a string"),
-        }
-    }
-
-    fn boolean(&self, key: &str) -> Result<bool> {
-        match self.value(key)? {
-            FrameworkValue::Bool(value) => Ok(value),
-            _ => bail!("framework value {key} must be a boolean"),
-        }
-    }
-
-    fn port(&self, key: &str) -> Result<u16> {
-        match self.value(key)? {
-            FrameworkValue::Integer(value) => {
-                u16::try_from(value).ok().filter(|value| *value != 0).context("framework TCP port is invalid")
-            }
-            _ => bail!("framework value {key} must be an integer"),
-        }
-    }
-}
-
-struct Renderer<'a> {
-    context: &'a ProvisioningContext,
-    values: &'a Values<'a>,
-    service: &'a Service,
-    tcp_port: Option<u16>,
-    socket_path: Option<&'a str>,
-}
-
-impl<'a> Renderer<'a> {
-    fn command(&self, command: &Command) -> Result<String> {
-        let executable = shell_quote::quote(&self.value(&command.executable)?)?;
-        let arguments = command
-            .arguments
-            .iter()
-            .map(|argument| self.value(argument).and_then(|value| Ok(shell_quote::quote(&value)?)))
-            .collect::<Result<Vec<_>>>()?;
-        let environment = command
-            .environment
-            .iter()
-            .map(|(key, value)| {
-                self.value(value)
-                    .and_then(|value| Ok(shell_quote::quote(&value)?))
-                    .map(|value| format!("{key}={value}"))
-            })
-            .collect::<Result<Vec<_>>>()?;
-        let mut parts = vec!["/usr/bin/env".to_owned()];
-        parts.extend(environment);
-        parts.push(executable);
-        parts.extend(arguments);
-        Ok(parts.join(" "))
-    }
-
-    fn value(&self, template: &str) -> Result<String> {
-        let mut rendered = template.to_owned();
-        for (key, value) in [
-            ("current", self.context.paths.current.clone()),
-            ("releases", self.context.paths.releases.clone()),
-            ("shared", self.context.paths.shared.clone()),
-            (names::RUNTIME_DIR, self.context.paths.runtime_service_dir(&self.service.name)),
-            (
-                names::SITE_URL,
-                if self.context.domain.is_empty() {
-                    "https://localhost".to_owned()
-                } else {
-                    format!("{}{}", names::HTTPS_PREFIX, self.context.domain)
-                },
-            ),
-            (names::SITE_LOGS, self.context.paths.site_log_dir.clone()),
-            ("node", mise::site_binary(&self.context.paths.project_root, "node")),
-            ("python", mise::site_binary(&self.context.paths.project_root, "python")),
-            ("ruby", mise::site_binary(&self.context.paths.project_root, "ruby")),
-            ("socket", self.socket_path.unwrap_or_default().to_owned()),
-            ("port", self.tcp_port.map_or_else(String::new, |port| port.to_string())),
-        ] {
-            rendered = rendered.replace(&format!("{{{key}}}"), &value);
-        }
-        for question in &self.framework_questions() {
-            let value = match self.values.value(question)? {
-                FrameworkValue::String(value) => value,
-                FrameworkValue::Bool(value) => value.to_string(),
-                FrameworkValue::Integer(value) => value.to_string(),
-            };
-            rendered = rendered.replace(&format!("{{{question}}}"), &value);
-        }
-        Ok(rendered)
-    }
-
-    fn framework_questions(&self) -> Vec<String> {
-        self.values
-            .framework
-            .questions
-            .iter()
-            .map(|question| question.key.clone())
-            .chain(self.values.framework.defaults.values.keys().cloned())
-            .collect()
-    }
+    Ok(!matches!(plan(context)?, RuntimePlan::Static { .. }))
 }

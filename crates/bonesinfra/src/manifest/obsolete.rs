@@ -39,7 +39,7 @@ pub async fn inspect_obsolete(config: &Bones, project_root: &Path) -> Result<Del
     reject_custom_provisioning(project_root)?;
     let context = ProvisioningContext::from_bones(config)?;
     let entries = discover(&context).await?;
-    obsolete_deletion_plan(&context, project_root, &entries)
+    obsolete_deletion_plan(&context, &entries)
 }
 
 /// Builds a validated deletion plan from a synthetic or remote listing.
@@ -51,12 +51,8 @@ pub async fn inspect_obsolete(config: &Bones, project_root: &Path) -> Result<Del
 /// # Errors
 /// Returns an error for invalid declarations, an unsafe surviving artifact, or
 /// an unsafe service unit.
-pub fn obsolete_deletion_plan(
-    context: &ProvisioningContext,
-    project_root: &Path,
-    entries: &[RemoteEntry],
-) -> Result<DeletionPlan> {
-    let protected = protected_paths(context, project_root)?;
+pub fn obsolete_deletion_plan(context: &ProvisioningContext, entries: &[RemoteEntry]) -> Result<DeletionPlan> {
+    let protected = protected_paths(context)?;
     let names = ManagedNames::new(context)?;
     let mut artifacts = Vec::new();
     let mut services = Vec::new();
@@ -172,11 +168,11 @@ fn managed_roots(context: &ProvisioningContext) -> Vec<String> {
     ]
 }
 
-fn protected_paths(context: &ProvisioningContext, project_root: &Path) -> Result<BTreeSet<String>> {
-    let (artifacts, services, _) = declarations(context, project_root)?;
+fn protected_paths(context: &ProvisioningContext) -> Result<BTreeSet<String>> {
+    let (artifacts, services, _) = declarations(context)?;
     let mut protected = artifacts.into_iter().map(|artifact| artifact.path).collect::<BTreeSet<_>>();
     for service in &services {
-        protected.insert(format!("{}/{}", paths::ETC_SYSTEMD_SYSTEM, service.unit));
+        protected.insert(Path::new(paths::ETC_SYSTEMD_SYSTEM).join(&service.unit).display().to_string());
     }
     protected.extend([
         // The synchronized control-plane snapshot and the previous-format

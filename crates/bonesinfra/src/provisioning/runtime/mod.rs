@@ -44,7 +44,7 @@ pub fn prepare_runtime(
             .phase(vec![ProvisioningChain::new("finish", finish)]));
     }
 
-    let plan = frameworks::plan(context, templates.project_root())?;
+    let plan = frameworks::plan(context)?;
     if plan == frameworks::RuntimePlan::Custom {
         return Ok(ProvisioningPlan::single("custom", runtime.prepare(|_| Ok(()))?));
     }
@@ -128,7 +128,7 @@ pub fn prepare_maintenance_ingress_upgrade(
         return Ok(Some(ProvisioningPlan::single("maintenance-ingress", deploy)));
     }
 
-    let plan = frameworks::plan(context, templates.project_root())?;
+    let plan = frameworks::plan(context)?;
     if plan == frameworks::RuntimePlan::Custom {
         return Ok(None);
     }

@@ -1,7 +1,6 @@
 use bonesdeploy_core::{mise, names};
 
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use anyhow::Result;
 use bonesdeploy_core::paths;
@@ -29,10 +28,7 @@ pub struct ManagedService {
 ///
 /// # Errors
 /// Returns an error for unknown frameworks or invalid typed framework values.
-pub fn declarations(
-    context: &ProvisioningContext,
-    project_root: &Path,
-) -> Result<(Vec<Artifact>, Vec<ManagedService>, String)> {
+pub fn declarations(context: &ProvisioningContext) -> Result<(Vec<Artifact>, Vec<ManagedService>, String)> {
     let mut artifacts = common_artifacts(context);
     let mut services = Vec::new();
     if context.backend.is_docker() {
@@ -55,7 +51,7 @@ pub fn declarations(
 
     add_nginx(context, &mut artifacts, &mut services);
     add_backup(context, &mut artifacts);
-    let mode = add_framework(context, project_root, &mut artifacts, &mut services)?;
+    let mode = add_framework(context, &mut artifacts, &mut services)?;
     add_ssl(context, &mut artifacts);
     deduplicate(&mut artifacts, &mut services);
     Ok((artifacts, services, mode))
@@ -116,11 +112,10 @@ fn add_ssl(context: &ProvisioningContext, artifacts: &mut Vec<Artifact>) {
 
 fn add_framework(
     context: &ProvisioningContext,
-    project_root: &Path,
     artifacts: &mut Vec<Artifact>,
     services: &mut Vec<ManagedService>,
 ) -> Result<String> {
-    match frameworks::plan(context, project_root)? {
+    match frameworks::plan(context)? {
         RuntimePlan::Custom => Ok("custom".to_owned()),
         RuntimePlan::Static { root, .. } => {
             add_static(context, artifacts, &root);

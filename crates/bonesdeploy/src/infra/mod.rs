@@ -1,5 +1,6 @@
 pub mod git;
 pub mod progress;
+pub mod site_lock;
 pub mod ssh;
 
 use anyhow::Result;
@@ -44,6 +45,27 @@ pub async fn remote_version(config: &Bones) -> Option<String> {
     let output = transport.run_cmd("bonesremote version").await.ok();
     let _ = transport.close().await;
     output.as_deref().map(str::trim).and_then(|line| line.strip_prefix("bonesremote ")).map(str::to_owned)
+}
+
+/// Whether the installed remote version is older than `local`.
+///
+/// Compares exact `X.Y.Z` versions and ignores prerelease and build suffixes,
+/// so `2.0.7-rc.1` equals `2.0.7`. Unparseable or partial versions are never
+/// considered older, because the probe is best-effort and only informs a
+/// warning.
+#[must_use]
+pub fn version_is_older(remote: &str, local: &str) -> bool {
+    match (parse_version(remote), parse_version(local)) {
+        (Some(remote), Some(local)) => remote < local,
+        _ => false,
+    }
+}
+
+fn parse_version(value: &str) -> Option<(u64, u64, u64)> {
+    let core = value.split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let version = (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?);
+    parts.next().is_none().then_some(version)
 }
 
 /// Observed maintenance state of one site.

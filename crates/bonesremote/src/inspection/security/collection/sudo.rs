@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use crate::commands::doctor::security::types::{PolicyDecision, SudoEvidence};
+use crate::inspection::security::types::{PolicyDecision, SudoEvidence};
 
 pub fn collect_sudo_policy(user: &str) -> SudoEvidence {
     let mut sudo = Command::new("sudo");

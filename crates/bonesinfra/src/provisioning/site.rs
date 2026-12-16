@@ -166,8 +166,8 @@ fn add_placeholder(
     marker.mode = FileMode::from_bits(0o640);
     host.add_stateful(File, marker, named("Mark generic placeholder release"))?;
 
-    let current = escaped(&context.paths.current)?;
-    let placeholder = escaped(&context.paths.placeholder_release)?;
+    let current = escaped(&context.paths.current);
+    let placeholder = escaped(&context.paths.placeholder_release);
     shell(
         host,
         "Point current symlink at placeholder release when none exists",

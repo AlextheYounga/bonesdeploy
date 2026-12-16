@@ -6,3 +6,4 @@ pub mod framework;
 pub mod mise;
 pub mod names;
 pub mod paths;
+pub mod shell_quote;

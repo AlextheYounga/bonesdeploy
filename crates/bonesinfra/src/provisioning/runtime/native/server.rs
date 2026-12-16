@@ -93,13 +93,9 @@ pub(super) fn add(
     shell(
         host,
         &format!("Load {} AppArmor profile", plan.name),
-        &format!("apparmor_parser -r -T -W {}", escaped(&profile_path)?),
+        &format!("apparmor_parser -r -T -W {}", escaped(&profile_path)),
     )?;
-    shell(
-        host,
-        &format!("Enforce {} AppArmor profile", plan.name),
-        &format!("aa-enforce {}", escaped(&profile_name)?),
-    )?;
+    shell(host, &format!("Enforce {} AppArmor profile", plan.name), &format!("aa-enforce {}", escaped(&profile_name)))?;
 
     let mut service_data = data.clone();
     service_data.extend([
@@ -172,6 +168,6 @@ pub(super) fn add_ingress_config(
         host,
         context,
         "Validate nginx configuration with app config",
-        &format!("nginx -t -c {}", escaped(&context.paths.site_nginx_config)?),
+        &format!("nginx -t -c {}", escaped(&context.paths.site_nginx_config)),
     )
 }

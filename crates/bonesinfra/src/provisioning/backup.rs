@@ -79,8 +79,8 @@ pub(super) fn add(
         },
         named("Install root-only Borg passphrase file"),
     )?;
-    let repository = escaped(&context.paths.backup_repository)?;
-    let passphrase_file = escaped(&context.paths.backup_passphrase_file)?;
+    let repository = escaped(&context.paths.backup_repository);
+    let passphrase_file = escaped(&context.paths.backup_passphrase_file);
     add_shell(
         host,
         "Create encrypted Borg repository",

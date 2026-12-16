@@ -9,7 +9,7 @@ use std::ptr::null_mut;
 
 use bonesdeploy_core::paths;
 
-use crate::commands::doctor::security::types::{CurrentState, FileKind, FileNode, PathTree, ReleaseEvidence, Site};
+use crate::inspection::security::types::{CurrentState, FileKind, FileNode, PathTree, ReleaseEvidence, Site};
 
 pub fn collect_path_tree(path: &Path, follow_symlink_targets: bool) -> Result<PathTree, String> {
     let mut nodes = BTreeMap::new();

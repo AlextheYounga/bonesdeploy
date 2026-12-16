@@ -64,7 +64,7 @@ pub(super) fn prepare_nginx_profile(
         json!(if uses_tcp { "network inet stream," } else { "network unix stream," }),
     );
     data.insert(names::APPARMOR_PROFILE_NAME.to_owned(), json!(format!("bonesdeploy-{}-nginx", context.project_name)));
-    shell(host, "Verify apparmor kernel enabled", &format!("cat {}", escaped(&context.paths.apparmor_enabled_param)?))?;
+    shell(host, "Verify apparmor kernel enabled", &format!("cat {}", escaped(&context.paths.apparmor_enabled_param)))?;
     template(
         host,
         "Deploy per-project nginx AppArmor profile",
@@ -76,12 +76,12 @@ pub(super) fn prepare_nginx_profile(
     shell(
         host,
         "Load updated nginx AppArmor profile",
-        &format!("apparmor_parser -r {}", escaped(&context.paths.nginx_apparmor_profile)?),
+        &format!("apparmor_parser -r {}", escaped(&context.paths.nginx_apparmor_profile)),
     )?;
     shell(
         host,
         "Ensure nginx profile is in enforce mode",
-        &format!("aa-enforce {}", escaped(&context.paths.nginx_apparmor_profile)?),
+        &format!("aa-enforce {}", escaped(&context.paths.nginx_apparmor_profile)),
     )?;
     Ok(())
 }
@@ -139,7 +139,7 @@ pub(super) fn restart_site_nginx(host: &mut DeployHost<'_>, context: &Provisioni
     shell(
         host,
         "Restart site nginx service",
-        &format!("systemctl restart {}", escaped(&names::service_unit(&context.project_name, "nginx"))?),
+        &format!("systemctl restart {}", escaped(&names::service_unit(&context.project_name, "nginx"))),
     )
 }
 
@@ -180,7 +180,7 @@ pub(super) fn setup(
         "Reconcile site systemd target memberships",
         &format!(
             "rm -rf -- {0}; install -d -o root -g root -m 0755 -- {0}",
-            escaped(&context.paths.systemd_site_target_requires)?
+            escaped(&context.paths.systemd_site_target_requires)
         ),
     )?;
     prepare_nginx_service(host, context, template_data, assets, uses_tcp)?;
@@ -246,7 +246,7 @@ pub(super) fn finish(
         shell(
             host,
             "Remove project nginx router config",
-            &format!("rm -f -- {}", escaped(&context.paths.nginx_site_available)?),
+            &format!("rm -f -- {}", escaped(&context.paths.nginx_site_available)),
         )?;
         script(host, "Validate nginx configuration after router removal", &assets.validate_nginx)?;
         reload(host, "Reload nginx after router removal", "nginx")?;
@@ -290,8 +290,8 @@ pub(super) fn require_service(
         &format!("Require {unit} from site target"),
         &format!(
             "install -d -o root -g root -m 0755 -- {requires} && ln -sfn -- {source} {requires}/{unit}",
-            requires = escaped(&context.paths.systemd_site_target_requires)?,
-            source = escaped(&context.paths.systemd_service(service))?
+            requires = escaped(&context.paths.systemd_site_target_requires),
+            source = escaped(&context.paths.systemd_service(service))
         ),
     )
 }

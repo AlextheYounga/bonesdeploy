@@ -7,7 +7,7 @@ use bonesdeploy_core::config;
 use bonesdeploy_core::paths;
 
 use super::accounts::collect_identity_groups;
-use crate::commands::doctor::security::types::{Account, Site};
+use crate::inspection::security::types::{Account, Site};
 
 /// Collects the runtime identity of every imported site.
 ///
