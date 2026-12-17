@@ -96,12 +96,3 @@ fn ssl_plan_reuses_an_existing_lineage_without_issuing() -> Result<()> {
     assert_eq!(names.last().map(String::as_str), Some(names::ETCKEEPER_RECORD_OPERATION));
     Ok(())
 }
-
-#[test]
-fn ssl_plan_rejects_untrusted_domain_and_email_values() {
-    let mut config = Bones::for_site("example");
-    config.host = "server.example.com".to_owned();
-    config.domain = "example.com;touch-/tmp/bad".to_owned();
-    config.email = "ops@example.com".to_owned();
-    assert!(ProvisioningContext::from_bones(&config).is_err());
-}

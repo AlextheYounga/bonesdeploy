@@ -10,7 +10,7 @@ use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 
-use bonesremote::release::lifecycle::artifact::{MAX_ARTIFACT_PATH_BYTES, MAX_COMPRESSED_BYTES, receive_payload};
+use bonesremote::release::lifecycle::artifact::{MAX_ARTIFACT_PATH_BYTES, receive_payload};
 
 const SITE: &str = "demo";
 const REVISION: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -106,13 +106,11 @@ fn receipt_rejects_truncated_frames_and_payloads() -> Result<()> {
 }
 
 #[test]
-fn receipt_rejects_wrong_site_and_oversized_declared_payload() -> Result<()> {
+fn receipt_rejects_wrong_site() -> Result<()> {
     let payload = archive(&[("file", b"contents")])?;
     let digest = format!("{:x}", Sha256::digest(&payload));
     let wrong_site = ArtifactManifest::new("other".into(), REVISION.into(), payload.len() as u64, &digest);
     assert!(receive_frame(&mut Cursor::new(framed_manifest(&wrong_site, &payload)?), SITE, tempdir()?.path()).is_err());
-    let oversized = ArtifactManifest::new(SITE.into(), REVISION.into(), MAX_COMPRESSED_BYTES + 1, &digest);
-    assert!(oversized.validate().is_err());
     Ok(())
 }
 

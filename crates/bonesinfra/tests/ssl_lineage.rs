@@ -7,9 +7,7 @@ use std::sync::Arc;
 use anyhow::{Result, ensure};
 use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::names;
-use bonesinfra::provisioning::{
-    ProvisioningPlan, SslSelection, allocate_lineage_name, lineage_check_command, prepare_ssl,
-};
+use bonesinfra::provisioning::{ProvisioningPlan, SslSelection, lineage_check_command, prepare_ssl};
 use bonesinfra::{ProvisioningContext, ProvisioningRuntime, TemplateResolver};
 use rustinfra::connectors::Connector;
 use rustinfra::operations::{DeployRuntime, NullReporter};
@@ -162,17 +160,6 @@ async fn failed_pair_verification_does_not_write_the_https_router() -> Result<()
         "the live HTTPS router must not be overwritten after verification failure: {uploads:?}"
     );
     Ok(())
-}
-
-#[test]
-fn lineage_allocation_avoids_every_occupied_certbot_name() {
-    assert_eq!(allocate_lineage_name([], "app.example.com").as_deref(), Some("app.example.com"));
-    assert_eq!(allocate_lineage_name(["app.example.com"], "app.example.com").as_deref(), Some("app.example.com-0001"));
-    assert_eq!(
-        allocate_lineage_name(["app.example.com", "app.example.com-0001"], "app.example.com").as_deref(),
-        Some("app.example.com-0002")
-    );
-    assert_eq!(allocate_lineage_name(["app.example.com-0001"], "app.example.com").as_deref(), Some("app.example.com"));
 }
 
 #[test]

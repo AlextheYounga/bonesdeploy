@@ -7,6 +7,7 @@ use std::process::{Command, Output};
 use anyhow::{Context, Result};
 use bonesdeploy::build;
 use bonesdeploy_core::config::Bones;
+use bonesdeploy_core::framework::built_in;
 use bonesdeploy_core::paths;
 
 #[test]
@@ -153,7 +154,7 @@ fn native_builder_helper() -> Result<()> {
     config.branch = "main".into();
     if let Ok(framework) = env::var("BONESDEPLOY_NATIVE_FRAMEWORK") {
         config.runtime.template = framework.clone();
-        config.framework = Some(bonesdeploy_core::framework::built_in::definition(&framework)?);
+        config.framework = Some(built_in::definition(&framework)?);
     }
     let scenario = env::var("BONESDEPLOY_NATIVE_SCENARIO").unwrap_or_else(|_| "success".into());
     if scenario == "timeout" {

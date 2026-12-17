@@ -1,79 +1,12 @@
 //! Public configuration parsing, persistence, and defaults.
 
-use std::collections::BTreeMap;
 use std::fs;
 
 use anyhow::Result;
-use bonesdeploy_core::config::BUILD_TIMEOUT_SECONDS_DEFAULT;
-use bonesdeploy_core::config::{
-    self, App, Bones, Build, Runtime, RuntimeBackend, build_timeout_seconds, default_deploy_user, parse_port,
-    production_application_keys, validate_host, validate_runtime,
-};
+use bonesdeploy_core::config::{self, Bones, production_application_keys};
 use bonesdeploy_core::framework::{self, FrameworkValue};
 use bonesdeploy_core::paths;
 use tempfile::tempdir;
-
-#[test]
-fn omitted_nested_sections_keep_app_defaults() -> Result<()> {
-    let app: App = serde_json::from_str("{}")?;
-    assert_eq!(app.ssh_user, "root");
-    assert_eq!(app.port, "22");
-    assert_eq!(app.branch, "main");
-    assert_eq!(app.releases_keep, 5);
-    Ok(())
-}
-
-#[test]
-fn validate_host_accepts_hostnames_and_ips() {
-    assert!(validate_host("deploy.example.com").is_ok());
-    assert!(validate_host("192.0.2.10").is_ok());
-    assert!(validate_host("").is_ok());
-}
-
-#[test]
-fn validate_host_rejects_shell_metacharacters() {
-    assert!(validate_host("deploy.example.com;rm -rf /").is_err());
-}
-
-#[test]
-fn parse_port_rejects_zero_and_values_outside_tcp_range() {
-    assert_eq!(parse_port("22").ok(), Some(22));
-    assert!(parse_port("0").is_err());
-    assert!(parse_port("65536").is_err());
-    assert!(parse_port("not-a-port").is_err());
-}
-
-#[test]
-fn deploy_user_defaults_to_deploy() {
-    assert_eq!(default_deploy_user(), "deploy");
-}
-
-#[test]
-fn removed_runtime_shared_configuration_is_rejected() {
-    let runtime =
-        Runtime { extra: BTreeMap::from([(String::from("shared"), serde_json::json!({}))]), ..Runtime::default() };
-    assert!(validate_runtime(&runtime).is_err());
-}
-
-#[test]
-fn build_timeout_defaults_to_five_minutes() {
-    let config = Bones::default();
-    assert_eq!(config.build.timeout_seconds, BUILD_TIMEOUT_SECONDS_DEFAULT);
-    assert_eq!(build_timeout_seconds(&config), Some(BUILD_TIMEOUT_SECONDS_DEFAULT));
-}
-
-#[test]
-fn build_timeout_of_zero_disables_the_timeout() {
-    let config = Bones { build: Build { timeout_seconds: 0, ..Build::default() }, ..Bones::default() };
-    assert_eq!(build_timeout_seconds(&config), None);
-}
-
-#[test]
-fn build_timeout_parses_from_ron() -> Result<()> {
-    let config: Bones = serde_json::from_str(r#"{"build":{"timeout_seconds":120}}"#)?;
-    assert_eq!(build_timeout_seconds(&config), Some(120));
-    Ok(())
-}
 
 #[test]
 fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
@@ -145,27 +78,6 @@ fn dotenv_preserves_application_text_and_config_like_names() -> Result<()> {
 }
 
 #[test]
-fn dotenv_rejects_public_bonesdeploy_configuration() {
-    let error = config::validate_dotenv("BONES_BRANCH=main\n").expect_err("public config must be rejected");
-    assert!(error.to_string().contains(paths::CONFIG_FILE));
-}
-
-#[test]
-fn local_dotenv_accepts_operator_keys_that_application_environments_reject() -> Result<()> {
-    let local = "BONES_HOST=deploy.example.com\nBONES_BORG_PASSPHRASE=secret\nAPP_KEY=base64:abc123\n";
-    let parsed = config::parse_dotenv(local)?;
-    assert_eq!(parsed.managed.get("HOST").map(String::as_str), Some("deploy.example.com"));
-    assert_eq!(parsed.managed.get("BORG_PASSPHRASE").map(String::as_str), Some("secret"));
-
-    for key in ["HOST", "DOMAIN", "EMAIL", "BORG_PASSPHRASE"] {
-        let error = config::validate_dotenv(&format!("BONES_{key}=value\n"))
-            .expect_err("operator-only keys must be rejected from application environments");
-        assert!(error.to_string().contains(&format!("BONES_{key}")), "{error:#}");
-    }
-    Ok(())
-}
-
-#[test]
 fn ron_rejects_unknown_fields() -> Result<()> {
     let dir = tempdir()?;
     let config_path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
@@ -185,18 +97,4 @@ fn load_requires_the_sibling_environment_file() -> Result<()> {
     config::write_project_config(&Bones::for_site("atlas"), &config_path)?;
     assert!(config::load(&config_path).is_err());
     Ok(())
-}
-
-#[test]
-fn compose_owns_ingress_only_for_docker_without_a_published_port() {
-    assert!(!Runtime::default().compose_owns_ingress());
-
-    let native_with_port = Runtime { compose_port: Some(8080), ..Runtime::default() };
-    assert!(!native_with_port.compose_owns_ingress());
-
-    let docker_without_port = Runtime { backend: RuntimeBackend::Docker, ..Runtime::default() };
-    assert!(docker_without_port.compose_owns_ingress());
-
-    let docker_with_port = Runtime { backend: RuntimeBackend::Docker, compose_port: Some(8080), ..Runtime::default() };
-    assert!(!docker_with_port.compose_owns_ingress());
 }

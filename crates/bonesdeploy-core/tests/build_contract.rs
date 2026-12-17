@@ -1,45 +1,8 @@
-use std::fs;
-use std::path::Path;
-
 use anyhow::Result;
 use bonesdeploy_core::build_contract;
-use bonesdeploy_core::build_contract::TargetPlatform;
 use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::framework::{self, FrameworkValue};
 use tempfile::tempdir;
-
-#[test]
-fn numbered_scripts_are_discovered_in_lexical_order() -> Result<()> {
-    let dir = tempdir()?;
-    for name in ["10_second.sh", "02_first.sh", "bad.sh", "100_too-large.sh"] {
-        fs::write(dir.path().join(name), "")?;
-    }
-
-    let scripts = build_contract::numbered_scripts(dir.path())?;
-    let names: Vec<_> = scripts.iter().filter_map(|path| path.file_name()).collect();
-    assert_eq!(names, ["02_first.sh", "10_second.sh"]);
-    Ok(())
-}
-
-#[test]
-fn target_platform_has_a_canonical_name_and_json_value() -> Result<()> {
-    assert_eq!(TargetPlatform::default().name(), build_contract::TARGET_PLATFORM_NAME);
-    assert_eq!(serde_json::to_string(&TargetPlatform::default())?, "\"linux/amd64\"");
-    assert!(serde_json::from_str::<TargetPlatform>("\"linux/arm64\"").is_err());
-    assert!(serde_json::from_str::<TargetPlatform>("null").is_err());
-    Ok(())
-}
-
-#[test]
-fn cache_path_uses_a_docker_volume_safe_builder_key() {
-    let path = build_contract::cache_path(Path::new("/cache"), "atlas");
-
-    assert_eq!(
-        path,
-        Path::new("/cache/atlas/linux/amd64/sha256-47829a8a72a39ce95fd43d0676572a3e6b7488caa2d6cadae9fe90b0ff77e755")
-    );
-    assert!(!path.to_string_lossy().contains(':'));
-}
 
 #[test]
 fn environment_projection_excludes_sensitive_and_controlled_values() -> Result<()> {

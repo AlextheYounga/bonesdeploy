@@ -295,32 +295,3 @@ fn format_violation(kind: StateKind, value: &str, literals: &[StateLiteral]) -> 
 
     format!("  {kind:?} {value:?}: {locations}")
 }
-
-#[test]
-fn ignored_test_line_ranges_skip_cfg_test_modules_and_test_functions() {
-    let content = r#"
-const KEEP: &str = "runtime_user";
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn local_test() {
-        let _value = ".bones/bones.toml";
-    }
-}
-
-#[test]
-fn top_level_test() {
-    let _value = "ssh_port";
-}
-
-const ALSO_KEEP: &str = ".bones/runtime.toml";
-"#;
-
-    let ignored = ignored_test_line_ranges(content);
-
-    assert!(ignored.iter().any(|range| range.contains(&4) && range.contains(&10)));
-    assert!(ignored.iter().any(|range| range.contains(&12) && range.contains(&15)));
-    assert!(!ignored.iter().any(|range| range.contains(&2)));
-    assert!(!ignored.iter().any(|range| range.contains(&17)));
-}

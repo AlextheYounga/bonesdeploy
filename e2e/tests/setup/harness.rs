@@ -350,9 +350,3 @@ impl Harness {
         ))
     }
 }
-
-#[test]
-fn shared_server_lifecycle_runs_baseline_once_before_each_site_setup() {
-    assert_eq!(SERVER_SETUP_ARGS, ["server", "setup", "--yes"]);
-    assert_eq!(SITE_SETUP_ARGS, ["site", "setup", "--yes"]);
-}

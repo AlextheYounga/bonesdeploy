@@ -43,6 +43,9 @@ Testing:
 
 - Non-trivial behavioral changes must leave behind a runnable test.
 - Use the project's existing test framework.
+- Unit tests, meaning tests of individual implementation components in isolation, are prohibited regardless of where Cargo places or runs them. Test product behavior through broad practical stable interfaces, exercising substantial real cooperating components without mocking internal behavior. Substitute external dependencies only when necessary.
+- This does not prohibit behavioral CLI or library scenarios, whole-repository architecture checks, or existing E2E scenarios.
+- Before adding a test, identify the behavior it protects, a credible regression, and an independently derived expected result. Avoid duplicates and tests that mirror implementation; never delete or weaken a failing test merely to make it pass.
 - Write descriptive, context-rich test names.
 - Fixtures and factories are encouraged when they clarify scenarios.
 - Test observable behavior rather than private implementation details.

@@ -15,11 +15,16 @@ functions, test fixtures, test assertions, or test-only seams.
 
 The crate-root `tests/` directory is Cargo's integration-test directory. It is
 different from workspace-level test packages such as `tests/cleancode`.
+Placement alone does not make a test behavioral: unit tests of individual
+implementation components in isolation are prohibited even in `tests/`.
 
 ## Testable Boundaries
 
-Tests assert public library behavior or an observable CLI contract. Observable
-CLI behavior includes:
+Behavioral and functional tests exercise substantial real cooperating
+components through the broadest practical stable interface, asserting public
+library behavior or an observable CLI contract. Do not mock internal behavior;
+substitute external dependencies only when necessary. Observable CLI behavior
+includes:
 
 - accepted and rejected arguments;
 - exit status;
@@ -31,6 +36,12 @@ Do not reproduce production algorithms in integration tests. When important
 behavior cannot be tested through an existing boundary, restructure the
 production code around a deliberate, cohesive library API. Do not expose an
 arbitrary internal helper merely so a test can call it.
+
+Whole-repository architecture checks and existing E2E scenarios also have a
+place alongside behavioral CLI and library tests. Before adding a test, identify
+the protected behavior, a credible regression, and an independently derived
+expected result. Avoid duplicate or implementation-mirroring tests; never
+delete or weaken a failing test merely to make it pass.
 
 ## Binary Packages
 

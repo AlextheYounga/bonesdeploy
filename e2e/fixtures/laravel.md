@@ -370,9 +370,7 @@ laravel
 |   |       |-- ProfileUpdateTest.php
 |   |       `-- SecurityTest.php
 |   |-- Pest.php
-|   |-- TestCase.php
-|   `-- Unit
-|       `-- ExampleTest.php
+|   `-- TestCase.php
 |-- tsconfig.json
 `-- vite.config.ts
 ```
@@ -21870,9 +21868,6 @@ parameters:
          colors="true"
 >
     <testsuites>
-        <testsuite name="Unit">
-            <directory>tests/Unit</directory>
-        </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
@@ -31359,16 +31354,6 @@ abstract class TestCase extends BaseTestCase
         }
     }
 }
-```
-
-`tests/Unit/ExampleTest.php`:
-
-```php
-<?php
-
-test('that true is true', function () {
-    expect(true)->toBeTrue();
-});
 ```
 
 `tsconfig.json`:

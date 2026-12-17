@@ -1,6 +1,5 @@
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::PathBuf;
 
 use anyhow::Result;
 use bonesdeploy_core::config::{self, Bones, RuntimeBackend};
@@ -9,11 +8,6 @@ use bonesremote::control_plane::{load, override_control_plane_root, snapshot_pat
 
 fn config_ron(site: &str) -> Result<String> {
     config::to_ron(&Bones::for_site(site))
-}
-
-#[test]
-fn snapshot_path_uses_the_site_derived_control_plane_location() {
-    assert_eq!(snapshot_path("atlas"), PathBuf::from("/srv/conf/atlas/config.ron"));
 }
 
 #[test]

@@ -221,29 +221,3 @@ fn compose_runtime_installs_docker_and_managed_ingress() -> Result<()> {
     assert!(operations.iter().any(|name| name == "Deploy per-site app nginx config"));
     Ok(())
 }
-
-#[test]
-fn a_static_framework_plan_has_no_application_to_hide_during_a_switch() -> Result<()> {
-    let context = ProvisioningContext::from_bones(&config("angular"))?;
-
-    assert!(!frameworks::serves_application(&context)?);
-    Ok(())
-}
-
-#[test]
-fn an_application_framework_plan_is_hidden_behind_the_maintenance_page() -> Result<()> {
-    let context = ProvisioningContext::from_bones(&config("laravel"))?;
-
-    assert!(frameworks::serves_application(&context)?);
-    Ok(())
-}
-
-#[test]
-fn a_compose_backend_serves_an_application_even_when_its_framework_is_static() -> Result<()> {
-    let mut config = config("angular");
-    config.runtime.backend = RuntimeBackend::Docker;
-    let context = ProvisioningContext::from_bones(&config)?;
-
-    assert!(frameworks::serves_application(&context)?);
-    Ok(())
-}
