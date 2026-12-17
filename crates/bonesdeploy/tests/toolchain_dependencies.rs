@@ -1,94 +1,235 @@
+mod common;
+
+use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::process::Command;
+use std::path::Path;
+use std::process::{Command, Output};
 
-use anyhow::{Context, Result};
-use bonesdeploy::assets::kit::kit_asset;
+use anyhow::{Context, Result, ensure};
+use bonesdeploy_core::build_contract;
+use common::TestEnv;
+
+const PROJECT_NAME: &str = "atlas";
+
+struct ToolchainBuild {
+    output: Output,
+    log: String,
+}
 
 #[test]
-fn node_installer_adds_libatomic_for_node_25_but_not_node_24() -> Result<()> {
+fn node_build_installs_libatomic_only_for_node_25() -> Result<()> {
     for (version, needs_atomic) in [("24.19.0", false), ("25.9.0", true)] {
-        let project = tempfile::tempdir()?;
-        let deployment = project.path().join("deployment");
-        let cache = project.path().join("cache");
-        let node_bin = cache.join(format!("mise/data/installs/node/{version}/bin"));
-        let fake_bin = project.path().join("bin");
-        fs::create_dir_all(&deployment)?;
-        fs::create_dir_all(&node_bin)?;
-        fs::create_dir_all(&fake_bin)?;
-        for asset in ["functions.sh", "mise.sh"] {
-            fs::write(
-                deployment.join(asset),
-                kit_asset(&format!("deployment/{asset}")).context("missing deployment helper")?,
-            )?;
-        }
-        for (path, content) in [
-            (node_bin.join("node"), format!("#!/bin/sh\necho v{version}\n")),
-            (node_bin.join("npm"), "#!/bin/sh\necho npm\n".to_owned()),
-            (fake_bin.join("apt-get"), "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$APT_LOG\"\n".to_owned()),
-        ] {
-            fs::write(&path, content)?;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
-        }
-        let log = project.path().join("apt.log");
-        let output = Command::new("bash")
-            .arg("-c")
-            .arg("source \"$FUNCTIONS_FILE\"; install_node_dependencies")
-            .current_dir(project.path())
-            .env("FUNCTIONS_FILE", deployment.join("functions.sh"))
-            .env("BUILD_CACHE_DIR", cache)
-            .env("NODE_VERSION", version)
-            .env("BONES_BUILD_COREPACK", "false")
-            .env("APT_LOG", &log)
-            .env("PATH", format!("{}:/usr/bin:/bin", fake_bin.display()))
-            .output()?;
-        assert!(output.status.success(), "{version}: {}", String::from_utf8_lossy(&output.stderr));
-        assert_eq!(log.exists(), needs_atomic, "{version}: unexpected apt installation");
+        let node_version = format!("node_version={version}");
+        let result = run_scenario(
+            &[
+                "init",
+                "--non-interactive",
+                "--project-name",
+                PROJECT_NAME,
+                "--host",
+                "deploy.example.com",
+                "--branch",
+                "master",
+                "--runtime-backend",
+                "native",
+                "--template",
+                "hono",
+                "--framework-var",
+                &node_version,
+            ],
+            &[("package.json", "{}"), ("package-lock.json", "{}")],
+            |cache, tools| write_node_stubs(cache, tools, version),
+        )?;
+        ensure!(
+            result.output.status.success(),
+            "node {version} build failed:\n{}\n{}",
+            String::from_utf8_lossy(&result.output.stdout),
+            String::from_utf8_lossy(&result.output.stderr)
+        );
+        let apt = result.log.lines().filter(|line| line.starts_with("apt-get ")).collect::<Vec<_>>();
         if needs_atomic {
-            assert!(fs::read_to_string(log)?.contains("install -y --no-install-recommends libatomic1"));
+            assert_eq!(
+                apt,
+                ["apt-get update", "apt-get install -y --no-install-recommends libatomic1"],
+                "{}",
+                result.log
+            );
+        } else {
+            assert!(apt.is_empty(), "node {version} must not install libatomic:\n{}", result.log);
         }
     }
     Ok(())
 }
 
 #[test]
-fn ruby_toolchain_keeps_the_managed_mise_binary_reachable_for_gem_hooks() -> Result<()> {
-    let project = tempfile::tempdir()?;
-    let deployment = project.path().join("deployment");
-    let cache = project.path().join("cache");
-    let ruby_bin = cache.join("mise/data/installs/ruby/3.3.8/bin");
-    let mise_bin = cache.join("mise/bin");
-    fs::create_dir_all(&deployment)?;
-    fs::create_dir_all(&ruby_bin)?;
-    fs::create_dir_all(&mise_bin)?;
-    for asset in ["functions.sh", "mise.sh"] {
-        fs::write(
-            deployment.join(asset),
-            kit_asset(&format!("deployment/{asset}")).context("missing deployment helper")?,
-        )?;
+fn ruby_build_keeps_managed_mise_reachable_for_gem_hooks() -> Result<()> {
+    let lock = "GEM\n  specs:\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n\nBUNDLED WITH\n   2.5.23\n";
+    let result = run_scenario(
+        &[
+            "init",
+            "--non-interactive",
+            "--project-name",
+            PROJECT_NAME,
+            "--host",
+            "deploy.example.com",
+            "--branch",
+            "master",
+            "--runtime-backend",
+            "native",
+            "--template",
+            "rails",
+        ],
+        &[("Gemfile", "source \"https://rubygems.org\"\n"), ("Gemfile.lock", lock)],
+        write_ruby_stubs,
+    )?;
+    ensure!(
+        result.output.status.success(),
+        "rails build failed:\n{}\n{}",
+        String::from_utf8_lossy(&result.output.stdout),
+        String::from_utf8_lossy(&result.output.stderr)
+    );
+    assert!(
+        result.log.lines().any(|line| line.starts_with("gem-hook mise=") && line.ends_with("/mise/bin/mise")),
+        "{}",
+        result.log
+    );
+    assert!(
+        result
+            .log
+            .lines()
+            .any(|line| line.starts_with("mise reshim MISE_INSTALLS_DIR=") && line.ends_with("/mise/data/installs")),
+        "{}",
+        result.log
+    );
+    Ok(())
+}
+
+fn run_scenario(
+    init_args: &[&str],
+    project_files: &[(&str, &str)],
+    prepare: impl FnOnce(&Path, &Path) -> Result<()>,
+) -> Result<ToolchainBuild> {
+    let env = TestEnv::new()?;
+    let init = env.run(init_args)?;
+    ensure!(init.status.success(), "init failed:\n{}", String::from_utf8_lossy(&init.stderr));
+    for (path, content) in project_files {
+        fs::write(env.repo().join(path), content)?;
     }
-    for (path, content) in [
-        (ruby_bin.join("ruby"), "#!/bin/sh\necho 3.3.8\n".to_owned()),
-        (mise_bin.join("mise"), "#!/bin/sh\nexit 0\n".to_owned()),
-    ] {
-        fs::write(&path, content)?;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+    git(env.repo(), &["add", "."])?;
+    git(env.repo(), &["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "fixture"])?;
+
+    let tools = tempfile::tempdir()?;
+    write_fake_docker(tools.path())?;
+    let cache = build_contract::cache_path(&tools.path().join("cache/bonesdeploy/build"), PROJECT_NAME);
+    prepare(&cache, tools.path())?;
+    let output = build_with_tools(&env, tools.path(), &cache)?;
+    let log = fs::read_to_string(tools.path().join("commands.log")).unwrap_or_default();
+    Ok(ToolchainBuild { output, log })
+}
+
+fn build_with_tools(env: &TestEnv, tools: &Path, cache: &Path) -> Result<Output> {
+    Command::new(common::binary())
+        .arg("build")
+        .current_dir(env.repo())
+        .env("HOME", env.home())
+        .env("XDG_CONFIG_HOME", env.home().join(".config"))
+        .env("XDG_DATA_HOME", env.home().join(".local/share"))
+        .env("XDG_CACHE_HOME", tools.join("cache"))
+        .env("XDG_STATE_HOME", env.home().join(".local/state"))
+        .env("DOCKER_HOST", "unix:///tmp/bonesdeploy-toolchain.sock")
+        .env("DOCKER_LOG", tools.join("docker.log"))
+        .env("TOOLCHAIN_LOG", tools.join("commands.log"))
+        .env("TOOLCHAIN_MISE_BIN", cache.join("mise/bin/mise"))
+        .env("FAKE_DOCKER_EXECUTE_SCRIPTS", "1")
+        .env("FAKE_DOCKER_CACHE_DIR", cache)
+        .env("PATH", format!("{}:{}", tools.display(), env::var("PATH").unwrap_or_default()))
+        .output()
+        .context("failed to run bonesdeploy build")
+}
+
+fn write_node_stubs(cache: &Path, tools: &Path, version: &str) -> Result<()> {
+    let bin = cache.join(format!("mise/data/installs/node/{version}/bin"));
+    write_executable(&tools.join("apt-get"), "#!/bin/sh\nprintf 'apt-get %s\\n' \"$*\" >> \"$TOOLCHAIN_LOG\"\n")?;
+    write_executable(&bin.join("node"), &format!("#!/bin/sh\necho v{version}\n"))?;
+    write_executable(
+        &bin.join("npm"),
+        r#"#!/bin/sh
+if [ "$1" = --version ]; then echo 10.0.0; exit 0; fi
+if [ "$1" = run ] && [ "$2" = build ]; then mkdir -p dist; : > dist/index.js; fi
+exit 0
+"#,
+    )?;
+    write_executable(&bin.join("corepack"), "#!/bin/sh\n[ \"$1\" = --version ] && echo 0.34.5\nexit 0\n")
+}
+
+fn write_ruby_stubs(cache: &Path, _tools: &Path) -> Result<()> {
+    let ruby = cache.join("mise/data/installs/ruby/3.3.8/bin/ruby");
+    write_executable(
+        &ruby,
+        r#"#!/bin/sh
+if [ "$1" = -e ]; then printf '3.3.8'; exit 0; fi
+if [ "$1" = --version ]; then echo 'ruby 3.3.8'; exit 0; fi
+if [ "$1" = -rrbconfig ]; then echo '3.3.8 0 x86_64 ruby 3.3.0'; exit 0; fi
+if [ "$1" = -S ] && [ "$2" = gem ] && [ "$3" = install ]; then
+    mise_path="$(command -v mise || true)"
+    printf 'gem-hook mise=%s\n' "$mise_path" >> "$TOOLCHAIN_LOG"
+    [ "$mise_path" = "$TOOLCHAIN_MISE_BIN" ] || exit 21
+    "$mise_path" reshim || exit 22
+fi
+exit 0
+"#,
+    )?;
+    write_executable(
+        &cache.join("mise/bin/mise"),
+        "#!/bin/sh\nprintf 'mise %s MISE_INSTALLS_DIR=%s\\n' \"$*\" \"$MISE_INSTALLS_DIR\" >> \"$TOOLCHAIN_LOG\"\n",
+    )
+}
+
+fn write_executable(path: &Path, content: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
     }
-    let output = Command::new("bash")
-        .arg("-c")
-        .arg(
-            "source \"$FUNCTIONS_FILE\"; ruby_enable_toolchain; command -v mise; printf '%s\\n' \"$MISE_INSTALLS_DIR\"",
-        )
-        .current_dir(project.path())
-        .env("FUNCTIONS_FILE", deployment.join("functions.sh"))
-        .env("BUILD_CACHE_DIR", &cache)
-        .env("RUBY_VERSION", "3.3.8")
-        .env("PATH", "/usr/bin:/bin")
-        .output()?;
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let stdout = String::from_utf8(output.stdout)?;
-    let mut lines = stdout.lines().filter(|line| !line.starts_with("[bonesdeploy]"));
-    assert_eq!(lines.next(), Some(mise_bin.join("mise").to_string_lossy().as_ref()));
-    assert_eq!(lines.next(), Some(cache.join("mise/data/installs").to_string_lossy().as_ref()));
+    fs::write(path, content)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
+    Ok(())
+}
+
+fn write_fake_docker(tools: &Path) -> Result<()> {
+    write_executable(
+        &tools.join("docker"),
+        r#"#!/bin/sh
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+if [ "$1" = info ]; then printf 'linux\n'; exit 0; fi
+if [ "$1" = run ]; then
+    previous=""
+    for argument in "$@"; do
+        [ "$previous" = --env-file ] && printf '%s\n' "$argument" > "$DOCKER_LOG.environment"
+        previous="$argument"
+    done
+    exit 0
+fi
+if [ "${FAKE_DOCKER_EXECUTE_SCRIPTS:-}" = 1 ] && [ "$1" = exec ] && [ "$2" = -i ]; then
+    while IFS='=' read -r key value; do
+        [ -n "$key" ] && export "$key=$value"
+    done < "$(cat "$DOCKER_LOG.environment")"
+    export BUILD_CACHE_DIR="$FAKE_DOCKER_CACHE_DIR"
+    script="$(mktemp)"
+    sed -e "s|/workspace/deployment|$PWD/infra/deployment|g" \
+        -e "s|/workspace/source|$PWD|g" \
+        -e "s|/workspace/cache|$FAKE_DOCKER_CACHE_DIR|g" > "$script"
+    bash "$script"
+    status=$?
+    rm -f "$script"
+    exit "$status"
+fi
+exit 0
+"#,
+    )
+}
+
+fn git(repo: &Path, args: &[&str]) -> Result<()> {
+    let status = Command::new("git").arg("-C").arg(repo).args(args).status()?;
+    ensure!(status.success(), "git {args:?} failed");
     Ok(())
 }

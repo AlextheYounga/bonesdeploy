@@ -237,17 +237,44 @@ async fn repeat_site_setup_reuses_a_marked_runtime_identity() -> Result<()> {
 }
 
 #[tokio::test]
-async fn a_marked_runtime_identity_is_reused_after_site_deletion() -> Result<()> {
+async fn reprovisioning_reuses_a_marked_runtime_identity_after_site_registration_is_removed() -> Result<()> {
     let site = site_runtime("atlas")?;
     let connector = Arc::new(RecordingConnector::default());
     {
         let mut responses = connector.responses.lock().unwrap_or_else(|error| error.into_inner());
         responses.push(("cut -d: -f1".to_owned(), runtime_identity().line()));
         responses.push(("cat /etc/group".to_owned(), "atlas:x:997:\n".to_owned()));
+        // The site registration directory is absent after site deletion, while
+        // the marked runtime account remains on the host.
     }
 
     run_site_setup(&site, &connector).await?;
 
+    let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
+    assert!(!commands.iter().any(|command| command.starts_with("useradd ")), "{commands:?}");
+    assert!(!commands.iter().any(|command| command.starts_with("groupadd ")), "{commands:?}");
+
+    let site_root = site.context.paths.site_root.as_str();
+    let targets_site_root = |program: &str, required: &[&str]| {
+        commands.iter().any(|command| {
+            let tokens = command.split_whitespace().collect::<Vec<_>>();
+            tokens.first().copied() == Some(program)
+                && tokens.last().copied() == Some(site_root)
+                && required.iter().all(|required| tokens.contains(required))
+        })
+    };
+    assert!(
+        targets_site_root("mkdir", &["-p"]),
+        "reprovisioning must recreate the site registration directory: {commands:?}"
+    );
+    assert!(
+        targets_site_root("chown", &["root:root"]),
+        "the site registration directory must remain root-owned: {commands:?}"
+    );
+    assert!(
+        targets_site_root("chmod", &["700"]),
+        "the site registration directory must be private to root: {commands:?}"
+    );
     Ok(())
 }
 

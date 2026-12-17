@@ -116,7 +116,7 @@ async fn connect_timeout_is_bounded_when_the_server_never_completes_handshake() 
 }
 
 #[tokio::test]
-async fn command_output_has_an_exact_limit_and_non_streaming_stderr_is_not_a_live_output_path() -> Result<()> {
+async fn run_cmd_stdout_has_an_exact_limit() -> Result<()> {
     let _lock = fixture_lock().await;
     let fixture = SshdFixture::start()?;
     let transport = fixture.transport().await?;

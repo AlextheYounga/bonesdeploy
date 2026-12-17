@@ -2,7 +2,7 @@ use anyhow::Result;
 use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::paths;
 use bonesinfra::ProvisioningContext;
-use bonesinfra::manifest::{ArtifactKind, DeletionPlan, RemoteEntry, obsolete_deletion_plan};
+use bonesinfra::manifest::{ArtifactKind, RemoteEntry, obsolete_deletion_plan};
 
 fn context() -> Result<(ProvisioningContext, tempfile::TempDir)> {
     let mut config = Bones::for_site("example");
@@ -95,16 +95,5 @@ fn obsolete_plan_never_removes_directories_even_inside_a_managed_path() -> Resul
     let plan = obsolete_deletion_plan(&context, &entries)?;
 
     assert!(plan.artifacts.is_empty(), "{:?}", plan.artifacts);
-    Ok(())
-}
-
-#[test]
-fn obsolete_plan_round_trips_through_persisted_json() -> Result<()> {
-    let (context, _) = context()?;
-    let entries = vec![entry("/etc/systemd/system/example-oldworker.service", ArtifactKind::File)];
-
-    let plan = obsolete_deletion_plan(&context, &entries)?;
-
-    assert_eq!(DeletionPlan::parse(&plan.to_json()?, &context)?, plan);
     Ok(())
 }

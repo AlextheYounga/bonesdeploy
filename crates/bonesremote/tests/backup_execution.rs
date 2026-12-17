@@ -2,10 +2,12 @@ use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{self, Command};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Result, ensure};
 use bonesdeploy_core::config::Bones;
+use bonesremote::commands::backup;
 use bonesremote::release::SiteMutation;
 use bonesremote::release::state::{DeploymentLock, override_sites_root};
 use bonesremote::shared::backup::BackupJob;
@@ -57,12 +59,29 @@ fn run_backup_with_recording_borg() -> Result<()> {
     let mutation = SiteMutation::adopt("atlas", Bones::for_site("atlas"), DeploymentLock::acquire("atlas")?)?;
     let job = BackupJob { repository: &repository, shared: &shared, passphrase_file: &passphrase, keep_days: 30 };
     let now = datetime!(2026-08-28 12:34:56 UTC);
+
     let Err(missing) = job.run(&mutation, now) else { anyhow::bail!("missing passphrase must fail") };
-    assert!(missing.to_string().contains("Missing Borg passphrase"));
+    assert!(missing.to_string().contains("Missing Borg passphrase"), "{missing:#}");
+    assert!(missing.to_string().contains("is the site provisioned for backups?"), "{missing:#}");
     fs::write(&passphrase, "\n")?;
     let Err(empty) = job.run(&mutation, now) else { anyhow::bail!("empty passphrase must fail") };
-    assert!(empty.to_string().contains("is empty"));
-    assert!(!root.join("arguments").exists());
+    assert!(empty.to_string().contains("is empty"), "{empty:#}");
+    assert!(!root.join("arguments").exists(), "backup must not invoke Borg without a usable passphrase");
+
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let unprovisioned_site = format!("backup-missing-{}-{nonce}", process::id());
+    let unprovisioned = SiteMutation::adopt(
+        &unprovisioned_site,
+        Bones::for_site(&unprovisioned_site),
+        DeploymentLock::acquire(&unprovisioned_site)?,
+    )?;
+    let Err(command_missing) = backup::run_locked(&unprovisioned, 14) else {
+        anyhow::bail!("backup without a provisioned site passphrase must fail");
+    };
+    assert!(command_missing.to_string().contains("Missing Borg passphrase"), "{command_missing:#}");
+    assert!(command_missing.to_string().contains("is the site provisioned for backups?"), "{command_missing:#}");
+    assert!(!root.join("arguments").exists(), "missing site passphrase must not invoke Borg");
+
     fs::write(&passphrase, "secret value\n")?;
     job.run(&mutation, now)?;
     let arguments = fs::read_to_string(root.join("arguments"))?;

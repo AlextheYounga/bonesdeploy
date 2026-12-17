@@ -212,10 +212,23 @@ async fn runtime_user_validation_includes_system_administration_binaries_in_path
         .iter()
         .find(|command| command.contains("nginx -t -c"))
         .ok_or_else(|| anyhow::anyhow!("nginx validation command was not executed"))?;
+    let runuser = validation.split(" -- ").next().unwrap_or(validation);
     assert!(
-        validation.contains("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"),
-        "runtime-user validation omitted the system administration PATH: {validation}"
+        runuser.starts_with("runuser -u ") && runuser.contains(&context.runtime_user),
+        "runtime-user validation did not run as the site runtime user: {validation}"
     );
+    let path = validation
+        .split("PATH=")
+        .nth(1)
+        .and_then(|remainder| remainder.split_whitespace().next())
+        .ok_or_else(|| anyhow::anyhow!("runtime-user validation did not set PATH: {validation}"))?;
+    let directories = path.split(':').collect::<Vec<_>>();
+    for required in ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"] {
+        assert!(
+            directories.contains(&required),
+            "runtime-user validation omitted required PATH directory {required}: {validation}"
+        );
+    }
     Ok(())
 }
 

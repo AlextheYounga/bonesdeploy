@@ -59,9 +59,32 @@ fn server_setup_plan_covers_the_baseline_and_finishes_with_etckeeper() -> Result
     assert_eq!(names.last().map(String::as_str), Some(names::ETCKEEPER_RECORD_OPERATION));
 
     let phases = plan.phases();
-    assert_eq!(phases.len(), 2, "server setup should have parallel setup and a final record phase");
-    assert_eq!(phases[0].len(), 2, "package and configuration chains should run concurrently");
-    assert_eq!(phases[1].len(), 1, "the etckeeper record must wait for both chains");
-    assert_eq!(phases[1][0].deploy().plan().operations.len(), 1);
+    let locate = |operation_name: &str| -> Option<(usize, usize)> {
+        phases.iter().enumerate().find_map(|(phase_index, chains)| {
+            chains.iter().enumerate().find_map(|(chain_index, chain)| {
+                let deploy = chain.deploy();
+                let present = deploy
+                    .plan()
+                    .operations
+                    .iter()
+                    .filter_map(|operation| deploy.operation(&operation.id))
+                    .any(|operation| operation.display_name() == operation_name);
+                present.then_some((phase_index, chain_index))
+            })
+        })
+    };
+    let packages = locate("Install setup apt packages")
+        .ok_or_else(|| anyhow::anyhow!("package installation operation missing from server plan"))?;
+    let configuration = locate("Ensure deploy user exists")
+        .ok_or_else(|| anyhow::anyhow!("configuration operation missing from server plan"))?;
+    let record = locate(names::ETCKEEPER_RECORD_OPERATION)
+        .ok_or_else(|| anyhow::anyhow!("etckeeper record operation missing from server plan"))?;
+
+    assert_eq!(packages.0, configuration.0, "package and configuration chains should run concurrently");
+    assert_ne!(packages.1, configuration.1, "package and configuration must be independent chains");
+    assert!(
+        packages.0 < record.0 && configuration.0 < record.0,
+        "the etckeeper record must wait for both the package and configuration chains"
+    );
     Ok(())
 }

@@ -1,131 +1,154 @@
-use std::env;
 use std::fs;
-use std::path::PathBuf;
-use std::process;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Result, bail, ensure};
 use bonesdeploy_core::paths;
-use bonesremote::commands::deploy::rollback::switch_and_verify;
-use bonesremote::release::rollback::select_target;
+
+use bonesremote::commands::release::recover::recover_site;
 use bonesremote::release::state::{
-    self as release_state, DeploymentPhase, DeploymentRecord, ProcessIdentity, ScopedSitesRoot, override_sites_root,
+    self as release_state, DeploymentPhase, read_active_deployment, write_active_deployment,
 };
 
-fn temp_root(test_name: &str) -> Result<(ScopedSitesRoot, PathBuf)> {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0_u128, |duration| duration.as_nanos());
-    let path = env::temp_dir().join(format!("bonesremote_rollback_{}_{}_{}", process::id(), nanos, test_name));
-    fs::create_dir_all(&path)?;
-    Ok((override_sites_root(path.clone()), path))
-}
+use super::{
+    create_releases, deploy_release, deployment_record, rollback_to_previous, set_current, temp_root, verify_current,
+};
 
-fn record(release: &str, previous: Option<&str>) -> DeploymentRecord {
-    let mut record = DeploymentRecord::new(
-        release.to_string(),
-        String::from("revision"),
-        DeploymentPhase::Verified,
-        ProcessIdentity::new(1, 1, String::from("2026-08-04T19:03:21Z")),
-    );
-    record.set_previous_release(previous.map(str::to_string));
-    record
-}
+const A: &str = "20260101_000000";
+const B: &str = "20260102_000000";
+const C: &str = "20260103_000000";
+const D: &str = "20260104_000000";
 
-fn make_release(project_root: &str, name: &str) -> Result<()> {
-    fs::create_dir_all(release_state::release_dir(project_root, name))?;
-    Ok(())
-}
-
-fn set_current(project_root: &str, name: &str) -> Result<()> {
-    let current = PathBuf::from(project_root).join(paths::CURRENT_LINK);
-    release_state::point_symlink_atomically(&current, &release_state::release_dir(project_root, name))
-}
-
-/// Simulates a committed deployment by writing its record and clearing it, so
-/// the committed origin is archived in durable state exactly as completion does.
-fn deploy(site: &str, release: &str, previous: &str) -> Result<()> {
-    release_state::write_active_deployment(site, &record(release, Some(previous)))?;
-    release_state::clear_active_deployment(site)
+fn project_root(root: &Path) -> String {
+    root.join("project").to_string_lossy().into_owned()
 }
 
 #[test]
 fn rollback_after_rollback_restores_the_release_that_was_actually_replaced() -> Result<()> {
     let (_guard, root) = temp_root("c_b_d")?;
-    let project_root = root.join("project").to_string_lossy().into_owned();
-    for release in ["20260101_000000", "20260102_000000", "20260103_000000", "20260104_000000"] {
-        make_release(&project_root, release)?;
-    }
+    let project_root = project_root(&root);
+    create_releases(&project_root, &[A, B, C, D])?;
+    set_current(&project_root, A)?;
 
     // B replaces A, C replaces B. The operator rolls C back to B.
-    deploy("unitapp", "20260102_000000", "20260101_000000")?;
-    deploy("unitapp", "20260103_000000", "20260102_000000")?;
-    set_current(&project_root, "20260102_000000")?;
+    deploy_release("unitapp", &project_root, B, A)?;
+    deploy_release("unitapp", &project_root, C, B)?;
+    let target = rollback_to_previous("unitapp", &project_root, || verify_current(&project_root, B))?;
+    assert_eq!(target, B);
+    verify_current(&project_root, B)?;
 
     // D is deployed from B and replaces it.
-    deploy("unitapp", "20260104_000000", "20260102_000000")?;
-    set_current(&project_root, "20260104_000000")?;
+    deploy_release("unitapp", &project_root, D, B)?;
+    verify_current(&project_root, D)?;
 
-    let releases = release_state::list_releases_sorted(&project_root)?;
-    let durable = release_state::durable_previous_release("unitapp", "20260104_000000")?;
-    let target = select_target("20260104_000000", &releases, durable.as_deref())?;
-
-    assert_eq!(target, "20260102_000000", "rollback must restore B, not the rejected C");
-
-    switch_and_verify(&project_root, "20260104_000000", &target, || Ok(()))?;
-    assert_eq!(
-        fs::read_link(PathBuf::from(&project_root).join(paths::CURRENT_LINK))?,
-        release_state::release_dir(&project_root, "20260102_000000")
-    );
+    let target = rollback_to_previous("unitapp", &project_root, || verify_current(&project_root, B))?;
+    assert_eq!(target, B, "rollback must restore B, not the rejected C");
+    verify_current(&project_root, B)?;
 
     fs::remove_dir_all(root).ok();
     Ok(())
 }
 
 #[test]
-fn missing_durable_target_is_refused_instead_of_falling_back_to_a_rejected_release() -> Result<()> {
-    let (_guard, root) = temp_root("missing_durable")?;
-    let project_root = root.join("project").to_string_lossy().into_owned();
-    for release in ["20260101_000000", "20260103_000000", "20260104_000000"] {
-        make_release(&project_root, release)?;
-    }
+fn rollback_restores_and_verifies_the_original_release_when_target_restart_fails() -> Result<()> {
+    let (_guard, root) = temp_root("restart_failure")?;
+    let project_root = project_root(&root);
+    create_releases(&project_root, &[A, B])?;
+    set_current(&project_root, A)?;
+    deploy_release("unitapp", &project_root, B, A)?;
 
-    let releases = release_state::list_releases_sorted(&project_root)?;
-    let Err(error) = select_target("20260104_000000", &releases, Some("20260102_000000")) else {
-        anyhow::bail!("a pruned durable target must not silently become the sorted predecessor");
+    let mut restarts = Vec::new();
+    let result = rollback_to_previous("unitapp", &project_root, || {
+        let current = release_state::current_release_name(&project_root)?;
+        restarts.push(current);
+        if restarts.len() == 1 {
+            bail!("target service failed verification");
+        }
+        Ok(())
+    });
+
+    let Err(error) = result else {
+        bail!("a rollback whose target fails verification must fail");
+    };
+    ensure!(format!("{error:#}").contains("target service failed verification"), "{error:#}");
+    assert_eq!(restarts, vec![A.to_string(), B.to_string()], "original release must be restarted after compensation");
+    verify_current(&project_root, B)?;
+    ensure!(read_active_deployment("unitapp")?.is_none(), "rollback failure leaves no active record");
+
+    fs::remove_dir_all(root).ok();
+    Ok(())
+}
+
+#[test]
+fn older_state_without_recorded_origin_rolls_back_to_the_sorted_predecessor() -> Result<()> {
+    let (_guard, root) = temp_root("older_state")?;
+    let project_root = project_root(&root);
+    create_releases(&project_root, &[A, B, C])?;
+    set_current(&project_root, C)?;
+
+    // Releases from older versions have no durable origin state at all.
+    let target = rollback_to_previous("unitapp", &project_root, || verify_current(&project_root, B))?;
+
+    assert_eq!(target, B);
+    verify_current(&project_root, B)?;
+    fs::remove_dir_all(root).ok();
+    Ok(())
+}
+
+#[test]
+fn older_state_committed_record_supplies_the_rollback_target_after_recovery() -> Result<()> {
+    let (_guard, root) = temp_root("older_committed")?;
+    let project_root = project_root(&root);
+    create_releases(&project_root, &[B, C, D])?;
+    set_current(&project_root, D)?;
+    let site_root = root.join("unitapp");
+    fs::create_dir_all(&site_root)?;
+    fs::write(
+        site_root.join(paths::DEPLOYMENT_STATE_FILE),
+        r#"{"schema_version":1,"active":{"release":"20260104_000000","source_revision":"revision","phase":"verified","pid":1234,"process_start_ticks":42,"started_at":"2026-08-04T19:03:21Z","previous_release":"20260102_000000"}}"#,
+    )?;
+
+    recover_site("unitapp")?;
+    ensure!(!site_root.join(paths::RECOVERY_DIR).exists(), "older compatible state must not be quarantined");
+    let active = read_active_deployment("unitapp")?
+        .ok_or_else(|| anyhow::anyhow!("older committed record must remain readable after recovery"))?;
+    assert_eq!(active.phase(), &DeploymentPhase::Verified);
+    assert_eq!(active.previous_release(), Some(B));
+
+    let target = rollback_to_previous("unitapp", &project_root, || verify_current(&project_root, B))?;
+    assert_eq!(target, B, "the still-present committed record remains the compatibility source, not sorted C");
+    verify_current(&project_root, B)?;
+
+    fs::remove_dir_all(root).ok();
+    Ok(())
+}
+
+#[test]
+fn interrupted_record_blocks_rollback_and_preserves_its_restoration_target() -> Result<()> {
+    let (_guard, root) = temp_root("interrupted_record")?;
+    let project_root = project_root(&root);
+    create_releases(&project_root, &[B, C, D])?;
+    set_current(&project_root, D)?;
+    write_active_deployment("unitapp", &deployment_record(D, Some(B), DeploymentPhase::Activated))?;
+
+    let mut restarted = false;
+    let Err(error) = rollback_to_previous("unitapp", &project_root, || {
+        restarted = true;
+        verify_current(&project_root, B)
+    }) else {
+        bail!("an interrupted activation must block rollback");
     };
 
-    assert!(format!("{error:#}").contains("no longer available"));
-    assert!(!error.to_string().contains("20260103_000000"), "the rejected sorted predecessor is not chosen");
-
-    fs::remove_dir_all(root).ok();
-    Ok(())
-}
-
-#[test]
-fn older_state_without_history_uses_sorted_directory_order() -> Result<()> {
-    let (_guard, root) = temp_root("older_state")?;
-    let project_root = root.join("project").to_string_lossy().into_owned();
-    for release in ["20260101_000000", "20260102_000000", "20260103_000000"] {
-        make_release(&project_root, release)?;
-    }
-
-    let releases = release_state::list_releases_sorted(&project_root)?;
-    let target = select_target("20260103_000000", &releases, None)?;
-
-    assert_eq!(target, "20260102_000000");
-    fs::remove_dir_all(root).ok();
-    Ok(())
-}
-
-#[test]
-fn interrupted_record_keeps_the_restoration_target_even_before_it_is_archived() -> Result<()> {
-    let (_guard, root) = temp_root("interrupted_record")?;
-    let mut switched = record("20260104_000000", Some("20260102_000000"));
-    switched.set_phase(DeploymentPhase::Activated);
-    release_state::write_active_deployment("unitapp", &switched)?;
-
+    ensure!(error.to_string().contains("still active or interrupted"), "{error:#}");
+    assert!(!restarted, "rollback must not repoint current while an activation is interrupted");
+    verify_current(&project_root, D)?;
+    let active =
+        read_active_deployment("unitapp")?.ok_or_else(|| anyhow::anyhow!("interrupted record must be retained"))?;
+    assert_eq!(active.phase(), &DeploymentPhase::Activated);
+    assert_eq!(active.previous_release(), Some(B));
     assert_eq!(
-        release_state::durable_previous_release("unitapp", "20260104_000000")?,
-        Some(String::from("20260102_000000"))
+        release_state::durable_previous_release("unitapp", D)?,
+        Some(B.to_string()),
+        "the restoration target remains recorded before completion archives it"
     );
 
     fs::remove_dir_all(root).ok();

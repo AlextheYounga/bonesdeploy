@@ -5,25 +5,43 @@ use bonesdeploy_core::framework::{self, FrameworkValue};
 use tempfile::tempdir;
 
 #[test]
-fn environment_projection_excludes_sensitive_and_controlled_values() -> Result<()> {
+fn environment_projection_includes_public_build_values_and_excludes_sensitive_configuration() -> Result<()> {
     let dir = tempdir()?;
     let mut config = Bones::for_site("atlas");
     config.host = "secret.example".into();
     config.build.env.insert("PUBLIC_VALUE".into(), "ok".into());
-    config.build.env.insert("PROJECT_NAME".into(), "override".into());
 
-    let error = build_contract::environment(&config, dir.path()).expect_err("controlled variable");
-    assert!(error.to_string().contains("PROJECT_NAME"));
-
-    config.build.env.remove("PROJECT_NAME");
     let values = build_contract::environment(&config, dir.path())?;
     assert!(values.iter().any(|(key, value)| key == "PUBLIC_VALUE" && value == "ok"));
     assert!(!values.iter().any(|(key, _)| key == "BONES_APP_HOST"));
+    assert!(values.iter().all(|(_, value)| value != "secret.example"));
     Ok(())
 }
 
 #[test]
-fn environment_uses_exact_configured_runtime_versions_and_rejects_build_overrides() -> Result<()> {
+fn build_environment_rejects_reserved_and_framework_selected_overrides() -> Result<()> {
+    let dir = tempdir()?;
+    for (key, expected) in [
+        ("PROJECT_NAME", "reserved for the build container contract"),
+        ("BONES_BUILD_APT_PACKAGES", "reserved for the build container contract"),
+        ("NODE_VERSION", "selected by the framework"),
+        ("PHP_VERSION", "selected by the framework"),
+        ("PYTHON_VERSION", "selected by the framework"),
+        ("RUBY_VERSION", "selected by the framework"),
+        ("MISE_DATA_DIR", "reserved for the managed runtime installer"),
+    ] {
+        let mut config = Bones::for_site("atlas");
+        config.build.env.insert(key.into(), "override".into());
+
+        let error = build_contract::environment(&config, dir.path())
+            .expect_err("project build environment must not override a reserved or framework-selected variable");
+        assert!(error.to_string().contains(expected), "{key}: {error}");
+    }
+    Ok(())
+}
+
+#[test]
+fn environment_projects_configured_runtime_versions_and_framework_defaults() -> Result<()> {
     let dir = tempdir()?;
     let mut config = Bones::for_site("atlas");
     config.runtime.extra.insert("python_version".to_owned(), serde_json::json!("3.14.0"));
@@ -34,22 +52,6 @@ fn environment_uses_exact_configured_runtime_versions_and_rejects_build_override
         assert!(values.iter().any(|(key, value)| key == name && value == version), "missing {name}");
     }
     assert!(values.iter().any(|(key, value)| key == "BONES_MISE_VERSION" && value == "2026.10.0"));
-
-    config.build.env.insert("RUBY_VERSION".into(), "3.3.8".into());
-    let error = build_contract::environment(&config, dir.path()).expect_err("runtime override must be rejected");
-    assert!(error.to_string().contains("selected by the framework"));
-    Ok(())
-}
-
-#[test]
-fn environment_rejects_runtime_versions_in_build_environment() -> Result<()> {
-    let dir = tempdir()?;
-    let mut config = Bones::for_site("atlas");
-    config.runtime.node_version = "20.19.2".to_owned();
-    config.build.env.insert("NODE_VERSION".into(), "v20.19.2".into());
-
-    let error = build_contract::environment(&config, dir.path()).expect_err("toolchain versions have one source");
-    assert!(error.to_string().contains("selected by the framework"));
     Ok(())
 }
 
@@ -68,8 +70,6 @@ fn environment_uses_and_validates_the_embedded_framework_build_inputs() -> Resul
 
     config.framework.as_mut().expect("framework").build_packages = vec!["libpq-dev;touch".into()];
     assert!(format!("{:#}", build_contract::environment(&config, dir.path()).unwrap_err()).contains("invalid package"));
-    config.build.env.insert("BONES_BUILD_APT_PACKAGES".into(), "untrusted".into());
-    assert!(build_contract::environment(&config, dir.path()).is_err());
     Ok(())
 }
 

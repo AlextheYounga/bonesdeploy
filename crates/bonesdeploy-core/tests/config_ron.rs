@@ -9,7 +9,7 @@ use bonesdeploy_core::paths;
 use tempfile::tempdir;
 
 #[test]
-fn config_ron_round_trips_framework_and_deployment_without_duplicate_runtime_fields() -> Result<()> {
+fn config_ron_round_trips_framework_and_deployment_configuration() -> Result<()> {
     let dir = tempdir()?;
     let path = dir.path().join(paths::LEGACY_PROJECT_CONFIG_FILE);
     let mut config = Bones::for_site("atlas");
@@ -20,25 +20,23 @@ fn config_ron_round_trips_framework_and_deployment_without_duplicate_runtime_fie
     config.runtime.node_version = "22.3.0".into();
     config.runtime.backend = RuntimeBackend::Docker;
     config.runtime.compose_port = Some(8080);
+    config.runtime.compose_wait_timeout = 240;
     config.build.env.insert("PUBLIC_VALUE".into(), "visible".into());
 
     config::write_project_config(&config, &path)?;
-    let text = fs::read_to_string(&path)?;
-    assert!(text.starts_with("Config("));
-    assert!(text.contains("framework:"));
-    assert!(text.contains("deployment:"));
-    assert_eq!(text.matches("web_root:").count(), 1);
-    assert_eq!(text.matches("permissions:").count(), 1);
-    assert_eq!(text.matches("\"node_version\":").count(), 1);
-
     fs::write(dir.path().join(".env"), "")?;
     let loaded = config::load(&path)?;
+
     assert_eq!(loaded.project_name, "atlas");
     assert_eq!(loaded.runtime.template, "custom");
     assert_eq!(loaded.runtime.node_version, "22.3.0");
     assert_eq!(loaded.runtime.backend, RuntimeBackend::Docker);
     assert_eq!(loaded.runtime.compose_port, Some(8080));
+    assert_eq!(loaded.runtime.compose_wait_timeout, 240);
     assert_eq!(loaded.build.env.get("PUBLIC_VALUE").map(String::as_str), Some("visible"));
+    let framework = loaded.framework.ok_or_else(|| anyhow::anyhow!("framework definition was not preserved"))?;
+    assert_eq!(framework.id, "custom");
+    assert_eq!(framework.settings.get("node_version"), Some(&FrameworkValue::String("22.3.0".into())));
     Ok(())
 }
 

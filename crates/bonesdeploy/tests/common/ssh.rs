@@ -24,6 +24,17 @@ impl SshFixture {
         Ok(())
     }
 
+    /// Makes the fixture identity discoverable through the default
+    /// `$HOME/.ssh/id_ed25519` lookup used by RustInfra's SSH connector.
+    pub fn install_identity(&self, env: &TestEnv) -> Result<()> {
+        let ssh_dir = env.home().join(".ssh");
+        fs::create_dir_all(&ssh_dir)?;
+        let destination = ssh_dir.join("id_ed25519");
+        fs::copy(self.directory.path().join("identity"), &destination)?;
+        fs::set_permissions(destination, fs::Permissions::from_mode(0o600))?;
+        Ok(())
+    }
+
     pub fn start(script: &str) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let key = directory.path().join("identity");
@@ -63,10 +74,12 @@ impl SshFixture {
             thread::sleep(Duration::from_millis(10));
         }
         let ssh = fixture.directory.path().join("ssh");
+        // The fixture sshd runs ForceCommand under the local test account, so
+        // map any requested remote login (such as the deploy user) onto it.
         fs::write(
             &ssh,
             format!(
-                "#!/bin/sh\nexec /usr/bin/ssh -i {} -o UserKnownHostsFile={} \"$@\"\n",
+                "#!/bin/bash\nargs=()\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = \"-l\" ] && [ \"$#\" -ge 2 ]; then\n    args+=(\"-l\" \"$(id -un)\")\n    shift 2\n  else\n    args+=(\"$1\")\n    shift\n  fi\ndone\nexec /usr/bin/ssh -i {} -o UserKnownHostsFile={} \"${{args[@]}}\"\n",
                 shell_quote(&key.display().to_string()),
                 shell_quote(&known_hosts.display().to_string())
             ),

@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use bonesdeploy_core::paths;
 
 use bonesremote::commands::release::recover::recover_site;
@@ -13,7 +13,7 @@ use bonesremote::release::state::{
 };
 
 fn temp_root(test_name: &str) -> Result<(ScopedSitesRoot, PathBuf)> {
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_nanos());
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0_u128, |duration| duration.as_nanos());
     let path = env::temp_dir().join(format!("bonesremote_recover_{test_name}_{}_{}", process::id(), nanos));
     fs::create_dir_all(&path)?;
     Ok((override_sites_root(path.clone()), path))
@@ -49,7 +49,10 @@ fn recover_is_noop_when_state_is_valid() -> Result<()> {
 
     recover_site("unitapp")?;
 
-    assert!(release_state::read_active_deployment("unitapp")?.is_some());
+    let active = release_state::read_active_deployment("unitapp")?
+        .ok_or_else(|| anyhow::anyhow!("valid active deployment must be preserved"))?;
+    assert_eq!(active.release(), record.release());
+    assert_eq!(active.phase(), &DeploymentPhase::Activated);
     assert!(!root.join("unitapp").join(paths::RECOVERY_DIR).exists());
 
     fs::remove_dir_all(root).ok();
@@ -57,31 +60,54 @@ fn recover_is_noop_when_state_is_valid() -> Result<()> {
 }
 
 #[test]
-fn recover_migrates_previous_state_instead_of_quarantining() -> Result<()> {
-    let (_guard, root) = temp_root("previous")?;
-    let site_root = root.join("unitapp");
-    fs::create_dir_all(&site_root)?;
-    fs::write(
-        site_root.join(paths::ACTIVE_DEPLOYMENT_FILE),
-        r#"{"release":"20260101_000000","pid":1234,"phase":"preparing","started_at":"2026-08-04T19:03:21Z"}"#,
-    )?;
+fn recover_migrates_previous_active_and_staged_state_instead_of_quarantining() -> Result<()> {
+    for (legacy_phase, expected_phase) in
+        [("building", DeploymentPhase::Created), ("preparing", DeploymentPhase::Prepared)]
+    {
+        let (_guard, root) = temp_root(&format!("previous_{legacy_phase}"))?;
+        let site_root = root.join("unitapp");
+        fs::create_dir_all(&site_root)?;
+        fs::write(
+            site_root.join(paths::ACTIVE_DEPLOYMENT_FILE),
+            format!(
+                r#"{{"release":"20260101_000000","pid":1234,"phase":"{legacy_phase}","started_at":"2026-08-04T19:03:21Z"}}"#
+            ),
+        )?;
+        fs::write(site_root.join(paths::STAGED_RELEASE_FILE), "20260101_000000\n")?;
 
-    recover_site("unitapp")?;
+        recover_site("unitapp")?;
 
-    assert!(site_root.join(paths::DEPLOYMENT_STATE_FILE).exists(), "previous state must migrate into the store");
-    assert!(!site_root.join(paths::ACTIVE_DEPLOYMENT_FILE).exists());
-    let active = release_state::read_active_deployment("unitapp")?
-        .ok_or_else(|| anyhow::anyhow!("migrated active deployment must be present"))?;
-    assert_eq!(active.phase(), &DeploymentPhase::Prepared);
-    fs::remove_dir_all(root).ok();
+        assert!(site_root.join(paths::DEPLOYMENT_STATE_FILE).exists(), "previous state must migrate into the store");
+        assert!(!site_root.join(paths::ACTIVE_DEPLOYMENT_FILE).exists());
+        assert!(!site_root.join(paths::STAGED_RELEASE_FILE).exists());
+        let state = release_state::read_site_state("unitapp")?;
+        let active = state
+            .active()
+            .ok_or_else(|| anyhow::anyhow!("migrated active deployment must be present ({legacy_phase})"))?;
+        assert_eq!(active.phase(), &expected_phase);
+        assert_eq!(state.staged_release(), Some("20260101_000000"));
+        assert!(!site_root.join(paths::RECOVERY_DIR).exists());
+
+        fs::remove_dir_all(root).ok();
+    }
     Ok(())
 }
 
 #[test]
-fn recover_refuses_while_a_deployment_holds_the_lock() -> Result<()> {
-    let (_guard, _root) = temp_root("locked")?;
+fn recover_refuses_while_a_deployment_holds_the_lock_without_moving_malformed_state() -> Result<()> {
+    let (_guard, root) = temp_root("locked")?;
+    let site_root = root.join("unitapp");
+    fs::create_dir_all(&site_root)?;
+    let malformed = site_root.join(paths::DEPLOYMENT_STATE_FILE);
+    fs::write(&malformed, "{ not valid json")?;
     let _lock = release_state::DeploymentLock::acquire("unitapp")?;
 
-    assert!(recover_site("unitapp").is_err());
+    let Err(error) = recover_site("unitapp") else {
+        bail!("recovery must refuse while a deployment holds the lock");
+    };
+    assert!(format!("{error:#}").contains("while a deployment is running"), "{error:#}");
+    assert!(malformed.is_file(), "locked recovery must not move malformed state");
+    assert!(!site_root.join(paths::RECOVERY_DIR).exists(), "locked recovery must not create quarantine");
+
     Ok(())
 }
