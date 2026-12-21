@@ -17,7 +17,7 @@ use std::process::Command;
 use anyhow::{Context, Result};
 use bonesdeploy_core::names;
 
-use crate::{keep_artifacts, scratch_dir, status_ok, unique_suffix};
+use crate::{keep_artifacts, scratch_dir, status_ok, target_dir, unique_suffix};
 
 pub struct Session {
     home: PathBuf,
@@ -28,7 +28,7 @@ pub struct Session {
 impl Session {
     pub fn create() -> Result<Self> {
         let home = scratch_dir().join(format!("home-{}", unique_suffix()));
-        let state_home = PathBuf::from("/tmp").join(format!("bones-e2e-state-{}", unique_suffix()));
+        let state_home = target_dir().join(format!("s-{}", unique_suffix()));
         let ssh_dir = home.join(".ssh");
         fs::create_dir_all(&ssh_dir).with_context(|| format!("Failed to create {}", ssh_dir.display()))?;
         fs::create_dir_all(&state_home).with_context(|| format!("Failed to create {}", state_home.display()))?;

@@ -19,13 +19,15 @@ fn native_builder_reuses_one_root_container_and_restores_mount_ownership() -> Re
     let docker_log = tools.path().join("docker.log");
     write_fake_docker(tools.path())?;
     let path = format!("{}:{}", tools.path().display(), env::var("PATH").unwrap_or_default());
+    let endpoint = format!("unix://{}", tools.path().join("docker.sock").display());
 
     let output = Command::new(env::current_exe()?)
         .args(["--exact", "native_builder_helper", "--nocapture"])
         .current_dir(project.path())
         .env("BONESDEPLOY_NATIVE_BUILD_HELPER", "1")
         .env("DOCKER_LOG", &docker_log)
-        .env("DOCKER_HOST", "unix:///tmp/bonesdeploy-native-build.sock")
+        .env("FAKE_DOCKER_ENDPOINT", &endpoint)
+        .env("DOCKER_HOST", &endpoint)
         .env("PATH", path)
         .env("XDG_CACHE_HOME", tools.path().join("cache"))
         .output()?;
@@ -216,6 +218,7 @@ fn run_native_helper_with_optional_framework(
         .env("BONESDEPLOY_NATIVE_SCENARIO", scenario)
         .env("BONESDEPLOY_NATIVE_ERROR_LOG", &error_log)
         .env("DOCKER_LOG", &docker_log)
+        .env("FAKE_DOCKER_ENDPOINT", format!("unix://{}", tools.path().join("docker.sock").display()))
         .env("REMOVAL_COUNT", &removal_count)
         .env("PATH", path)
         .env("XDG_CACHE_HOME", tools.path().join("cache"));
@@ -245,7 +248,7 @@ fn write_fake_docker(tools: &Path) -> Result<()> {
         r#"#!/bin/sh
 printf '%s\n' "$*" >>"$DOCKER_LOG"
 if [ "$1" = context ]; then
-	printf 'unix:///tmp/bonesdeploy-native-build.sock\n'
+	printf '%s\n' "${FAKE_DOCKER_ENDPOINT:?}"
 	exit 0
 fi
 if [ "$1" = info ]; then

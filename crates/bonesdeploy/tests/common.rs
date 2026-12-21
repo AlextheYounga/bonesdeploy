@@ -27,6 +27,7 @@ pub struct TestEnv {
     _temp: tempfile::TempDir,
     repo: PathBuf,
     home: PathBuf,
+    state_home: PathBuf,
 }
 
 impl TestEnv {
@@ -35,10 +36,13 @@ impl TestEnv {
         let temp = tempfile::TempDir::new().context("failed to create temp workspace")?;
         let repo = temp.path().join("repo");
         let home = temp.path().join("home");
+        // Kept short so OpenSSH control sockets stay within Unix path limits.
+        let state_home = temp.path().join("s");
         fs::create_dir_all(&repo).context("failed to create repo dir")?;
         fs::create_dir_all(&home).context("failed to create home dir")?;
+        fs::create_dir_all(&state_home).context("failed to create state dir")?;
         init_git(&repo)?;
-        Ok(Self { _temp: temp, repo, home })
+        Ok(Self { _temp: temp, repo, home, state_home })
     }
 
     pub fn repo(&self) -> &Path {
@@ -47,6 +51,10 @@ impl TestEnv {
 
     pub fn home(&self) -> &Path {
         &self.home
+    }
+
+    pub fn state_home(&self) -> &Path {
+        &self.state_home
     }
 
     /// Runs `bonesdeploy` with isolated user state and a shared disposable
@@ -59,7 +67,7 @@ impl TestEnv {
             .env("XDG_CONFIG_HOME", self.home.join(".config"))
             .env("XDG_DATA_HOME", self.home.join(".local/share"))
             .env("XDG_CACHE_HOME", shared_cache_home())
-            .env("XDG_STATE_HOME", self.home.join(".local/state"))
+            .env("XDG_STATE_HOME", &self.state_home)
             .output()
             .context("failed to run bonesdeploy")
     }

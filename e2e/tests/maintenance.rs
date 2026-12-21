@@ -40,7 +40,7 @@ fn maintenance_mode_serves_a_503_page_and_stops_on_request() -> Result<()> {
     assert_eq!(site_response(&h, SITE)?.trim(), "503");
 
     h.exec(&format!(
-        "curl --silent --dump-header - --output /tmp/{SITE}-maintenance.html --unix-socket /run/{SITE}/nginx/nginx.sock http://localhost/ | grep -Fi 'retry-after: 300' && grep -Fiq 'maintenance' /tmp/{SITE}-maintenance.html"
+        "response=\"$(curl --silent --dump-header - --unix-socket /run/{SITE}/nginx/nginx.sock http://localhost/)\" && printf '%s' \"$response\" | grep -Fi 'retry-after: 300' && printf '%s' \"$response\" | grep -Fiq 'maintenance'"
     ))?;
 
     let status = h.maintenance(&project, "status")?;

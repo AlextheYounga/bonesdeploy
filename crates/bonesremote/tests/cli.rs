@@ -107,7 +107,7 @@ fn shared_commands_require_a_site_argument() -> Result<()> {
 #[test]
 fn shared_commands_reject_extra_path_arguments() -> Result<()> {
     for command in ["import", "install-environment"] {
-        assert_usage_rejected(&["shared", command, "--site", "atlas", "/tmp/shared"], "/tmp/shared")?;
+        assert_usage_rejected(&["shared", command, "--site", "atlas", "/var/shared"], "/var/shared")?;
     }
     Ok(())
 }
