@@ -10,6 +10,7 @@ use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::framework::built_in;
 use bonesdeploy_core::paths;
 
+// Native builds must support root-required scripts while reusing one builder and returning mounted files to the invoking user. The fake Docker log proves one detached container, two script execs, no user override or package installation, and explicit chown and removal; any deviation would regress root builds, resource cleanup, or workspace ownership.
 #[test]
 fn native_builder_reuses_one_root_container_and_restores_mount_ownership() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -46,6 +47,7 @@ fn native_builder_reuses_one_root_container_and_restores_mount_ownership() -> Re
     Ok(())
 }
 
+// Framework-declared system packages must be installed before project build scripts run. For Hono, the recorded apt-get update, noninteractive build-essential/python3 install, and their ordering before the first script exec establish that native builds have declared dependencies without relying on implicit host state; reversed or omitted setup would make clean builds fail.
 #[test]
 fn native_builder_installs_declared_build_packages_through_docker_exec() -> Result<()> {
     let (output, commands, _) = run_native_helper_with_framework("success", "hono")?;
@@ -69,6 +71,7 @@ fn native_builder_installs_declared_build_packages_through_docker_exec() -> Resu
     Ok(())
 }
 
+// A timed-out native build must stop its workload before repairing ownership and deleting the builder, rather than leaving processes or root-owned files behind. The failure status, timeout diagnostic, and recorded stop → stop completion → cleanup container → forced removal sequence verify that cleanup waits for workload termination and still runs after failure.
 #[test]
 fn timed_out_native_script_stops_workload_before_restoring_ownership_and_removing_container() -> Result<()> {
     let (output, commands) = run_native_helper("timeout")?;
@@ -85,6 +88,7 @@ fn timed_out_native_script_stops_workload_before_restoring_ownership_and_removin
     Ok(())
 }
 
+// When a native build script fails, operators need both output streams to diagnose the failure. The fake script emits distinct stdout and stderr markers and exits nonzero; their presence in the command's error output verifies that the production build path preserves useful diagnostics instead of reporting only an exit status.
 #[test]
 fn native_failure_reports_bounded_command_stdout_and_stderr() -> Result<()> {
     let (output, _) = run_native_helper("failure")?;
@@ -96,6 +100,7 @@ fn native_failure_reports_bounded_command_stdout_and_stderr() -> Result<()> {
     Ok(())
 }
 
+// A cleanup failure must not hide the original native build error or its own cleanup diagnostic. With both the build and ownership cleanup failing, the assertions on the primary failure, cleanup warning, and ownership error establish that operators retain the complete failure context needed to distinguish a bad build from unsuccessful recovery.
 #[test]
 fn native_failure_preserves_the_primary_error_when_ownership_cleanup_also_fails() -> Result<()> {
     let (output, _) = run_native_helper("cleanup-failure")?;
@@ -108,6 +113,7 @@ fn native_failure_preserves_the_primary_error_when_ownership_cleanup_also_fails(
     Ok(())
 }
 
+// Verbose failing builds can produce unbounded output, so error reporting must drain both streams while retaining only a bounded tail. The 70,000-byte stdout/stderr fixtures verify that tail markers and exact retained byte counts survive while beginning markers are discarded, protecting operators from both lost recent diagnostics and memory/error-message growth.
 #[test]
 fn native_failure_drains_verbose_output_and_reports_only_the_bounded_tail() -> Result<()> {
     let (output, _, error) = run_native_helper_with_error_log("verbose")?;
@@ -122,6 +128,7 @@ fn native_failure_drains_verbose_output_and_reports_only_the_bounded_tail() -> R
     Ok(())
 }
 
+// If the long-lived builder disappears, ownership restoration cannot depend on exec into that container. The failed exec followed by a `run --rm` cleanup container assertion verifies that native build cleanup still uses an isolated short-lived container with mounted volumes, preventing stale root ownership when the original builder is unavailable.
 #[test]
 fn native_cleanup_uses_a_short_lived_container_when_the_builder_disappears() -> Result<()> {
     let (output, commands) = run_native_helper("builder-disappeared")?;
@@ -132,6 +139,7 @@ fn native_cleanup_uses_a_short_lived_container_when_the_builder_disappears() -> 
     Ok(())
 }
 
+// A transient Docker removal failure must not strand a native builder container. By failing only the first rm and requiring two forced-removal attempts alongside an unsuccessful build, the test verifies that drop retries cleanup rather than silently leaving infrastructure behind.
 #[test]
 fn native_removal_failure_is_retried_by_drop() -> Result<()> {
     let (output, commands) = run_native_helper("removal-failure")?;
@@ -145,6 +153,7 @@ fn native_removal_failure_is_retried_by_drop() -> Result<()> {
     Ok(())
 }
 
+// This subprocess entry point exercises the real native packaging path for the scenarios driven by the other tests in this file. Outside the helper environment it is a no-op; inside it, configuration and scenario selection reach `build::package`, and the artifact check ensures the parent tests observe actual production behavior rather than a reimplementation.
 #[test]
 fn native_builder_helper() -> Result<()> {
     if env::var_os("BONESDEPLOY_NATIVE_BUILD_HELPER").is_none() {

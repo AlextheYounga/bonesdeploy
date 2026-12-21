@@ -95,6 +95,7 @@ fn short_policy() -> TransportPolicy {
     }
 }
 
+// SSH connection attempts must honor their deadline even when a TCP peer accepts but never completes the handshake. The sub-second elapsed-time assertion and timeout error against a deliberately stalled listener protect deployments from hanging indefinitely before any remote command can run.
 #[tokio::test]
 async fn connect_timeout_is_bounded_when_the_server_never_completes_handshake() -> Result<()> {
     let _lock = fixture_lock().await;
@@ -115,6 +116,7 @@ async fn connect_timeout_is_bounded_when_the_server_never_completes_handshake() 
     Ok(())
 }
 
+// Remote command stdout must be capped at the configured boundary without rejecting output exactly at that limit. Real sshd commands producing 65,536 and 65,537 bytes establish that the former succeeds intact while the latter reports the configured output-limit error, preventing unbounded memory use without truncating valid boundary-sized output.
 #[tokio::test]
 async fn run_cmd_stdout_has_an_exact_limit() -> Result<()> {
     let _lock = fixture_lock().await;
@@ -131,6 +133,7 @@ async fn run_cmd_stdout_has_an_exact_limit() -> Result<()> {
     Ok(())
 }
 
+// An abruptly closed remote channel must surface as an SSH transport failure rather than a successful or misleading command result. Killing the remote shell during streaming and checking the error chain verifies that connection-level failures remain visible to callers instead of being mistaken for remote exit output.
 #[tokio::test]
 async fn abrupt_remote_channel_closure_is_a_transport_failure() -> Result<()> {
     let _lock = fixture_lock().await;
@@ -141,6 +144,7 @@ async fn abrupt_remote_channel_closure_is_a_transport_failure() -> Result<()> {
     Ok(())
 }
 
+// Command, closed-output, stdin, download, and upload channels must all enforce the transfer/command deadline and release hung operations. The timeout assertions across each streaming variant, together with a successful command reusing the transport after the first timeout, verify that one stuck remote operation neither blocks indefinitely nor poisons subsequent SSH use.
 #[tokio::test]
 async fn command_and_transfer_timeouts_disconnect_hanging_remote_channels() -> Result<()> {
     let _lock = fixture_lock().await;
@@ -178,6 +182,7 @@ async fn command_and_transfer_timeouts_disconnect_hanging_remote_channels() -> R
     Ok(())
 }
 
+// Remote exit errors must include bounded stdout/stderr tails for diagnosis while never echoing sensitive stdin or uploaded artifact contents. Oversized stderr verifies truncation labeling, and secret-marker absence in both stdin and reader-upload failures establishes that diagnostics cannot leak operator data.
 #[tokio::test]
 async fn remote_exit_retains_bounded_remote_tails_without_stdin_contents() -> Result<()> {
     let _lock = fixture_lock().await;
@@ -201,6 +206,7 @@ async fn remote_exit_retains_bounded_remote_tails_without_stdin_contents() -> Re
     Ok(())
 }
 
+// An upload source that fails locally must abort the SSH operation with a transport error instead of being ignored or reported as a remote command failure. The failing AsyncRead fixture and error-chain assertion establish that local I/O errors propagate through the real streaming path, preventing incomplete artifacts from appearing successfully transferred.
 #[tokio::test]
 async fn local_reader_failures_are_returned_as_transport_failures() -> Result<()> {
     let _lock = fixture_lock().await;
@@ -222,6 +228,7 @@ impl AsyncRead for FailingReader {
     }
 }
 
+// Streaming commands must drain stdout and stderr before reporting a nonzero remote exit so late diagnostic output is not lost. The remote shell writes both streams immediately before exiting, and requiring both markers in the error verifies complete output collection rather than returning as soon as the exit status arrives.
 #[tokio::test]
 async fn streaming_drains_stdout_and_stderr_before_reporting_remote_exit() -> Result<()> {
     let _lock = fixture_lock().await;

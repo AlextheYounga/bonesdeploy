@@ -59,6 +59,7 @@ impl UpdateFixture {
     }
 }
 
+// Update must refuse projects with custom provisioning because automatic synchronization cannot safely merge operator-owned logic. With `--skip-remote`, the unsupported error and byte-for-byte snapshots of `.env` and the entire infra tree establish that rejection occurs before any project mutation, protecting custom deployment behavior and local configuration from destructive updates.
 #[test]
 fn update_rejects_existing_custom_provisioning_without_mutating_project_files() -> Result<()> {
     let env = TestEnv::new()?;
@@ -93,6 +94,7 @@ fn update_rejects_existing_custom_provisioning_without_mutating_project_files() 
     Ok(())
 }
 
+// A successful update must refresh managed files without overwriting project-owned deployment scripts, framework templates, local environment additions, or configuration. Exact content comparisons after `--skip-remote` establish that user customizations survive the release sync, preventing updates from silently changing local behavior or discarding operator settings.
 #[test]
 fn update_preserves_project_owned_deployment_scripts_and_local_environment() -> Result<()> {
     let env = TestEnv::new()?;
@@ -130,6 +132,7 @@ fn update_preserves_project_owned_deployment_scripts_and_local_environment() -> 
     Ok(())
 }
 
+// Update must replace stale managed framework and kit scripts with the corresponding release-checkout versions and preserve executability. Byte comparisons for the Laravel build script, deployment functions, and mise helper—plus executable-bit checks—verify that synchronized installations actually receive current runnable automation rather than merely reporting success.
 #[test]
 fn update_refreshes_managed_builtin_and_kit_scripts_from_release_checkout() -> Result<()> {
     let env = TestEnv::new()?;

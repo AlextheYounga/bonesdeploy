@@ -21,6 +21,9 @@ const INIT_ARGS: &[&str] = &[
     "none",
 ];
 
+// Runs the real init and build CLI path against an unreachable configured host after committing application content.
+// A successful build reporting the site and artifact byte size proves the configured commit can be packaged locally
+// without requiring SSH access, protecting offline builds from accidental remote preflight or deployment calls.
 #[test]
 fn build_packages_the_configured_commit_without_contacting_the_configured_host() -> Result<()> {
     let env = TestEnv::new()?;
@@ -39,6 +42,9 @@ fn build_packages_the_configured_commit_without_contacting_the_configured_host()
     Ok(())
 }
 
+// Changes the initialized project's deploy branch to a nonexistent ref and invokes the same local build CLI with an
+// unreachable host. The nonzero exit and branch name in stderr establish that source resolution fails before any
+// host-dependent work, preventing a misleading artifact or remote operation when the configured commit is unavailable.
 #[test]
 fn build_reports_a_missing_configured_branch_without_contacting_the_configured_host() -> Result<()> {
     let env = TestEnv::new()?;

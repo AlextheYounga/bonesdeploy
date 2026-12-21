@@ -17,6 +17,7 @@ struct ToolchainBuild {
     log: String,
 }
 
+// Node native builds must install libatomic1 only for Node versions that require it, avoiding unnecessary system package changes. Running the real build with Node 24 and 25 stubs and comparing the exact apt-get logs establishes that 25 receives update/install while 24 receives none, protecting both runtime compatibility and reproducible minimal images.
 #[test]
 fn node_build_installs_libatomic_only_for_node_25() -> Result<()> {
     for (version, needs_atomic) in [("24.19.0", false), ("25.9.0", true)] {
@@ -62,6 +63,7 @@ fn node_build_installs_libatomic_only_for_node_25() -> Result<()> {
     Ok(())
 }
 
+// Ruby gem installation hooks must be able to invoke the same managed mise binary and reshim into the build's managed installs directory. The successful Rails build plus gem-hook path and `MISE_INSTALLS_DIR` reshim log assertions verify that the build environment preserves toolchain discoverability; losing either would break native gem hooks and leave executables stale.
 #[test]
 fn ruby_build_keeps_managed_mise_reachable_for_gem_hooks() -> Result<()> {
     let lock = "GEM\n  specs:\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n\nBUNDLED WITH\n   2.5.23\n";

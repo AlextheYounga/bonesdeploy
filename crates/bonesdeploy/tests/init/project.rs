@@ -8,6 +8,11 @@ use crate::support::{INIT_ARGS, assert_project_infra, atlas_config_root, init_su
 use anyhow::Result;
 use bonesdeploy_core::paths;
 
+// After scaffolding, `init` must give operators distinct next steps for a fresh host and an
+// already prepared host. Combining `bonesdeploy setup` with `bonesdeploy site setup` would risk
+// provisioning at the wrong scope or repeating work, so the guidance must name both commands and
+// their scopes. The test inspects successful init output for the fresh-host project wording, the
+// prepared-host label, and both command forms.
 #[test]
 fn init_distinguishes_fresh_and_prepared_host_setup_commands() -> Result<()> {
     let env = TestEnv::new()?;
@@ -23,6 +28,11 @@ fn init_distinguishes_fresh_and_prepared_host_setup_commands() -> Result<()> {
     Ok(())
 }
 
+// A legacy repository-root `config.ron` must be moved deliberately rather than silently ignored
+// or overwritten by `init`. Failing with a clear unsupported-layout diagnostic protects existing
+// configuration from loss and prevents two competing configuration sources. The test seeds that
+// old file, then verifies a nonzero exit, the root-config error, and that no new
+// `infra/config.ron` was created.
 #[test]
 fn init_requires_root_config_to_be_moved_into_infra() -> Result<()> {
     let env = TestEnv::new()?;
@@ -36,6 +46,12 @@ fn init_requires_root_config_to_be_moved_into_infra() -> Result<()> {
     Ok(())
 }
 
+// A default `init` must materialize the current project-owned infrastructure layout: deployment
+// scripts, the Nginx index template, and a secrets directory under `infra`, without wheel artifacts
+// or framework and custom leftovers. Keeping legacy `.bones`, `bones.toml`, and global atlas config
+// absent prevents split-brain setup, while ignoring `.env` and the encrypted production secret
+// keeps sensitive values out of Git. The test checks those paths directly, along with a `Config(...)`
+// document containing deployment settings and both required `.gitignore` entries.
 #[test]
 fn materializes_base_bones_assets() -> Result<()> {
     let env = TestEnv::new()?;
@@ -58,6 +74,11 @@ fn materializes_base_bones_assets() -> Result<()> {
     Ok(())
 }
 
+// When an obsolete `bonesdeploy.json` is present, `init` must stop with an explicit
+// unsupported-format error instead of treating the project as fresh. Silently scaffolding alongside
+// that file could leave operators with conflicting configuration and no indication that migration
+// is required. The assertions check the failed exit and the diagnostic naming `bonesdeploy.json`
+// as an old, unsupported config format.
 #[test]
 fn init_rejects_old_bonesdeploy_json_with_a_clear_message() -> Result<()> {
     let env = TestEnv::new()?;
@@ -83,6 +104,11 @@ fn init_rejects_old_bonesdeploy_json_with_a_clear_message() -> Result<()> {
     Ok(())
 }
 
+// Applying framework defaults during `init` must not overwrite an explicit runtime backend
+// selected by the operator. Resetting `--runtime-backend docker` to a template default could
+// provision the wrong isolation model, so the chosen backend must survive scaffolding even for
+// the `none` template. The test reads the resulting config for `backend: docker` and confirms
+// that no framework package directory was installed.
 #[test]
 fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() -> Result<()> {
     let env = TestEnv::new()?;
@@ -106,6 +132,11 @@ fn init_preserves_selected_runtime_backend_when_applying_framework_defaults() ->
     Ok(())
 }
 
+// A second `init` must be safe for an already scaffolded project and must not overwrite existing
+// infrastructure assets with fresh templates. Preserving the Nginx index matters because operators
+// may have customized it, and an idempotent rerun should not destroy those edits. The test captures
+// the file after the first run, runs `init` again, and compares the complete contents while
+// confirming the file still exists.
 #[test]
 fn rerun_preserves_existing_bones_assets() -> Result<()> {
     let env = TestEnv::new()?;
@@ -121,6 +152,11 @@ fn rerun_preserves_existing_bones_assets() -> Result<()> {
     Ok(())
 }
 
+// `init` must not recreate the legacy standalone `.env.build` file as a side effect of
+// scaffolding. Build settings need a single managed source so a second environment file cannot
+// diverge from the build contract and confuse operators about which values deployments use. After
+// a successful initialization, the test checks the repository for that legacy path and requires
+// it to be absent.
 #[test]
 fn init_does_not_create_a_separate_build_environment_file() -> Result<()> {
     let env = TestEnv::new()?;
@@ -131,6 +167,11 @@ fn init_does_not_create_a_separate_build_environment_file() -> Result<()> {
     Ok(())
 }
 
+// Validation failures before initialization completes must not leave the legacy or global markers
+// of an initialized project behind. Omitting `--host` should therefore produce a clear
+// required-argument error without creating `.bones` assets or an atlas entry under the user's
+// BonesDeploy config, which could make a failed attempt look initialized. The test checks the exit
+// status, diagnostic, and both filesystem locations after the failed command.
 #[test]
 fn failure_before_completed_prompts_leaves_no_bones_assets() -> Result<()> {
     let env = TestEnv::new()?;
@@ -147,6 +188,11 @@ fn failure_before_completed_prompts_leaves_no_bones_assets() -> Result<()> {
     Ok(())
 }
 
+// An old `.bones` directory must block `init` with instructions for deliberate removal rather
+// than an automatic migration or deletion. This protects potentially valuable legacy data and
+// prevents the wrong recovery command from being suggested. The test checks the failed exit, the
+// archive/remove warning and `bonesdeploy init` guidance, and explicitly rejects any
+// recommendation to run `bonesdeploy update`.
 #[test]
 fn rejects_old_bones_layout_with_deliberate_removal_guidance() -> Result<()> {
     let env = TestEnv::new()?;

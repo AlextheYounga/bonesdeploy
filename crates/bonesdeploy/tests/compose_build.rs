@@ -9,6 +9,9 @@ use bonesdeploy::build;
 use bonesdeploy_core::config::{Bones, RuntimeBackend};
 use bonesdeploy_core::paths;
 
+// Drives a successful Compose packaging run through a fake Docker CLI and records the release-tag lifecycle. The
+// observed tag -> platform-specific image save -> image rm order proves generated tags are removed only after images
+// are safely saved, preventing stale tags without destroying the release before export.
 #[test]
 fn compose_build_removes_generated_release_tags_after_saving_images() -> Result<()> {
     let (output, commands) = run_compose_helper("success")?;
@@ -23,6 +26,9 @@ fn compose_build_removes_generated_release_tags_after_saving_images() -> Result<
     Ok(())
 }
 
+// Makes fake Docker fail during image save after emitting distinct stdout and stderr diagnostics. The failed build must
+// still remove the generated tag and return both diagnostic streams, protecting users from leaked tags and from losing
+// the original save failure during cleanup.
 #[test]
 fn compose_build_removes_created_tags_and_preserves_diagnostics_when_image_save_fails() -> Result<()> {
     let (output, commands) = run_compose_helper("save-failure")?;
@@ -35,6 +41,9 @@ fn compose_build_removes_created_tags_and_preserves_diagnostics_when_image_save_
     Ok(())
 }
 
+// Simulates tagging web successfully and then failing on worker during Compose packaging. One cleanup removal for the
+// already-created release tag, plus the worker-specific error, establishes that partial tagging is rolled back exactly
+// once without masking which service failed.
 #[test]
 fn compose_tag_failure_removes_tags_created_before_the_failure() -> Result<()> {
     let (output, commands) = run_compose_helper("tag-failure")?;
@@ -46,6 +55,9 @@ fn compose_tag_failure_removes_tags_created_before_the_failure() -> Result<()> {
     Ok(())
 }
 
+// Combines an image-save failure with a failing generated-tag cleanup to exercise nested Compose errors. Preserving the
+// save stderr alongside both cleanup warnings shows that rollback problems are reported without replacing the operation
+// error that explains why deployment packaging failed.
 #[test]
 fn compose_cleanup_failure_preserves_the_post_tagging_operation_error() -> Result<()> {
     let (output, commands) = run_compose_helper("save-cleanup-failure")?;
@@ -59,6 +71,9 @@ fn compose_cleanup_failure_preserves_the_post_tagging_operation_error() -> Resul
     Ok(())
 }
 
+// Runs Compose packaging with a one-second build deadline against a sleeping fake Docker pull, then repeats with
+// timeout_seconds = 0 and a shorter delay. The timeout error in the first run and success in the second establish that
+// configured deadlines are enforced while zero explicitly permits an unbounded operation.
 #[test]
 fn compose_operations_honor_configured_deadlines_and_allow_an_explicitly_unbounded_timeout() -> Result<()> {
     let (timed_out, _) = run_compose_helper("timeout")?;
@@ -74,6 +89,9 @@ fn compose_operations_honor_configured_deadlines_and_allow_an_explicitly_unbound
     Ok(())
 }
 
+// Packages the same Compose commit twice while fake Docker reports a changed image digest on the second inspection.
+// Successful child execution plus equal manifest revisions and different artifact kinds proves rebuilding one commit
+// refreshes the image reference instead of reusing a stale release identity.
 #[test]
 fn rebuilding_the_same_compose_commit_keeps_distinct_image_references() -> Result<()> {
     let (output, _) = run_compose_helper("rebuild")?;
@@ -81,6 +99,9 @@ fn rebuilding_the_same_compose_commit_keeps_distinct_image_references() -> Resul
     Ok(())
 }
 
+// Advertises Docker API 1.47/1.52 from the fake daemon and runs single-platform Compose export. Requiring image save
+// without --platform and forbidding image inspect --platform protects older Docker installations from commands they
+// cannot understand while still producing the artifact.
 #[test]
 fn compose_can_export_single_platform_images_using_an_older_docker_api() -> Result<()> {
     let (output, commands) = run_compose_helper("older-api")?;
@@ -90,6 +111,11 @@ fn compose_can_export_single_platform_images_using_an_older_docker_api() -> Resu
     Ok(())
 }
 
+// Serves as the isolated child entry point for the fake-Docker Compose scenarios, calling build::package only when
+// BONESDEPLOY_COMPOSE_SCENARIO is set. It requires an artifact for every scenario and, for rebuilds, asserts equal
+// revisions but different manifest kinds; the parent scenarios supply the command-log and failure observations that
+// complete those guarantees. The environment guard keeps an ordinary direct test run from performing a real packaging
+// operation.
 #[test]
 fn compose_builder_helper() -> Result<()> {
     let Some(scenario) = env::var_os("BONESDEPLOY_COMPOSE_SCENARIO") else {

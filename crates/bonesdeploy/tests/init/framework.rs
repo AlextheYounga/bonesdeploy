@@ -10,6 +10,11 @@ use anyhow::Result;
 use bonesdeploy_core::paths;
 
 // doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
+// Selecting the built-in Laravel package must install its deployment helper, record the
+// `laravel` identifier, and provide Laravel's blank `APP_URL` and SQLite environment defaults.
+// This protects built-in behavior as framework loading becomes extensible, catching missing
+// assets or leaked custom and legacy layout files. The assertions inspect the generated
+// infrastructure, config, and `.env`, and require neither `custom` nor `.bones` to appear.
 #[test]
 fn initializes_laravel_framework_package() -> Result<()> {
     let framework = "laravel";
@@ -38,6 +43,11 @@ fn initializes_laravel_framework_package() -> Result<()> {
 }
 
 // doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
+// The built-in Angular static package must scaffold both its build step and static-site Nginx
+// template, while recording `dist/browser` as the web root and production as the Node environment.
+// These generated files and settings let a static Angular deployment build and serve the correct
+// output without manual repair. The test verifies the actual paths, config values, and `.env`
+// entry after a successful non-interactive `init`.
 #[test]
 fn initializes_angular_static_framework_package() -> Result<()> {
     let env = TestEnv::new()?;
@@ -70,6 +80,12 @@ fn initializes_angular_static_framework_package() -> Result<()> {
 }
 
 // doc: docs/specs/feature/extensible-framework-packages.md#installs-a-custom-framework-package
+// A framework package supplied by path must be materialized into the project rather than merely
+// referenced: its template and build script are copied, the script remains executable, and the
+// package id is recorded. Template substitution and package build defaults must also reach the
+// generated project, with `APP_NAME` rendered from the project name and `PUBLIC_ACME` transferred
+// into project config instead of remaining in the embedded definition. These assertions protect
+// custom-package installs from missing assets, lost permissions, or unexpanded configuration.
 #[test]
 fn creates_project_from_custom_framework_package() -> Result<()> {
     let env = TestEnv::new()?;
@@ -126,6 +142,11 @@ fn creates_project_from_custom_framework_package() -> Result<()> {
 }
 
 // doc: docs/specs/feature/extensible-framework-packages.md#rejects-an-unsafe-framework-package
+// Framework packages are untrusted input, so `init` must reject symlinked scaffold assets before
+// copying any package files into the project. This prevents a package from escaping its source
+// boundary and installing content from outside the intended destinations. The test supplies a
+// symlink to an outside template, then checks both the specific validation error and the absence
+// of the project framework directory, proving rejection happens before asset installation.
 #[test]
 fn rejects_unsafe_framework_package_before_installing_assets() -> Result<()> {
     let env = TestEnv::new()?;

@@ -10,6 +10,7 @@ use bonesdeploy::infra::ssh::shell_quote;
 use bonesdeploy_core::paths;
 use common::{TestEnv, set_ssh_user, ssh::SshFixture};
 
+// Export must never overwrite an operator's existing archive. When the destination already contains data, the refusal error, unsuccessful status, and unchanged bytes establish that the command fails before transfer or replacement, protecting prior exports from accidental data loss.
 #[test]
 fn export_refuses_an_existing_archive_without_modifying_it() -> Result<()> {
     let env = TestEnv::new()?;
@@ -26,6 +27,7 @@ fn export_refuses_an_existing_archive_without_modifying_it() -> Result<()> {
     Ok(())
 }
 
+// A failed remote export must not leave a partial archive or staging file that looks usable. Pointing the destination into an empty directory and asserting it remains empty after the unreachable transfer verifies temporary-file cleanup and prevents later automation from consuming corrupt output.
 #[test]
 fn failed_export_removes_its_temporary_archive() -> Result<()> {
     let env = TestEnv::new()?;
@@ -41,6 +43,7 @@ fn failed_export_removes_its_temporary_archive() -> Result<()> {
     Ok(())
 }
 
+// Successful exports must arrive intact with private permissions, use the expected remote zip command, and support timestamped names when the destination is a directory. The transfer fixture also creates the destination mid-stream; preserving those bytes, rejecting the race, and leaving no `.tmp` files establish atomic publication that cannot overwrite a file created concurrently.
 #[test]
 fn export_publishes_privately_and_preserves_destination_created_during_transfer() -> Result<()> {
     let env = TestEnv::new()?;

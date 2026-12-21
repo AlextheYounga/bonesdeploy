@@ -43,6 +43,11 @@ fn init_laravel_with_existing_local_environment(local: &str) -> Result<TestEnv> 
     Ok(env)
 }
 
+// When a Laravel project already has a local `.env`, non-interactive `init` must retain
+// developer-specific application settings rather than replace them with template defaults.
+// This protects local URLs and names from being silently overwritten during setup, which would
+// change the developer's running application. The assertions inspect the post-init `.env` for
+// both original values and confirm that the default SQLite connection was not introduced.
 #[test]
 fn init_preserves_existing_application_environment_values() -> Result<()> {
     let env = TestEnv::new()?;
@@ -67,6 +72,12 @@ fn init_preserves_existing_application_environment_values() -> Result<()> {
     Ok(())
 }
 
+// `init` must separate developer-local Laravel paths from the managed production environment:
+// existing local database and storage locations remain in `.env`, while the decrypted production
+// secret points those resources at `/srv/sites/atlas/shared`. This prevents setup from breaking
+// the developer's checkout while ensuring deployed workers share persistent data. The test also
+// checks that production retains the database password and Redis setting, clears the local app
+// key, and does not add `CACHE_PATH` or `UPLOADS_PATH`, covering both translation and filtering.
 #[test]
 fn existing_local_laravel_paths_stay_local_while_production_routes_them_to_shared() -> Result<()> {
     let local = "APP_ENV=local\n\
@@ -98,6 +109,12 @@ fn existing_local_laravel_paths_stay_local_while_production_routes_them_to_share
     Ok(())
 }
 
+// For a Laravel app already configured with an external PostgreSQL database, `init` must carry
+// the connection, host, database, username, and password into the encrypted production environment
+// instead of replacing them with managed SQLite defaults. This keeps deployments connected to the
+// intended external service while still allowing framework storage to use shared paths. The
+// decrypted-secret assertions verify every database field and the shared storage path, and the
+// absence of the shared SQLite database guards against an unintended backend switch.
 #[test]
 fn existing_local_laravel_external_database_is_preserved_in_production() -> Result<()> {
     let local = "APP_KEY=base64:local-key\n\
@@ -119,6 +136,10 @@ fn existing_local_laravel_external_database_is_preserved_in_production() -> Resu
     Ok(())
 }
 
+// A fresh `init` must create a backup encryption passphrase when the project has none, so later
+// Borg backups and restores do not depend on a missing or manually invented secret. The test reads
+// `BONES_BORG_PASSPHRASE` from the generated `.env` and checks both its 48-character length and
+// hexadecimal alphabet, establishing that the expected 24-byte hex representation was persisted.
 #[test]
 fn init_generates_a_borg_passphrase_when_none_exists() -> Result<()> {
     let env = TestEnv::new()?;
@@ -131,6 +152,11 @@ fn init_generates_a_borg_passphrase_when_none_exists() -> Result<()> {
     Ok(())
 }
 
+// Re-running `init` over an initialized project must converge without resetting operator-managed
+// backup settings. Preserving a custom Borg passphrase, retention period, and schedule matters
+// because silently restoring defaults could make existing backups unreadable or change their
+// lifecycle. After editing those values and running `init` again, the test reads both `.env` and
+// `config.ron` and asserts that each customized value remains intact.
 #[test]
 fn rerun_preserves_the_existing_backup_configuration() -> Result<()> {
     let env = TestEnv::new()?;

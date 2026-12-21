@@ -9,6 +9,7 @@ use bonesdeploy_core::paths;
 use common::{TestEnv, set_ssh_user, ssh::SshFixture};
 use serde_json::json;
 
+// Site status must render preview state from remote JSON without presenting starting or inactive tunnels as available URLs. Active previews show their URL, active URL-less previews show the Quick Tunnel starting guidance, and inactive previews omit both; these mutually exclusive output assertions protect operators from stale or misleading preview information while confirming remote status was reached.
 #[test]
 fn site_status_renders_active_starting_and_inactive_previews() -> Result<()> {
     let env = TestEnv::new()?;

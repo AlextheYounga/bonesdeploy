@@ -7,6 +7,9 @@ use bonesdeploy::build::native::build_scripts;
 use bonesdeploy::infra::git;
 use bonesdeploy_core::paths;
 
+// Resolves and exports main after committing tracked source and deployment assets, then dirties those files and adds
+// untracked and ignored files. The exported contents, absent Git/untracked/ignored paths, and build_scripts discovery
+// establish that native builds consume only the configured commit's tree, so local changes cannot alter a release.
 #[test]
 fn exporting_a_configured_branch_uses_only_its_committed_tree() -> Result<()> {
     let repo = tempfile::tempdir()?;

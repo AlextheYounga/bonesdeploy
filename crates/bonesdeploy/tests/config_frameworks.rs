@@ -16,6 +16,10 @@ fn sample_config(project_name: &str) -> Bones {
     config
 }
 
+// Writes a Next.js Docker configuration and local .env, then reloads the project through the production config path.
+// Omitting SSL_ENABLED while retaining BONES_DOMAIN and BONES_EMAIL, together with the reloaded SSH, branch, framework,
+// web-root, and Compose fields, establishes that environment generation and persistence preserve deployment settings.
+// This prevents later commands from silently reverting to defaults or enabling SSL where it was not configured.
 #[test]
 fn write_local_environment_round_trips_dotenv_values() -> Result<()> {
     let temp = tempfile::tempdir()?;

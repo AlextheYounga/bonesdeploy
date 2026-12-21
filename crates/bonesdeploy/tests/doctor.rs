@@ -19,6 +19,9 @@ const INIT_ARGS: &[&str] = &[
     "docker",
 ];
 
+// Initializes and commits a Docker project whose deployment build/prepare files use the supported nested layout, then
+// runs site doctor --local. A successful All checks passed report establishes that valid nested scripts are discovered
+// rather than rejected as missing, preventing false diagnostics on projects the scaffolder itself creates.
 #[test]
 fn deployment_script_check_accepts_nested_build_and_prepare_layout() -> Result<()> {
     let env = TestEnv::new()?;
@@ -37,6 +40,9 @@ fn deployment_script_check_accepts_nested_build_and_prepare_layout() -> Result<(
     Ok(())
 }
 
+// Creates only the legacy .bones directory and runs local site diagnostics without initializing a replacement project.
+// The failure must recommend deliberately archiving/removing .bones and running bonesdeploy init, never bonesdeploy
+// update, protecting old installations from an in-place update that could overwrite or strand their previous layout.
 #[test]
 fn local_doctor_guides_old_bones_layout_to_deliberate_removal_not_update() -> Result<()> {
     let env = TestEnv::new()?;
@@ -51,6 +57,9 @@ fn local_doctor_guides_old_bones_layout_to_deliberate_removal_not_update() -> Re
     Ok(())
 }
 
+// Initializes a project whose configured deploy branch does not exist, commits the initial files, and runs site doctor
+// --local. The failed check naming the unresolvable branch and exact-commit requirement catches an undeployable
+// configuration before packaging or remote setup, rather than allowing a later ambiguous Git failure.
 #[test]
 fn local_doctor_rejects_a_configured_branch_that_has_no_commit() -> Result<()> {
     let env = TestEnv::new()?;
@@ -76,6 +85,9 @@ fn local_doctor_rejects_a_configured_branch_that_has_no_commit() -> Result<()> {
     Ok(())
 }
 
+// Runs root doctor in an uninitialized environment where both server and site checks can fail. Requiring Checking
+// deployment in stdout plus both Server doctor failed and Site doctor failed in stderr establishes that a server failure
+// does not short-circuit site diagnostics and that the final error reports both failed scopes.
 #[test]
 fn root_doctor_runs_site_diagnostics_after_a_server_failure() -> Result<()> {
     let env = TestEnv::new()?;
@@ -90,6 +102,9 @@ fn root_doctor_runs_site_diagnostics_after_a_server_failure() -> Result<()> {
     Ok(())
 }
 
+// Points site setup at an unreachable local SSH port and runs it non-interactively after init. The Site readiness check
+// failed error without the usual rerun hint establishes that setup stops at the missing server baseline instead of
+// presenting the invocation as retryable when that prerequisite is absent.
 #[test]
 fn site_setup_stops_at_missing_server_baseline() -> Result<()> {
     let env = TestEnv::new()?;

@@ -6,6 +6,9 @@ use anyhow::{Result, ensure};
 use bonesdeploy::build;
 use bonesdeploy_core::config::Bones;
 
+// Runs the framework-selection scenario in an isolated repository and cache because it deliberately creates Git state
+// and invokes the real build::package path. Requiring the child to succeed verifies both the Laravel missing-script
+// diagnostic and the custom-template artifact fallback; captured output preserves the production error on regression.
 #[test]
 fn native_build_script_requirements_follow_the_selected_framework() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -24,6 +27,11 @@ fn native_build_script_requirements_follow_the_selected_framework() -> Result<()
     Ok(())
 }
 
+// Under BONES_BUILD_SELECTION_TEST, this child packages the same committed tree first as Laravel without native build
+// scripts and then as a custom template. The expected Laravel error and subsequent artifact file show that framework
+// requirements are enforced only when the selected backend needs them, rather than blocking custom builds or accepting
+// an unrunnable Laravel release. Without the environment variable it returns immediately so the parent remains the
+// meaningful verification boundary.
 #[test]
 fn build_selection_in_repository() -> Result<()> {
     if env::var_os("BONES_BUILD_SELECTION_TEST").is_none() {

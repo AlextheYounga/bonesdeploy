@@ -12,6 +12,11 @@ use bonesdeploy_core::build_contract;
 use bonesdeploy_core::config;
 use bonesdeploy_core::paths;
 
+// Interactive `init` must discover the developer's actual Node runtime, including prerelease
+// versions, and pin that exact version for reproducible builds. Building with a different Node
+// release than the one used locally can produce incompatible Angular artifacts. By putting a
+// controlled `node` executable on `PATH`, the test verifies that the reported `26.1.0-rc.1` is
+// stored without the leading `v` in project config and exposed as the same build `NODE_VERSION`.
 #[test]
 fn interactive_init_saves_the_local_node_version_for_builds() -> Result<()> {
     let env = TestEnv::new()?;
@@ -55,6 +60,11 @@ fn interactive_init_saves_the_local_node_version_for_builds() -> Result<()> {
     Ok(())
 }
 
+// Non-interactive `init` must honor an explicit exact Node version and reject a non-exact label
+// such as `latest` with a useful validation error. A precise pin keeps automated builds reproducible
+// and gives scripts a clear failure instead of silently selecting a different runtime. The test
+// loads config after `node_version=19.2.3` to confirm the pin, then repeats initialization with
+// `latest` and checks both failure and the exact-version diagnostic.
 #[test]
 fn non_interactive_init_accepts_an_explicit_node_version_and_rejects_invalid_versions() -> Result<()> {
     let env = TestEnv::new()?;

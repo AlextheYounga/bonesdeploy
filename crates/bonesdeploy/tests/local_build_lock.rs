@@ -13,6 +13,9 @@ use bonesdeploy::build;
 use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::paths;
 
+// Holds one atlas package inside artifact creation, then launches a second atlas package while the first still owns the
+// site lock. The second process must fail immediately with the atlas contention message and the first must succeed after
+// release, proving the lock covers packaging as well as the backend build and prevents concurrent artifact writers.
 #[test]
 fn same_site_package_fails_immediately_while_another_package_is_building() -> Result<()> {
     let fixture = PackageFixture::new()?;
@@ -34,6 +37,9 @@ fn same_site_package_fails_immediately_while_another_package_is_building() -> Re
     assert_package_succeeded(first.wait()?)
 }
 
+// Starts atlas and beacon packages together and waits until both have entered the fake Docker backend before releasing
+// either. Both reaching that barrier and exiting successfully establishes that locking is per site rather than global,
+// so unrelated projects are not serialized unnecessarily.
 #[test]
 fn packages_for_different_sites_build_concurrently() -> Result<()> {
     let fixture = PackageFixture::new()?;
@@ -49,6 +55,10 @@ fn packages_for_different_sites_build_concurrently() -> Result<()> {
     assert_package_succeeded(second.wait()?)
 }
 
+// Isolated child entry point that runs build::package for the site named by BONESDEPLOY_LOCAL_BUILD_LOCK_SITE and
+// requires an artifact file. Parent tests coordinate several of these real packaging processes with filesystem barriers;
+// this helper's artifact assertion ensures a released lock corresponds to a completed package, while the environment
+// guard makes direct runs no-ops.
 #[test]
 fn local_build_lock_helper() -> Result<()> {
     let Some(site) = env::var_os("BONESDEPLOY_LOCAL_BUILD_LOCK_SITE") else {

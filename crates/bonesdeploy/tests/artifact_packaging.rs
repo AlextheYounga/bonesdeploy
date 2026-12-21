@@ -11,6 +11,9 @@ use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::paths;
 use flate2::read::GzDecoder;
 
+// Isolates the repository-mutating packaging scenario in a child process so its Git repository, symlinks, and working
+// directory cannot affect other tests. The child's successful exit is evidence that safe archive content and metadata
+// survive packaging while escaping links are rejected; forwarded output exposes any failed assertion.
 #[test]
 fn packaging_preserves_safe_content_and_rejects_escaping_links() -> Result<()> {
     let repo = tempfile::tempdir()?;
@@ -28,6 +31,11 @@ fn packaging_preserves_safe_content_and_rejects_escaping_links() -> Result<()> {
     Ok(())
 }
 
+// When BONES_PACKAGE_TEST is set, this child drives source::export and artifact::package on a real committed tree, then
+// inspects the gzip tar and Compose manifest. Manifest length, executable mode, safe and long symlink targets, excluded
+// local files, Compose image kind, and the escaping-symlink error establish sound archive metadata and link handling
+// without packaging secrets or links outside the build context. The environment guard makes a direct run a no-op; the
+// parent test is the execution that verifies these guarantees.
 #[test]
 fn package_in_repository() -> Result<()> {
     if env::var_os("BONES_PACKAGE_TEST").is_none() {

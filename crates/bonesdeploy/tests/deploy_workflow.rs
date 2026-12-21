@@ -13,6 +13,9 @@ use bonesdeploy_core::paths;
 use common::{TestEnv, set_ssh_user, ssh::SshFixture};
 use flate2::read::GzDecoder;
 
+// Configures deploy with a missing branch and an SSH fixture that records any remote command, config sync, or artifact
+// upload. The packaging error together with absent log and output files establishes that source failure happens before
+// all remote effects, protecting production from partial deployment when no exact commit can be packaged.
 #[test]
 fn deploy_package_failure_prevents_all_remote_effects() -> Result<()> {
     let env = TestEnv::new()?;
@@ -52,6 +55,11 @@ fn deploy_package_failure_prevents_all_remote_effects() -> Result<()> {
     Ok(())
 }
 
+// Runs a successful CLI deploy against the SSH fixture after committing a known application revision. The remote command
+// order, sanitized synced config, and decoded upload manifest/archive establish that production secrets are checked
+// before config sync and deployment, local secrets stay local, and the server receives exactly the committed artifact
+// without .env or project config. This protects release reproducibility and the boundary between local credentials and
+// the remote control plane.
 #[test]
 fn successful_deploy_uploads_packaged_commit_after_remote_preflight() -> Result<()> {
     let env = TestEnv::new()?;

@@ -17,6 +17,10 @@ use tar::Archive;
 
 const LOCAL_ENDPOINT: &str = "unix:///tmp/bonesdeploy-local.sock";
 
+// Resolves a non-default local Docker context to its Unix endpoint, then runs both native and Compose packaging through
+// the fake CLI. Every logged command must use that endpoint without DOCKER_CONTEXT, including native cleanup and Compose
+// tag/save, while builder inspection stays off stdout and selector variables stay out of captured build environments in
+// the child. This prevents context state from scattering build mutations across daemons or leaking into release containers.
 #[test]
 fn local_non_default_context_binds_native_and_compose_commands_to_one_endpoint() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -47,6 +51,9 @@ fn local_non_default_context_binds_native_and_compose_commands_to_one_endpoint()
     Ok(())
 }
 
+// Iterates remote, malformed, and unsafe DOCKER_HOST/DOCKER_CONTEXT values and requires each isolated packaging child to
+// reject its selector. An empty fake-Docker command log for every case establishes that validation happens before any
+// mutation, protecting local builds from remote daemon access and endpoint-injection ambiguities.
 #[test]
 fn remote_and_invalid_docker_selectors_fail_before_docker_mutation() -> Result<()> {
     for (name, selector, endpoint) in [
@@ -86,11 +93,17 @@ fn remote_and_invalid_docker_selectors_fail_before_docker_mutation() -> Result<(
     Ok(())
 }
 
+// Changes DOCKER_HOST from the pinned local endpoint while the fake daemon's availability check is in flight. The child
+// must fail and the log must stop before image inspect, proving a mid-build host change cannot redirect the next native
+// build command to a different daemon.
 #[test]
 fn docker_host_change_stops_the_next_docker_command() -> Result<()> {
     selector_change_stops_next_command("DOCKER_HOST", LOCAL_ENDPOINT)
 }
 
+// Changes DOCKER_CONTEXT after the initial endpoint resolution and during Docker's availability check. A failed package
+// with no subsequent image inspect shows that the resolved local endpoint remains authoritative for the build, so a
+// context switch cannot redirect later mutations.
 #[test]
 fn docker_context_change_stops_the_next_docker_command() -> Result<()> {
     selector_change_stops_next_command("DOCKER_CONTEXT", "desktop-local")
@@ -120,6 +133,11 @@ fn selector_change_stops_next_command(selector: &str, initial_value: &str) -> Re
     Ok(())
 }
 
+// Child entry point for the non-default-context scenario; with the helper environment set, it packages both native and
+// Compose artifacts and inspects their captured Docker environment files. Requiring both packages to succeed and both
+// captures to omit DOCKER_HOST and DOCKER_CONTEXT complements the parent's command-log assertions by proving selector
+// state is neither retained nor passed into build containers. Its environment guard makes a direct run a no-op rather
+// than an unverified packaging attempt.
 #[test]
 fn local_context_helper() -> Result<()> {
     if env::var_os("BONESDEPLOY_DOCKER_ENDPOINT_HELPER").is_none() {
@@ -131,6 +149,10 @@ fn local_context_helper() -> Result<()> {
     assert_selector_variables_are_absent(&compose, ".bonesdeploy-compose-env-capture")
 }
 
+// Child entry point that calls the native build::package path once for each invalid selector supplied by the parent.
+// Requiring packaging to fail provides the production-side half of the rejection guarantee, while the parent's empty
+// Docker log proves that failure occurs before daemon mutation. The helper environment guard prevents this entry point
+// from running outside its isolated scenario.
 #[test]
 fn rejected_selector_helper() -> Result<()> {
     if env::var_os("BONESDEPLOY_DOCKER_ENDPOINT_HELPER").is_none() {
@@ -140,6 +162,11 @@ fn rejected_selector_helper() -> Result<()> {
     Ok(())
 }
 
+// Child entry point that waits for fake Docker's availability-check marker, changes the selected DOCKER_HOST or
+// DOCKER_CONTEXT variable from another thread, and then joins that thread. Requiring the change to occur and
+// package_native to fail establishes that endpoint validation detects mid-build selector changes; the parent separately
+// verifies that no image inspection follows. The helper environment guard keeps direct runs from mutating their own
+// process environment.
 #[test]
 fn selector_change_helper() -> Result<()> {
     if env::var_os("BONESDEPLOY_DOCKER_ENDPOINT_HELPER").is_none() {

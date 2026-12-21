@@ -8,6 +8,7 @@ use bonesdeploy::infra::ssh::shell_quote;
 use bonesdeploy_core::paths;
 use common::{TestEnv, set_ssh_user, ssh::SshFixture};
 
+// `secrets push` must send the exact decrypted environment to the remote installer without altering the encrypted local secret. The SSH fixture captures stdin and the remote command, so byte-for-byte plaintext and unchanged ciphertext assertions verify faithful transport, while rejected malformed and operator-only input with unchanged prior received contents prove validation happens before any remote replacement.
 #[test]
 fn secrets_push_transmits_valid_decrypted_environment_without_modification() -> Result<()> {
     let env = TestEnv::new()?;

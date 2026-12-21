@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use bonesdeploy_core::paths;
 
+// Skill guidance for an uninitialized directory must offer a local, executable next step rather than a remote operation. The JSON state, `contacts_remote=false`, init command prefix, and successful Clap parsing establish that automation receives a valid `bonesdeploy init` command it can run safely before any project exists.
 #[test]
 fn uninitialized_project_reports_a_valid_local_init_command() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -29,6 +30,7 @@ fn uninitialized_project_reports_a_valid_local_init_command() -> Result<()> {
     Ok(())
 }
 
+// When the server is missing, skill guidance must provide the complete ordered setup path and include SSL only for domain-configured sites. Exact command-sequence assertions for both domain cases, remote-contact marking, and Clap validation ensure operators and agents can follow a runnable path through server setup, site setup, optional SSL, and deployment without irrelevant steps.
 #[test]
 fn missing_server_reports_the_setup_sequence_and_omits_ssl_for_domainless_sites() -> Result<()> {
     for has_domain in [false, true] {
@@ -62,6 +64,7 @@ fn missing_server_reports_the_setup_sequence_and_omits_ssl_for_domainless_sites(
     Ok(())
 }
 
+// Readiness must derive the next action from actual remote site, current-release, and certificate checks across domain and non-domain configurations. The state and exact command sequences for missing site, missing SSL, and ready cases—plus next-command selection and CLI parsing—verify that guidance advances only when prerequisites exist and never prescribes unnecessary SSL or setup work.
 #[test]
 fn readiness_guides_site_ssl_and_ready_states_from_remote_checks() -> Result<()> {
     let env = TestEnv::new()?;

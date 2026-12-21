@@ -3,6 +3,7 @@ mod common;
 use anyhow::{Result, ensure};
 use common::TestEnv;
 
+// Rebuild must confirm that the remote baseline is ready before entering its maintenance window or applying a runtime switch. Against an unreachable host, the baseline-not-ready error, failed status, and absence of `Applying runtime` establish that provisioning stops before disruptive remote changes.
 #[test]
 fn rebuild_stops_before_the_maintenance_window_when_the_server_is_unreachable() -> Result<()> {
     let env = TestEnv::new()?;

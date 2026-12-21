@@ -3,6 +3,7 @@ mod common;
 use anyhow::{Result, ensure};
 use common::TestEnv;
 
+// Site deletion must show the operator exactly which remote resources and services will be removed before attempting a connection. With an unreachable host, the failing status plus atlas resource-tree and atlas.target service output—and absence of owner details—verifies a non-destructive preflight that informs consent without implying deletion occurred.
 #[test]
 fn deletion_reports_resource_tree_and_services_before_connecting() -> Result<()> {
     let env = TestEnv::new()?;

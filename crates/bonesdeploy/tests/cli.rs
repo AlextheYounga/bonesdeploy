@@ -6,6 +6,9 @@ use anyhow::{Context, Result, ensure};
 use bonesdeploy_core::paths;
 use common::{TestEnv, set_ssh_user, ssh::SshFixture};
 
+// Invokes the compiled CLI's --version path and compares stdout with the package version embedded at compile time.
+// Exact output and successful status keep scripts and users from receiving a stale or malformed version after release
+// metadata changes.
 #[test]
 fn version_flag_prints_the_package_version() -> Result<()> {
     let env = TestEnv::new()?;
@@ -16,6 +19,9 @@ fn version_flag_prints_the_package_version() -> Result<()> {
     Ok(())
 }
 
+// Checks root, combined setup, server setup, and site setup help for their distinct host-versus-project scopes. Those
+// four successful help surfaces must continue to explain when setup is once per host versus once per project,
+// preventing users from repeating or skipping the wrong initialization path.
 #[test]
 fn setup_help_distinguishes_fresh_host_and_project_scopes() -> Result<()> {
     let env = TestEnv::new()?;
@@ -39,6 +45,9 @@ fn setup_help_distinguishes_fresh_host_and_project_scopes() -> Result<()> {
     Ok(())
 }
 
+// Uses an SSH fixture whose remote doctor emits a marker to compare default and --verbose server doctor output. Default
+// success hides the remote detail behind the concise baseline message, while verbose mode prints that detail instead;
+// this protects quiet routine checks and access to full diagnostics without changing remote execution.
 #[test]
 fn server_doctor_verbose_shows_the_full_remote_report_while_default_is_brief() -> Result<()> {
     let env = TestEnv::new()?;
@@ -75,6 +84,9 @@ fn server_doctor_verbose_shows_the_full_remote_report_while_default_is_brief() -
     Ok(())
 }
 
+// Exercises site manifest --format json before initialization and against an initialized project reached through the SSH
+// fixture. The missing-config error, parseable JSON, native/custom/static strategy fields, and nonempty entries establish
+// that automation gets a useful project report only when required local inputs exist, rather than silent or malformed output.
 #[test]
 fn site_manifest_format_json_reports_an_initialized_project_and_rejects_missing_config() -> Result<()> {
     let missing = TestEnv::new()?;
@@ -115,6 +127,9 @@ fn site_manifest_format_json_reports_an_initialized_project_and_rejects_missing_
     Ok(())
 }
 
+// Passes the removed --service postgres option to init and requires argument parsing to fail. The specific
+// unexpected-argument diagnostic prevents retired service selection from being silently ignored and giving users a false
+// impression that PostgreSQL was configured.
 #[test]
 fn init_rejects_removed_service_selection() -> Result<()> {
     let env = TestEnv::new()?;
@@ -125,6 +140,9 @@ fn init_rejects_removed_service_selection() -> Result<()> {
     Ok(())
 }
 
+// Runs non-interactive init with an invalid underscore-containing project name and inspects both the error and filesystem.
+// Requiring an Invalid project name failure with no .env or infra/ directory ensures validation happens before project
+// mutation, so a rejected invocation cannot leave partial configuration behind.
 #[test]
 fn init_rejects_invalid_config_before_writing_project_files() -> Result<()> {
     let env = TestEnv::new()?;
