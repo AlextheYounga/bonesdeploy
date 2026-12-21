@@ -3,7 +3,7 @@ Framework(
     id: "laravel",
     name: "Laravel",
     build_packages: ["unzip"],
-    build_php_extensions: ["mbstring", "sqlite3", "xml"],
+    build_php_extensions: ["bcmath", "curl", "gd", "intl", "mbstring", "mysql", "sqlite3", "xml", "zip"],
     questions: [(
         key: "php_version",
         label: "PHP version",
@@ -34,7 +34,7 @@ Framework(
         web_root: "public",
         install: [Php(
             version: "php_version",
-            extensions: ["mbstring", "sqlite3", "xml"],
+            extensions: ["bcmath", "curl", "gd", "intl", "mbstring", "mysql", "sqlite3", "xml", "zip"],
             composer: false,
         )],
         web: FastCgi(version: "php_version", template: None),

@@ -7,6 +7,8 @@ use std::path::Path;
 
 use crate::common::TestEnv;
 use anyhow::Result;
+use bonesdeploy_core::config;
+use bonesdeploy_core::framework::Installer;
 use bonesdeploy_core::paths;
 
 // doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
@@ -15,6 +17,8 @@ use bonesdeploy_core::paths;
 // This protects built-in behavior as framework loading becomes extensible, catching missing
 // assets or leaked custom and legacy layout files. The assertions inspect the generated
 // infrastructure, config, and `.env`, and require neither `custom` nor `.bones` to appear.
+// Common PHP extensions must be available in both build and runtime environments so Composer
+// dependencies and deployed applications do not lose capabilities provided by earlier defaults.
 #[test]
 fn initializes_laravel_framework_package() -> Result<()> {
     let framework = "laravel";
@@ -36,6 +40,18 @@ fn initializes_laravel_framework_package() -> Result<()> {
         "{framework} package is incomplete"
     );
     assert!(fs::read_to_string(env.repo().join(paths::CONFIG_FILE))?.contains("id: \"laravel\""));
+    let config = config::load(&env.repo().join(paths::CONFIG_FILE))?;
+    let definition = config.framework.expect("Laravel framework configuration");
+    let runtime_extensions = definition
+        .variants
+        .iter()
+        .flat_map(|variant| &variant.install)
+        .find_map(|installer| if let Installer::Php { extensions, .. } = installer { Some(extensions) } else { None })
+        .expect("Laravel PHP runtime");
+    for extension in ["bcmath", "curl", "gd", "intl", "mbstring", "mysql", "sqlite3", "xml", "zip"] {
+        assert!(definition.build_php_extensions.iter().any(|value| value == extension), "build missing {extension}");
+        assert!(runtime_extensions.iter().any(|value| value == extension), "runtime missing {extension}");
+    }
     let dotenv = fs::read_to_string(env.repo().join(paths::DOT_ENV))?;
     assert!(dotenv.contains("APP_URL=\n") && dotenv.contains("DB_CONNECTION=sqlite\n"));
     assert!(!infra.join("custom").exists() && !env.repo().join(".bones").exists());

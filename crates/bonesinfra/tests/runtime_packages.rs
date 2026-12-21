@@ -15,7 +15,8 @@ use common::{RecordingConnector, run_plan};
 
 // Verifies that Laravel provisioning installs PHP-FPM and framework-declared libraries while keeping Composer and
 // PHP's generic metapackage off the server. The executed command log protects runtime hosts from missing dependencies,
-// unnecessary build tooling, and package conflicts.
+// unnecessary build tooling, and package conflicts. Common PHP extensions must reach the actual
+// provisioning commands so projects retain the runtime capabilities of earlier Laravel defaults.
 #[tokio::test]
 async fn laravel_provisioning_installs_php_without_server_composer() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -39,6 +40,10 @@ async fn laravel_provisioning_installs_php_without_server_composer() -> Result<(
 
     let commands = connector.commands.lock().unwrap_or_else(|error| error.into_inner());
     assert!(commands.iter().any(|command| command.contains("php8.5-fpm")), "PHP-FPM must still be installed");
+    for extension in ["bcmath", "curl", "gd", "intl", "mbstring", "mysql", "sqlite3", "xml", "zip"] {
+        let package = format!("php8.5-{extension}");
+        assert!(commands.iter().any(|command| command.contains(&package)), "runtime missing {package}");
+    }
     assert!(commands.iter().any(|command| command.contains("libpq5")), "declared PHP runtime library omitted");
     assert!(!commands.iter().any(|command| command.contains("composer")), "Composer belongs in the build container");
     assert!(

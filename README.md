@@ -306,10 +306,11 @@ own dependencies. BonesDeploy installs the declared `build_packages` before
 build scripts run. The pinned `buildpack-deps:bookworm-curl` image provides the
 base tools and network support.
 
-The bundled defaults cover fresh demo applications. Declare what your app uses:
-- Laravel extensions dropped from the default (`mysql`, `pgsql`, `curl`, `zip`,
-  `intl`, `gd`, `bcmath`) in `build_php_extensions` and the runtime `Php`
-  extensions.
+The bundled defaults cover common application dependencies. Declare what your app uses:
+- Laravel's default build and runtime extensions include `bcmath`, `curl`, `gd`,
+  `intl`, `mbstring`, `mysql`, `sqlite3`, `xml`, and `zip`. Add other extensions
+  such as `pgsql` to `build_php_extensions` and the runtime `Php` extensions.
+  Existing projects keep their own `infra/config.ron` and must update it explicitly.
 - `build-essential` when a Django dependency builds from source, plus database
   client headers as described above.
 - `build-essential` and `python3` for Node packages that compile with `node-gyp`.
