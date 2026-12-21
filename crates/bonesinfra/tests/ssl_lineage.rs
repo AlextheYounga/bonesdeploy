@@ -225,6 +225,9 @@ fn install_lineage(remote_root: &Path, lineage: &str, certificate: &Path, key: &
     Ok(())
 }
 
+// Verifies that selecting an existing suffixed certificate lineage enables TLS at that exact path without running
+// certonly issuance or an unmanaged renew command. The command and uploaded-router assertions protect shared or
+// unrecognized Certbot lineages from being rewritten for one site.
 #[tokio::test]
 async fn existing_suffixed_lineage_keeps_tls_and_is_not_reissued() -> Result<()> {
     let (project, config) = prepare_project("app.example.com")?;
@@ -250,6 +253,9 @@ async fn existing_suffixed_lineage_keeps_tls_and_is_not_reissued() -> Result<()>
     Ok(())
 }
 
+// Verifies that a lineage recognized as managed by this site's webroot is renewed with `certbot renew --cert-name`,
+// not reissued with a replacement SAN set. Event ordering proves that renewal and certificate verification finish
+// before the HTTPS router upload and that etckeeper records the final state.
 #[tokio::test]
 async fn managed_existing_lineage_uses_certbot_renew_without_replacing_sans() -> Result<()> {
     let (project, config) = prepare_project("app.example.com")?;
@@ -287,6 +293,10 @@ async fn managed_existing_lineage_uses_certbot_renew_without_replacing_sans() ->
     Ok(())
 }
 
+// Verifies that issuing a missing lineage uses an explicit certificate name without force-renewal, then transitions
+// from the HTTP challenge router to HTTPS only after issuance and certificate verification. The command, upload, and
+// event-order assertions protect new-site TLS setup from premature or duplicate certificate operations, with etckeeper
+// last.
 #[tokio::test]
 async fn missing_lineage_is_issued_with_an_explicit_name_then_enables_tls() -> Result<()> {
     let (project, config) = prepare_project("app.example.com")?;
@@ -328,6 +338,9 @@ async fn missing_lineage_is_issued_with_an_explicit_name_then_enables_tls() -> R
     Ok(())
 }
 
+// Exercises the real certificate-check command against staged certificates to prove a matching domain and key gates
+// the HTTPS router. Wrong-domain and mismatched-key cases must fail before any router or etckeeper upload, protecting
+// live nginx configuration from invalid TLS credentials.
 #[tokio::test]
 async fn real_certificate_verification_gates_the_https_router() -> Result<()> {
     let fixtures = generate_certificate("app.example.com")?;

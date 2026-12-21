@@ -76,6 +76,7 @@ async fn run_site_setup(site: &SiteRuntime, connector: &Arc<RecordingConnector>)
     run_plan(&plan, &runtime, site.provisioning.inventory()).await
 }
 
+// When the desired runtime username already belongs to an unrelated interactive account, site setup must fail before any account, directory, ownership, or permission mutation. The refusal error and absence of mutating commands protect existing users from adoption or modification during provisioning.
 #[tokio::test]
 async fn site_setup_refuses_an_unrelated_existing_account_before_mutating_the_host() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -110,6 +111,7 @@ async fn site_setup_refuses_an_unrelated_existing_account_before_mutating_the_ho
     Ok(())
 }
 
+// An unmarked pre-existing account must be rejected even when its UID/GID, home, shell, and groups resemble a BonesDeploy runtime identity. The refusal and absence of `usermod` and `groupadd` protect against treating coincidental account shape as proof of ownership.
 #[tokio::test]
 async fn site_setup_refuses_a_pre_existing_account_that_mere_shape_cannot_prove() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -142,6 +144,7 @@ async fn site_setup_refuses_a_pre_existing_account_that_mere_shape_cannot_prove(
     Ok(())
 }
 
+// Repeat setup may adopt a legacy, unmarked runtime account only when host evidence ties it to the registered site and exact runtime shape, then stamp the BonesDeploy ownership marker without recreating the user or group. The command assertions protect repeat provisioning from duplicate identities while allowing legitimate pre-marker installations to become explicitly owned.
 #[tokio::test]
 async fn repeat_site_setup_reuses_the_bonesdeploy_owned_runtime_identity() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -198,6 +201,7 @@ async fn site_setup_fails(site: &SiteRuntime, connector: &Arc<RecordingConnector
     Ok(error)
 }
 
+// On a fresh host with no conflicting identity, first site setup must create both the runtime group and a user carrying the BonesDeploy ownership marker. The emitted `groupadd` and marked `useradd` commands ensure later runs can distinguish this account from unrelated pre-existing users.
 #[tokio::test]
 async fn first_site_setup_creates_a_marked_runtime_identity() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -214,6 +218,7 @@ async fn first_site_setup_creates_a_marked_runtime_identity() -> Result<()> {
     Ok(())
 }
 
+// A marked runtime identity with the expected group and registered site must be reused on repeat setup rather than recreated. The absence of `useradd` and `groupadd` protects idempotent provisioning and preserves the established account's UID/GID and ownership.
 #[tokio::test]
 async fn repeat_site_setup_reuses_a_marked_runtime_identity() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -236,6 +241,7 @@ async fn repeat_site_setup_reuses_a_marked_runtime_identity() -> Result<()> {
     Ok(())
 }
 
+// A marked runtime account remains reusable after its site registration directory has been removed, but reprovisioning must recreate that directory as root-owned mode 0700. The command assertions protect account continuity across deletion and recreation while restoring the private registration evidence needed for future identity checks.
 #[tokio::test]
 async fn reprovisioning_reuses_a_marked_runtime_identity_after_site_registration_is_removed() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -278,6 +284,7 @@ async fn reprovisioning_reuses_a_marked_runtime_identity_after_site_registration
     Ok(())
 }
 
+// An existing runtime-named group with no registered site must not be adopted, and the guard must fail before host mutation. The specific group refusal protects unrelated groups from being repurposed merely because their name matches the requested site.
 #[tokio::test]
 async fn site_setup_refuses_an_existing_group_without_any_registered_site() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -294,6 +301,7 @@ async fn site_setup_refuses_an_existing_group_without_any_registered_site() -> R
     Ok(())
 }
 
+// Site registration alone must not make an interactive, non-runtime-shaped account eligible for adoption. The refusal and no-mutation checks protect registered sites from having provisioning take over a user with a login shell, home directory, or non-runtime IDs.
 #[tokio::test]
 async fn site_setup_refuses_a_registered_account_that_is_not_a_runtime_identity() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -327,6 +335,7 @@ async fn site_setup_refuses_a_registered_account_that_is_not_a_runtime_identity(
     Ok(())
 }
 
+// Even a marked and registered runtime identity must be rejected if it belongs to a privileged group such as docker. The specific error and absence of mutating commands protect the host from provisioning an identity whose group membership could escape the runtime sandbox.
 #[tokio::test]
 async fn site_setup_refuses_a_runtime_identity_with_privileged_group_membership() -> Result<()> {
     let site = site_runtime("atlas")?;
@@ -348,6 +357,7 @@ async fn site_setup_refuses_a_runtime_identity_with_privileged_group_membership(
     Ok(())
 }
 
+// A registered account whose UID or GID resolves to superuser must be rejected despite carrying the runtime ownership marker. The specific error and no-mutation assertions protect against marker forgery or corrupted identity data turning site provisioning into root-equivalent access.
 #[tokio::test]
 async fn site_setup_refuses_a_registered_account_with_superuser_ids() -> Result<()> {
     let site = site_runtime("atlas")?;

@@ -32,6 +32,7 @@ fn config(domain: &str) -> Bones {
     config
 }
 
+// When a site has no domain, its deletion plan must stop and disable every owned service before any artifact removal, while omitting certificate-lineage cleanup. This protects against deleting files still in use and against touching certificates that were never configured; the ordered operation names, tunnel-related nginx/systemd reloads, and absence of lineage cleanup verify the prepared production deployment sequence.
 #[test]
 fn deletion_stops_services_before_removing_deepest_artifacts() -> Result<()> {
     let config = config("");
@@ -54,6 +55,7 @@ fn deletion_stops_services_before_removing_deepest_artifacts() -> Result<()> {
     Ok(())
 }
 
+// For a domain-configured site, deletion must delegate certificate removal to an exclusively owned lineage rather than enumerate individual Certbot files, and must reload nginx before that final cleanup. The artifact paths and operation ordering show that ingress stops referencing the certificate before lineage removal, preventing broken certificate references or unsafe direct deletion of shared Certbot state.
 #[test]
 fn deletion_does_not_declare_individual_certbot_files_and_runs_lineage_cleanup_last() -> Result<()> {
     let config = config("app.example.com");
@@ -118,6 +120,7 @@ async fn run_deletion(sans: &str, nginx_reference: &str) -> Result<Vec<String>> 
     Ok(commands)
 }
 
+// Executing a deletion against a recording connector must use `certbot delete` only when probes show a single-domain, webroot-owned, unreferenced lineage. The asserted Certbot command and absence of direct `rm` under `/etc/letsencrypt/live` protect the production execution path from leaving stale exclusive certificates or bypassing Certbot's ownership safeguards.
 #[tokio::test]
 async fn deletion_uses_certbot_to_remove_only_an_exclusive_site_owned_lineage() -> Result<()> {
     let commands = run_deletion("DNS:app.example.com", "clear").await?;
@@ -129,6 +132,7 @@ async fn deletion_uses_certbot_to_remove_only_an_exclusive_site_owned_lineage() 
     Ok(())
 }
 
+// When certificate inspection reports additional domains, site deletion must preserve the lineage even if no nginx reference remains. Running the real deletion plan and asserting that no `certbot delete` command is emitted protects other sites from losing a shared certificate during one site's removal.
 #[tokio::test]
 async fn deletion_preserves_a_shared_multi_domain_lineage() -> Result<()> {
     let commands = run_deletion("DNS:app.example.com, DNS:www.example.com", "clear").await?;
@@ -139,6 +143,7 @@ async fn deletion_preserves_a_shared_multi_domain_lineage() -> Result<()> {
     Ok(())
 }
 
+// When nginx still references an otherwise site-only certificate, deletion must leave its lineage intact. The absence of `certbot delete` in commands from the executed plan protects against breaking the remaining ingress reference during site removal.
 #[tokio::test]
 async fn deletion_preserves_a_lineage_still_referenced_by_nginx() -> Result<()> {
     let commands = run_deletion("DNS:app.example.com", "referenced").await?;

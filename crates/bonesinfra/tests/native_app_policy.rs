@@ -77,6 +77,7 @@ fn uploaded(connector: &RecordingConnector, path: &str) -> Result<String> {
     Ok(String::from_utf8(contents.clone())?)
 }
 
+// Native SvelteKit and Next runtimes must receive outbound IPv4/IPv6, DNS resolver access, and HTTP-capable network rules regardless of listener shape, without gaining Node addon execution. Their nginx policy must still differ by routing mode—IPv4-only for the probed Next ingress and Unix-only for SvelteKit—so the uploaded units and profiles verify both application connectivity and least-privilege ingress isolation.
 #[tokio::test]
 async fn native_app_policy_allows_ipv4_and_ipv6_dns_and_http_independent_of_listener() -> Result<()> {
     for (framework, service, is_static) in [("sveltekit", "sveltekit", None), ("next", "next", Some(false))] {
@@ -119,6 +120,7 @@ async fn native_app_policy_allows_ipv4_and_ipv6_dns_and_http_independent_of_list
     Ok(())
 }
 
+// Projects carrying stale AppArmor and systemd template snapshots must still receive the standard IPv6, DNS, and address-family policy during runtime execution. The uploaded profile and unit assertions protect existing projects from retaining outdated sandbox rules after template defaults evolve.
 #[tokio::test]
 async fn stale_project_template_snapshots_receive_the_standard_network_policy() -> Result<()> {
     let emitted = emit_runtime("sveltekit", None, true).await?;
@@ -134,6 +136,7 @@ async fn stale_project_template_snapshots_receive_the_standard_network_policy() 
     Ok(())
 }
 
+// A server-rendered Nuxt runtime may map native addons from release directories and write only shared content, its runtime socket directory, and its log directory, while release files stay read-only and sensitive root and SSH paths remain denied. The uploaded AppArmor profile, exact systemd `ReadWritePaths`, and shared-content `mkdir` protect native addon functionality without granting broad filesystem or host-secret access.
 #[tokio::test]
 async fn nuxt_server_grants_release_native_addons_and_shared_content_only() -> Result<()> {
     let emitted = emit_runtime("nuxt", Some(false), false).await?;

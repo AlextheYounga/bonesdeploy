@@ -29,6 +29,10 @@ fn write_templates(project: &Path) -> Result<()> {
     Ok(())
 }
 
+// Verifies the production server baseline from host validation through AppArmor, firewall, fail2ban, deploy-user, SSH,
+// bonesremote, and sudoers setup, ending with etckeeper. Phase and chain inspections prove package and configuration
+// work can run concurrently while the final record waits for both, protecting complete and correctly ordered host
+// hardening.
 #[test]
 fn server_setup_plan_covers_the_baseline_and_finishes_with_etckeeper() -> Result<()> {
     let project = tempfile::tempdir()?;

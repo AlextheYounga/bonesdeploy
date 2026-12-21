@@ -18,6 +18,7 @@ mod common;
 
 use common::{RecordingConnector, run_plan};
 
+// Server setup must apply rendered file permissions as numeric `chmod` modes, including 0440 and 0700, and must not install the application build toolchain into the baseline host. The executed commands protect sensitive configuration and executable permissions from invalid symbolic-mode rendering and keep server provisioning minimal.
 #[tokio::test]
 async fn server_setup_file_modes_render_as_chmod_permission_digits() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -62,6 +63,7 @@ async fn server_setup_file_modes_render_as_chmod_permission_digits() -> Result<(
     Ok(())
 }
 
+// Runtime router rendering must probe the host and select the actual usable certificate lineage: no certificate disables SSL, while canonical and suffixed Certbot paths enable SSL with the matching fullchain path. The uploaded router contents across all three probe outcomes protect nginx from pointing at a nonexistent or wrong certificate after renewal creates a suffixed lineage.
 #[tokio::test]
 async fn runtime_router_uses_the_actual_usable_certificate_lineage() -> Result<()> {
     let canonical = "/etc/letsencrypt/live/app.example.com";
@@ -106,6 +108,7 @@ async fn runtime_router_uses_the_actual_usable_certificate_lineage() -> Result<(
     Ok(())
 }
 
+// Compose runtime execution must remove the real versioned PHP-FPM socket rather than the unused model path, enable the site target at boot, and enforce root/site-group 0750 control-plane permissions both with and without managed ingress. With a compose port, the uploaded inner, public, and tunnel nginx configuration and systemd unit must preserve forwarded scheme and WebSocket handling and nginx runtime-directory permissions; without one, no site nginx config may be emitted. These command and upload assertions protect Compose transitions and both ingress modes from stale socket cleanup, insecure configuration ownership, and broken proxy behavior.
 #[tokio::test]
 async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<()> {
     for port in [None, Some(8080)] {
@@ -191,6 +194,7 @@ async fn compose_units_enable_boot_with_or_without_managed_ingress() -> Result<(
     Ok(())
 }
 
+// Nginx validation during runtime provisioning must run as the site runtime user with a PATH containing all standard system administration and user binary directories. The executed `runuser` command assertions protect validation from false failures caused by missing `sbin` tools or accidentally running with the deploying user's identity.
 #[tokio::test]
 async fn runtime_user_validation_includes_system_administration_binaries_in_path() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -232,6 +236,7 @@ async fn runtime_user_validation_includes_system_administration_binaries_in_path
     Ok(())
 }
 
+// Site setup must assign the shared configuration parent to root:root 0755, the site configuration directory to root:site 0750, and the maintenance directory to site:site 0750. The exact executed ownership and mode commands protect control-plane files from unauthorized writes while keeping site maintenance content manageable by its runtime identity.
 #[tokio::test]
 async fn site_setup_provisions_the_site_configuration_directory_as_root_owned() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -271,6 +276,7 @@ async fn site_setup_provisions_the_site_configuration_directory_as_root_owned() 
     Ok(())
 }
 
+// Site setup must upload the backup passphrase as file content without embedding it in shell commands, apply all required numeric permission modes, and skip the passphrase upload plus its chown/chmod when the existing secret hash already matches. The recording connector's uploads and commands protect secret confidentiality and idempotent reprovisioning from command-line leakage or unnecessary changes to an intact secret.
 #[tokio::test]
 async fn site_setup_uploads_the_backup_passphrase_without_putting_it_in_shell_commands() -> Result<()> {
     let project = tempfile::tempdir()?;

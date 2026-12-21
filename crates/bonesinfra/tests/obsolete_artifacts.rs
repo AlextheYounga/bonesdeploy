@@ -18,6 +18,7 @@ fn entry(path: impl Into<String>, kind: ArtifactKind) -> RemoteEntry {
     RemoteEntry { path: path.into(), kind }
 }
 
+// Obsolete cleanup must recognize undeclared files and links belonging to the current project's nginx, systemd, and configuration paths, sort them into a deletion plan, mark them obsolete, and stop the old worker unit. The exact artifact list and service assertion protect stale project resources from being orphaned without sweeping in unrelated host state.
 #[test]
 fn obsolete_plan_reports_undeclared_project_units_and_configuration() -> Result<()> {
     let (context, _) = context()?;
@@ -45,6 +46,7 @@ fn obsolete_plan_reports_undeclared_project_units_and_configuration() -> Result<
     Ok(())
 }
 
+// Obsolete discovery must exclude resources still declared by the active site, including nginx and tunnel configuration, backup data and scheduling, control-plane snapshots, shared environment files, and certificate lineages. Empty artifact and service plans protect current configuration, recoverability, and other certificate consumers from deletion during stale-artifact cleanup.
 #[test]
 fn obsolete_plan_keeps_declared_tunnel_backup_control_plane_and_shared_material() -> Result<()> {
     let (context, _) = context()?;
@@ -69,6 +71,7 @@ fn obsolete_plan_keeps_declared_tunnel_backup_control_plane_and_shared_material(
     Ok(())
 }
 
+// Artifacts belonging to other projects, unrelated system services and default nginx configuration, `/etc/passwd`, or ordinary web content must not enter the current site's obsolete plan. The empty result protects host-wide and neighboring-site resources from an overly broad ownership match.
 #[test]
 fn obsolete_plan_ignores_unrelated_host_artifacts_and_other_projects() -> Result<()> {
     let (context, _) = context()?;
@@ -87,6 +90,7 @@ fn obsolete_plan_ignores_unrelated_host_artifacts_and_other_projects() -> Result
     Ok(())
 }
 
+// Even beneath a managed project configuration path, directories must never be selected for obsolete deletion. The empty plan for a legacy directory protects against recursive removal of unknown contents and limits obsolete cleanup to explicitly safe file and link entries.
 #[test]
 fn obsolete_plan_never_removes_directories_even_inside_a_managed_path() -> Result<()> {
     let (context, _) = context()?;

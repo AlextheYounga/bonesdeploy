@@ -13,6 +13,9 @@ mod common;
 
 use common::{RecordingConnector, run_plan};
 
+// Verifies that Laravel provisioning installs PHP-FPM and framework-declared libraries while keeping Composer and
+// PHP's generic metapackage off the server. The executed command log protects runtime hosts from missing dependencies,
+// unnecessary build tooling, and package conflicts.
 #[tokio::test]
 async fn laravel_provisioning_installs_php_without_server_composer() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -45,6 +48,9 @@ async fn laravel_provisioning_installs_php_without_server_composer() -> Result<(
     Ok(())
 }
 
+// Exercises SvelteKit, Django, and Rails provisioning to ensure shared runtime setup does not install unused
+// database or compression libraries, while an explicitly declared PostgreSQL library is retained. The executed
+// command log guards against missing application dependencies and reintroduction of a broad package bundle.
 #[tokio::test]
 async fn runtime_provisioning_installs_only_libraries_the_app_declares() -> Result<()> {
     for (framework, postgres, absent) in [
@@ -83,6 +89,9 @@ async fn runtime_provisioning_installs_only_libraries_the_app_declares() -> Resu
     Ok(())
 }
 
+// Checks the generated Rails service command for `BUNDLE_WITHOUT='development:test'` so production Puma cannot load
+// development or test bundle groups. The plan-level assertion protects runtime isolation and startup behavior if
+// Bundler environment generation changes.
 #[test]
 fn rails_service_keeps_excluded_bundler_groups_out_of_runtime_resolution() -> Result<()> {
     let project = tempfile::tempdir()?;

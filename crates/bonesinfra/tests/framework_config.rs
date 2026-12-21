@@ -4,6 +4,7 @@ use anyhow::Result;
 use bonesdeploy_core::config::Bones;
 use bonesinfra::{ProvisioningContext, frameworks};
 
+// When project configuration names a framework but contains no framework definition, planning must fail even if an installed `framework.ron` exists. The asserted configuration error ensures an on-disk snapshot cannot silently supply policy that the user did not select, preventing unintended provisioning from stale project files.
 #[test]
 fn ignores_an_installed_definition_when_config_has_none() -> Result<()> {
     let project = tempfile::tempdir()?;

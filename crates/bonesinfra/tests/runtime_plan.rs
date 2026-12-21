@@ -25,6 +25,9 @@ fn config(framework: &str) -> Bones {
     config
 }
 
+// Verifies that framework apt libraries are ordered before managed Ruby installation in the Rails provisioning plan.
+// This sequencing protects native extension setup from missing system libraries and catches regressions in
+// cross-installer dependencies.
 #[test]
 fn framework_libraries_are_installed_before_the_managed_runtime_is_validated() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -42,6 +45,9 @@ fn framework_libraries_are_installed_before_the_managed_runtime_is_validated() -
     Ok(())
 }
 
+// Checks Node 24, 25, and 26 RC plans so libatomic is installed only for runtimes that need it and always before
+// Node itself. The versioned operation assertions protect newer Node runtimes from linkage failures without
+// imposing an unnecessary package on Node 24.
 #[test]
 fn node_25_runtime_provisions_libatomic_before_installing_node() -> Result<()> {
     for (version, needs_atomic) in [("24.19.0", false), ("25.9.0", true), ("26.1.0-rc.1", true)] {
@@ -63,6 +69,9 @@ fn node_25_runtime_provisions_libatomic_before_installing_node() -> Result<()> {
     Ok(())
 }
 
+// Verifies that Laravel's PHP-FPM plan includes native storage, cache, session, view, log, and upload directories in
+// shared storage. These path assertions protect persistent application state and writable runtime directories across
+// releases.
 #[test]
 fn laravel_provisions_the_native_storage_tree_in_the_shared_directory() -> Result<()> {
     let config = config("laravel");
@@ -87,6 +96,9 @@ fn laravel_provisions_the_native_storage_tree_in_the_shared_directory() -> Resul
     Ok(())
 }
 
+// Exercises representative static and service frameworks to ensure each retains its expected nginx or systemd
+// deployment operation and finishes by recording etckeeper state. The cross-framework assertions guard built-in
+// behavior against regressions in the generic definition-driven planning path.
 // doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
 #[test]
 fn preserves_representative_built_in_runtime_behavior() -> Result<()> {
@@ -119,6 +131,9 @@ fn preserves_representative_built_in_runtime_behavior() -> Result<()> {
     Ok(())
 }
 
+// Checks that Django declares only Python and shared-library AppArmor capabilities while SvelteKit declares only
+// shared-environment access. The exact capability lists protect the host sandbox from both missing runtime access
+// and unnecessarily broad permissions.
 #[test]
 fn declares_only_the_app_armor_access_required_by_django_and_sveltekit() -> Result<()> {
     for (framework, expected) in [
@@ -138,6 +153,9 @@ fn declares_only_the_app_armor_access_required_by_django_and_sveltekit() -> Resu
     Ok(())
 }
 
+// Verifies that Nuxt server mode shares its content directory, grants write access only to that shared path, and
+// declares native Node addon capability. These plan details protect content persistence and native module execution
+// without weakening the runtime sandbox.
 #[test]
 fn nuxt_server_declares_shared_content_and_native_addon_capability() -> Result<()> {
     let mut config = config("nuxt");
@@ -153,6 +171,9 @@ fn nuxt_server_declares_shared_content_and_native_addon_capability() -> Result<(
     Ok(())
 }
 
+// Checks both static settings for Next and Nuxt so typed configuration selects a static nginx deployment exactly when
+// requested and a server plan otherwise. The mode-matrix assertions protect releases from accidentally receiving the
+// wrong serving architecture.
 // doc: docs/specs/feature/extensible-framework-packages.md#preserves-representative-built-in-behavior
 #[test]
 fn selects_next_and_nuxt_static_or_server_plans_from_typed_config() -> Result<()> {
@@ -175,6 +196,9 @@ fn selects_next_and_nuxt_static_or_server_plans_from_typed_config() -> Result<()
     Ok(())
 }
 
+// Verifies that dynamic built-in frameworks mark the generic placeholder release during site setup while their
+// runtime plans contain no framework-specific placeholder processes. These observations protect the shared placeholder
+// lifecycle and prevent duplicate or stale framework placeholder services.
 // doc: docs/specs/feature/extensible-framework-packages.md#uses-one-generic-placeholder-for-dynamic-frameworks
 #[test]
 fn uses_generic_placeholder_without_framework_placeholder_processes() -> Result<()> {
@@ -205,6 +229,9 @@ fn uses_generic_placeholder_without_framework_placeholder_processes() -> Result<
     Ok(())
 }
 
+// Verifies that Docker-backend planning installs Docker Engine with Compose, deploys the Compose runtime service, and
+// configures per-site nginx ingress. The operation assertions protect containerized sites from incomplete runtime or
+// routing setup.
 #[test]
 fn compose_runtime_installs_docker_and_managed_ingress() -> Result<()> {
     let project = tempfile::tempdir()?;

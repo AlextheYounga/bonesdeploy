@@ -36,6 +36,7 @@ fn enable_operation_names(project: &Path, config: &Bones) -> Result<Vec<String>>
     Ok(ProvisioningPlan::single("maintenance", prepared).operation_names())
 }
 
+// Enabling maintenance must create and render the maintenance page before writing the site's maintenance marker. The first and last operation assertions protect visitors from seeing an enabled maintenance response before its page exists, while confirming the marker is the final activation step.
 #[test]
 fn enabling_maintenance_renders_the_page_before_marking_the_site() -> Result<()> {
     let config = config();
@@ -49,6 +50,7 @@ fn enabling_maintenance_renders_the_page_before_marking_the_site() -> Result<()>
     Ok(())
 }
 
+// Disabling maintenance must consist solely of removing the site's maintenance marker, without rerendering pages or changing ingress. The exact one-operation plan protects normal site restoration from unrelated destructive or disruptive changes.
 #[test]
 fn disabling_maintenance_only_removes_the_marker() -> Result<()> {
     let context = ProvisioningContext::from_bones(&config())?;
@@ -63,6 +65,7 @@ fn disabling_maintenance_only_removes_the_marker() -> Result<()> {
     Ok(())
 }
 
+// A Docker/Compose runtime without a managed compose port owns its ingress, so maintenance enablement must reject it instead of manipulating BonesDeploy's nginx. The returned managed-ingress error prevents the wrong proxy layer from being marked and keeps maintenance behavior aligned with the component that actually serves the site.
 #[test]
 fn enabling_maintenance_requires_bonesdeploy_managed_ingress() -> Result<()> {
     let mut config = config();
@@ -80,6 +83,7 @@ fn enabling_maintenance_requires_bonesdeploy_managed_ingress() -> Result<()> {
     Ok(())
 }
 
+// Upgrading a stale Laravel ingress must deploy the current AppArmor, per-site nginx service and configuration, restart nginx, render maintenance content, and enable the marker last, without PHP-FPM or worker operations. These operation assertions protect PHP sites from incomplete ingress migration and unrelated service restarts while ensuring visitors cannot hit maintenance mode before its page is ready.
 #[test]
 fn ingress_upgrade_brings_a_stale_php_ingress_current_and_arms_the_page_last() -> Result<()> {
     let config = config_for("laravel");
@@ -105,6 +109,7 @@ fn ingress_upgrade_brings_a_stale_php_ingress_current_and_arms_the_page_last() -
     Ok(())
 }
 
+// For a stale static runtime, ingress upgrade must replace the site nginx configuration and arm maintenance only after that work. The required static-config operation and final marker assertion protect static sites from exposing an unprepared maintenance page and keep activation ordered after the configuration update.
 #[test]
 fn ingress_upgrade_handles_a_stale_static_ingress() -> Result<()> {
     let config = config();
@@ -123,6 +128,7 @@ fn ingress_upgrade_handles_a_stale_static_ingress() -> Result<()> {
     Ok(())
 }
 
+// When Compose owns ingress, maintenance ingress upgrade must return no plan rather than generate nginx operations. The `None` result protects container-managed routing from being overwritten by an inapplicable host nginx upgrade.
 #[test]
 fn ingress_upgrade_is_unavailable_when_compose_owns_its_ingress() -> Result<()> {
     let mut config = config();

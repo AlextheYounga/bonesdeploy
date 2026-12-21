@@ -14,6 +14,7 @@ fn context() -> Result<(ProvisioningContext, tempfile::TempDir)> {
     Ok((ProvisioningContext::from_bones(&config)?, project))
 }
 
+// Resolving deletion for a configured site must retain the backup repository and passphrase while removing the backup schedule and tunnel-owned artifacts and services. These inclusion and exclusion assertions protect recoverability and secrets from destructive cleanup while ensuring the site's tunnel cannot remain running or leave configuration behind.
 #[test]
 fn deletion_plan_keeps_backup_data_and_includes_tunnel_cleanup() -> Result<()> {
     let (context, _) = context()?;
@@ -27,6 +28,7 @@ fn deletion_plan_keeps_backup_data_and_includes_tunnel_cleanup() -> Result<()> {
     Ok(())
 }
 
+// Re-parsing a persisted deletion plan must reject unknown fields, artifacts outside the approved managed paths such as `/etc/passwd`, and services not owned by the site. These validation failures protect the trust boundary between stored plan data and host mutation, preventing tampered or stale plans from stopping arbitrary services or deleting sensitive files.
 #[test]
 fn persisted_plan_rejects_unknown_fields_unsafe_paths_and_services() -> Result<()> {
     let (context, _project) = context()?;
@@ -56,6 +58,7 @@ fn persisted_plan_rejects_unknown_fields_unsafe_paths_and_services() -> Result<(
     Ok(())
 }
 
+// A resolved plan must survive JSON serialization and revalidation without changing its artifacts or services. The equality assertion protects saved deletion work from corruption or semantic drift before a later execution resumes.
 #[test]
 fn persisted_plan_round_trips_after_revalidation() -> Result<()> {
     let (context, _) = context()?;

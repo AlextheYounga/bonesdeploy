@@ -13,6 +13,7 @@ mod common;
 
 use common::{RecordingConnector, run_plan};
 
+// Executing helper provisioning with project templates must install the baseline packages and tools, upload the expected shell and editor assets, and render etckeeper recording as the final command. Inspecting the recording connector's commands and upload contents verifies the complete host-side workflow and protects against missing tools, stale configuration, or an etc snapshot taken before helper changes finish.
 #[tokio::test]
 async fn helper_execution_installs_packages_tools_assets_and_records_etc_last() -> Result<()> {
     let project = tempfile::tempdir()?;

@@ -21,6 +21,9 @@ fn definition_for(project: &tempfile::TempDir, framework: &str, source: &str) ->
     Ok(config)
 }
 
+// Verifies that a project-supplied definition for an unknown static framework produces its per-site nginx configuration
+// without a placeholder server. The prepared operation names establish that the declared static variant, rather than a
+// built-in fallback, drives custom framework provisioning.
 #[test]
 fn provisions_unknown_static_framework_from_config_definition() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -45,6 +48,9 @@ fn provisions_unknown_static_framework_from_config_definition() -> Result<()> {
     Ok(())
 }
 
+// Verifies that an unknown service framework's installed definition provisions its managed Node version, validates
+// it as the runtime user, and creates both app and worker systemd services. These operations protect custom
+// multi-service deployments from falling back to incomplete or generic runtime setup.
 // doc: docs/specs/feature/extensible-framework-packages.md#prepares-an-unknown-framework-from-its-installed-definition
 #[test]
 fn provisions_unknown_service_framework_from_config_definition() -> Result<()> {
@@ -90,6 +96,9 @@ fn provisions_unknown_service_framework_from_config_definition() -> Result<()> {
     Ok(())
 }
 
+// Checks that a framework definition using an unversioned Python installer inherits Django's declared snapshot default
+// and therefore installs managed Python 3.14.0. The exact operation name protects reproducible framework provisioning
+// when snapshot defaults evolve.
 #[test]
 fn provisions_django_snapshots_from_the_framework_default() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -124,6 +133,9 @@ fn provisions_django_snapshots_from_the_framework_default() -> Result<()> {
     Ok(())
 }
 
+// Ensures planning rejects an unversioned Python installer for a custom framework that declares no default, rather
+// than silently choosing a runtime. The error assertions require guidance to `framework.settings.python_version` and
+// reject the obsolete `runtime.python_version` setting, protecting deterministic provisioning and actionable errors.
 #[test]
 fn rejects_unversioned_python_without_a_declared_default() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -160,6 +172,9 @@ fn rejects_unversioned_python_without_a_declared_default() -> Result<()> {
     Ok(())
 }
 
+// Verifies that planning rejects a PHP version containing shell syntax instead of accepting it into managed runtime
+// commands. The required numeric major.minor diagnostic shows the unsafe default is stopped during planning, protecting
+// server command construction from shell injection.
 #[test]
 fn rejects_php_versions_that_could_escape_the_managed_runtime() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -189,6 +204,9 @@ fn rejects_php_versions_that_could_escape_the_managed_runtime() -> Result<()> {
     Ok(())
 }
 
+// Checks that a custom PHP framework's `Apt` installer declarations are carried into the PHP-FPM runtime plan alongside
+// its managed PHP configuration. The exact package-list assertion protects application-required native libraries from
+// being dropped when extensible framework definitions are planned.
 #[test]
 fn php_framework_can_declare_extra_runtime_packages() -> Result<()> {
     let project = tempfile::tempdir()?;

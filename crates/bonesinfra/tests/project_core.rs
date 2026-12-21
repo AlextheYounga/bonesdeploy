@@ -6,6 +6,7 @@ use bonesdeploy_core::paths;
 
 const FRAMEWORKS: &[&str] = &["angular", "django", "hono", "laravel", "next", "nuxt", "rails", "sveltekit", "vue"];
 
+// Rematerializing a project over old managed AppArmor and systemd templates must refresh them with current network and native-addon policy placeholders, then reflect a subsequent Nuxt runtime without creating a framework definition snapshot. The rendered file assertions protect existing projects from stale security policy while keeping framework resolution out of artifact materialization.
 #[test]
 fn rematerialization_refreshes_managed_runtime_policy_templates() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -29,6 +30,7 @@ fn rematerialization_refreshes_managed_runtime_policy_templates() -> Result<()> 
     Ok(())
 }
 
+// Materialization must provide the managed nginx template directory for every built-in, custom, and unknown native framework without resolving framework definitions or leaving legacy framework snapshots. The per-framework path and file assertions protect project scaffolding from depending on framework lookup and from resurrecting obsolete template layouts.
 #[test]
 fn materialization_provides_managed_templates_without_resolving_framework_definitions() -> Result<()> {
     for framework in FRAMEWORKS.iter().copied().chain(["custom", "unknown"]) {
@@ -44,6 +46,7 @@ fn materialization_provides_managed_templates_without_resolving_framework_defini
     Ok(())
 }
 
+// Docker materialization must remove legacy `infra/templates/frameworks` content while still supplying the current managed nginx template path. The filesystem assertions protect Docker projects from stale framework snapshots being consumed after migration to the newer artifact layout.
 #[test]
 fn docker_materialization_removes_legacy_framework_template_paths() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -61,6 +64,7 @@ fn docker_materialization_removes_legacy_framework_template_paths() -> Result<()
     Ok(())
 }
 
+// If a project already has custom provisioning, materialization must fail before creating managed templates or altering the custom runtime. The error, unchanged file contents, and absent template directory protect project-owned provisioning from partial migration or silent overwrite.
 #[test]
 fn materialization_rejects_existing_custom_provisioning_without_changing_it() -> Result<()> {
     let project = tempfile::tempdir()?;

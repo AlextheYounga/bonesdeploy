@@ -41,6 +41,9 @@ fn names(deploy: &PreparedDeploy) -> Vec<String> {
         .collect()
 }
 
+// Verifies that tunnel startup installs Cloudflare's signing key, deploys and starts the project quick-tunnel service,
+// and records etckeeper last, while shutdown stops the service and revalidates nginx after Cloudflared removal. The
+// paired plan assertions protect project-scoped tunnel cleanup and valid routing after removal.
 #[test]
 fn tunnel_plans_install_start_and_fully_remove_project_resources() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -62,6 +65,8 @@ fn tunnel_plans_install_start_and_fully_remove_project_resources() -> Result<()>
     Ok(())
 }
 
+// Verifies that starting a tunnel for the Docker backend fails when no managed Compose ingress port is configured.
+// The planning error protects preview tunnels from being pointed at an undefined or unmanaged application endpoint.
 #[test]
 fn docker_tunnel_requires_managed_ingress_port() -> Result<()> {
     let project = tempfile::tempdir()?;

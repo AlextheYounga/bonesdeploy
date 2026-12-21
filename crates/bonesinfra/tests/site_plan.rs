@@ -30,6 +30,10 @@ fn write_templates(project: &Path) -> Result<()> {
     Ok(())
 }
 
+// Verifies that site setup starts with runtime ownership and control-plane state, then includes the runtime group,
+// placeholder page, root-only Borg credentials, scheduled backups, and a final etckeeper record. These operation-name
+// assertions protect first-deploy readiness and backup configuration, while scanning every name ensures the backup
+// passphrase never leaks into plan metadata.
 #[test]
 fn site_setup_plan_registers_the_complete_base_site_sequence() -> Result<()> {
     let project = tempfile::tempdir()?;
@@ -51,6 +55,8 @@ fn site_setup_plan_registers_the_complete_base_site_sequence() -> Result<()> {
     Ok(())
 }
 
+// Verifies that clearing the backup passphrase removes both Borg credential installation and backup cron scheduling
+// from site setup. The absent-operation assertions protect unconfigured sites from unusable backup jobs or files.
 #[test]
 fn site_setup_plan_omits_backup_operations_when_unconfigured() -> Result<()> {
     let project = tempfile::tempdir()?;
