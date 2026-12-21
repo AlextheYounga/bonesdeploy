@@ -185,7 +185,7 @@ fn rejects_php_versions_that_could_escape_the_managed_runtime() -> Result<()> {
     schema: 1,
     id: "acme-php",
     name: "Acme PHP",
-    defaults: (values: {"php_version": String("8.5; touch /tmp/pwned")}),
+    defaults: (values: {"php_version": String("8.5; touch pwned")}),
     variants: [(
         web_root: "public",
         install: [Php(version: "php_version", extensions: ["curl"], composer: false)],

@@ -112,7 +112,7 @@ impl PackageFixture {
             .env("READY_FILE", ready)
             .env("RELEASE_FILE", release)
             .env("XDG_CACHE_HOME", &self.cache)
-            .env("DOCKER_HOST", "unix:///tmp/bonesdeploy-local-build-lock.sock")
+            .env("DOCKER_HOST", format!("unix://{}", self.tools.join("docker.sock").display()))
             .env("PATH", test_path(&self.tools)?);
         if hold_artifact_packaging {
             command

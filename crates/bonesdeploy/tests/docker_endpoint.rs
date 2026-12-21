@@ -15,7 +15,9 @@ use bonesdeploy_core::paths;
 use flate2::read::GzDecoder;
 use tar::Archive;
 
-const LOCAL_ENDPOINT: &str = "unix:///tmp/bonesdeploy-local.sock";
+fn local_endpoint(tools: &Path) -> String {
+    format!("unix://{}", tools.join("docker.sock").display())
+}
 
 // Resolves a non-default local Docker context to its Unix endpoint, then runs both native and Compose packaging through
 // the fake CLI. Every logged command must use that endpoint without DOCKER_CONTEXT, including native cleanup and Compose
@@ -28,11 +30,12 @@ fn local_non_default_context_binds_native_and_compose_commands_to_one_endpoint()
     let tools = tempfile::tempdir()?;
     let docker_log = tools.path().join("docker.log");
     write_fake_docker(tools.path())?;
+    let endpoint = local_endpoint(tools.path());
 
     let output = run_helper(
         DockerFixture { project: project.path(), tools: tools.path(), docker_log: &docker_log },
         "local_context_helper",
-        [("DOCKER_CONTEXT", "desktop-local"), ("FAKE_DOCKER_ENDPOINT", LOCAL_ENDPOINT)],
+        [("DOCKER_CONTEXT", "desktop-local"), ("FAKE_DOCKER_ENDPOINT", endpoint.as_str())],
     )?;
     assert!(
         !String::from_utf8_lossy(&output.stdout).contains("builder-image-inspect-output"),
@@ -42,7 +45,7 @@ fn local_non_default_context_binds_native_and_compose_commands_to_one_endpoint()
     let commands = fs::read_to_string(docker_log)?;
     assert!(!commands.is_empty(), "fake Docker received no commands");
     for command in commands.lines() {
-        assert!(command.starts_with(&format!("{LOCAL_ENDPOINT}|")), "command used another endpoint: {command}");
+        assert!(command.starts_with(&format!("{endpoint}|")), "command used another endpoint: {command}");
         assert!(!command.contains("|desktop-local|"), "command retained the context selector: {command}");
     }
     assert!(commands.contains("|rm --force bonesdeploy-build-"), "native cleanup was not bound: {commands}");
@@ -61,13 +64,13 @@ fn remote_and_invalid_docker_selectors_fail_before_docker_mutation() -> Result<(
         ("ssh", Some(("DOCKER_HOST", "ssh://daemon.example")), None),
         ("npipe", Some(("DOCKER_HOST", "npipe:////./pipe/docker_engine")), None),
         ("malformed", Some(("DOCKER_HOST", "not-an-endpoint")), None),
-        ("whitespace", Some(("DOCKER_HOST", "unix:///tmp/docker socket")), None),
-        ("newline", Some(("DOCKER_HOST", "unix:///tmp/docker.sock\nremote")), None),
-        ("control", Some(("DOCKER_HOST", "unix:///tmp/docker.sock\u{0007}")), None),
+        ("whitespace", Some(("DOCKER_HOST", "unix:///run/docker socket")), None),
+        ("newline", Some(("DOCKER_HOST", "unix:///run/docker.sock\nremote")), None),
+        ("control", Some(("DOCKER_HOST", "unix:///run/docker.sock\u{0007}")), None),
         ("remote_context", Some(("DOCKER_CONTEXT", "remote")), Some("tcp://daemon.example:2376")),
         ("missing_context", Some(("DOCKER_CONTEXT", "missing")), Some("")),
-        ("whitespace_context", Some(("DOCKER_CONTEXT", "whitespace")), Some("unix:///tmp/docker socket")),
-        ("newline_context", Some(("DOCKER_CONTEXT", "newline")), Some("unix:///tmp/docker.sock\nremote")),
+        ("whitespace_context", Some(("DOCKER_CONTEXT", "whitespace")), Some("unix:///run/docker socket")),
+        ("newline_context", Some(("DOCKER_CONTEXT", "newline")), Some("unix:///run/docker.sock\nremote")),
     ] {
         let project = tempfile::tempdir()?;
         initialize_project(project.path())?;
@@ -98,7 +101,7 @@ fn remote_and_invalid_docker_selectors_fail_before_docker_mutation() -> Result<(
 // build command to a different daemon.
 #[test]
 fn docker_host_change_stops_the_next_docker_command() -> Result<()> {
-    selector_change_stops_next_command("DOCKER_HOST", LOCAL_ENDPOINT)
+    selector_change_stops_next_command("DOCKER_HOST", None)
 }
 
 // Changes DOCKER_CONTEXT after the initial endpoint resolution and during Docker's availability check. A failed package
@@ -106,16 +109,18 @@ fn docker_host_change_stops_the_next_docker_command() -> Result<()> {
 // context switch cannot redirect later mutations.
 #[test]
 fn docker_context_change_stops_the_next_docker_command() -> Result<()> {
-    selector_change_stops_next_command("DOCKER_CONTEXT", "desktop-local")
+    selector_change_stops_next_command("DOCKER_CONTEXT", Some("desktop-local"))
 }
 
-fn selector_change_stops_next_command(selector: &str, initial_value: &str) -> Result<()> {
+fn selector_change_stops_next_command(selector: &str, initial_value: Option<&str>) -> Result<()> {
     let project = tempfile::tempdir()?;
     initialize_project(project.path())?;
     let tools = tempfile::tempdir()?;
     let docker_log = tools.path().join("docker.log");
     let marker = tools.path().join("selector-change-ready");
     write_fake_docker(tools.path())?;
+    let endpoint = local_endpoint(tools.path());
+    let initial_value = initial_value.unwrap_or(&endpoint);
 
     run_helper(
         DockerFixture { project: project.path(), tools: tools.path(), docker_log: &docker_log },
@@ -240,6 +245,7 @@ where
         .current_dir(fixture.project)
         .env("BONESDEPLOY_DOCKER_ENDPOINT_HELPER", "1")
         .env("DOCKER_LOG", fixture.docker_log)
+        .env("FAKE_DOCKER_ENDPOINT", local_endpoint(fixture.tools))
         .env("PATH", path)
         .env("XDG_CACHE_HOME", fixture.tools.join("cache"))
         .env_remove("DOCKER_HOST")
@@ -277,11 +283,7 @@ if [ "$1" = context ]; then
 		printf '%s\n' default
 		exit 0
 	fi
-	if [ "${FAKE_DOCKER_ENDPOINT+x}" = x ]; then
-		printf '%s\n' "$FAKE_DOCKER_ENDPOINT"
-	else
-		printf '%s\n' 'unix:///tmp/bonesdeploy-local.sock'
-	fi
+	printf '%s\n' "${FAKE_DOCKER_ENDPOINT-}"
 	exit 0
 fi
 printf '%s|%s|%s\n' "${DOCKER_HOST-unset}" "${DOCKER_CONTEXT-unset}" "$*" >>"$DOCKER_LOG"

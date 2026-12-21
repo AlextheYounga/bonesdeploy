@@ -53,7 +53,7 @@ impl UpdateFixture {
             .env("XDG_CONFIG_HOME", env.home().join(".config"))
             .env("XDG_DATA_HOME", env.home().join(".local/share"))
             .env("XDG_CACHE_HOME", env.home().join(".cache"))
-            .env("XDG_STATE_HOME", env.home().join(".local/state"))
+            .env("XDG_STATE_HOME", env.state_home())
             .env("PATH", path)
             .output()?)
     }

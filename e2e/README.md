@@ -79,7 +79,7 @@ nginx service restart phase.
 - **Isolated session** — each run gets a throwaway `HOME` under `target/e2e/`
   with its own SSH keypair, ssh config, and gitconfig. Your real `~/.ssh` is
   never read or written. The XDG config, data, and cache roots point under
-  `target/e2e/`; the XDG state root uses a short, isolated `/tmp` path so SSH
+  `target/e2e/`; the state root uses a short name under `target/` so SSH
   control sockets stay within Unix path limits. Project state, keyrings, and
   the materialized bonesinfra venv are isolated from the host.
 - **Local binaries** — `bonesdeploy` is built for the host; `bonesremote` is

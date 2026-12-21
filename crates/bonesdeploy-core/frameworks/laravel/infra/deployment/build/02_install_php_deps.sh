@@ -37,7 +37,7 @@ _add_sury_repo() {
 	apt-get install -y --no-install-recommends apt-transport-https ca-certificates curl
 
 	local deb
-	deb="$(mktemp /tmp/debsuryorg-keyring.XXXXXX.deb)"
+	deb="$(mktemp "${TMPDIR:-/tmp}/debsuryorg-keyring.XXXXXX.deb")"
 
 	curl -fsSL -o "$deb" https://packages.sury.org/debsuryorg-archive-keyring.deb
 	dpkg -i "$deb"

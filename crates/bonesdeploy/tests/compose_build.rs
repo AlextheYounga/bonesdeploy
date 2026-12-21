@@ -157,7 +157,7 @@ fn run_compose_helper(scenario: &str) -> Result<(Output, String)> {
         .current_dir(project.path())
         .env("BONESDEPLOY_COMPOSE_SCENARIO", scenario)
         .env("DOCKER_LOG", &docker_log)
-        .env("DOCKER_HOST", "unix:///tmp/bonesdeploy-compose-build.sock")
+        .env("DOCKER_HOST", format!("unix://{}", tools.path().join("docker.sock").display()))
         .env("PATH", path)
         .env("XDG_CACHE_HOME", tools.path().join("cache"))
         .output()
