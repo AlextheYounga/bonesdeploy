@@ -21,6 +21,11 @@ fn site_response(h: &Harness, site: &str) -> Result<String> {
     ))
 }
 
+// Enabling maintenance mode must switch a deployed site from its normal
+// response to a 503 page with a retry hint while reporting the state, and
+// disabling it must restore the live application. This verifies the operator's
+// maintenance toggle end to end through nginx and the CLI status output rather
+// than only checking that a configuration flag was written.
 #[test]
 #[ignore = "requires a running Incus daemon; see e2e/README.md"]
 fn maintenance_mode_serves_a_503_page_and_stops_on_request() -> Result<()> {
@@ -48,6 +53,11 @@ fn maintenance_mode_serves_a_503_page_and_stops_on_request() -> Result<()> {
     Ok(())
 }
 
+// Sites provisioned before maintenance mode existed have an nginx config
+// without the maintenance block; turning maintenance on must install that
+// capability instead of silently leaving the site unguarded. The test removes
+// the installed ingress config first, then confirms the 503 response and the
+// managed block are present and that turning maintenance off restores service.
 #[test]
 #[ignore = "requires a running Incus daemon; see e2e/README.md"]
 fn maintenance_on_adopts_an_ingress_that_predates_maintenance_mode() -> Result<()> {

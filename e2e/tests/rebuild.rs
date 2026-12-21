@@ -31,6 +31,11 @@ fn assert_obsolete_unit_removed(h: &Harness) -> Result<()> {
     Ok(())
 }
 
+// Rebuilding a site must converge server configuration and remove obsolete
+// project-derived units and links without deploying a new release or touching
+// shared data, and a second rebuild must be a safe no-op. The planted stale
+// unit and kept shared file prove that cleanup discriminates between obsolete
+// managed artifacts and retained site state across repeated runs.
 #[test]
 #[ignore = "requires a running Incus daemon; see e2e/README.md"]
 fn rebuild_converges_the_site_and_removes_obsolete_leftovers() -> Result<()> {
@@ -58,6 +63,11 @@ fn rebuild_converges_the_site_and_removes_obsolete_leftovers() -> Result<()> {
     Ok(())
 }
 
+// Rebuild must upgrade an ingress that predates maintenance mode, report that
+// upgrade rather than the old stale-ingress fallback, and avoid deadlocking on
+// its own deployment lock. After removing the site's nginx config, the command
+// must reinstall the maintenance-capable configuration while keeping the site
+// and its deployed release healthy.
 #[test]
 #[ignore = "requires a running Incus daemon; see e2e/README.md"]
 fn rebuild_upgrades_an_ingress_that_predates_maintenance_mode_and_guards_the_switch() -> Result<()> {
