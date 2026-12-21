@@ -4,6 +4,10 @@ use bonesdeploy_core::config::Bones;
 use bonesdeploy_core::framework::{self, FrameworkValue};
 use tempfile::tempdir;
 
+// Verifies that build environment projection forwards public `build.env` values while excluding sensitive
+// host configuration. This keeps deployment secrets out of builder processes without dropping intended public
+// settings. Checking for `PUBLIC_VALUE` and for the absence of `BONES_APP_HOST` and the secret value
+// establishes both sides of that boundary.
 #[test]
 fn environment_projection_includes_public_build_values_and_excludes_sensitive_configuration() -> Result<()> {
     let dir = tempdir()?;
@@ -18,6 +22,10 @@ fn environment_projection_includes_public_build_values_and_excludes_sensitive_co
     Ok(())
 }
 
+// Verifies that build environment generation rejects project overrides of container-owned variables,
+// framework-selected runtime versions, and managed mise settings. These ownership rules stop project files
+// from changing the builder contract or installing incompatible toolchains. Each key must fail with its
+// specific ownership diagnostic, so the assertions catch missing validation and misleading errors.
 #[test]
 fn build_environment_rejects_reserved_and_framework_selected_overrides() -> Result<()> {
     let dir = tempdir()?;
@@ -40,6 +48,10 @@ fn build_environment_rejects_reserved_and_framework_selected_overrides() -> Resu
     Ok(())
 }
 
+// Verifies that native build environment generation combines configured Python and Ruby patch versions
+// with the default Node version and pinned mise release. Reproducible runtime installation depends on these
+// exact values reaching the build container. Inspecting the final key/value pairs protects against lost
+// overrides, incorrect defaults, and installer-version drift.
 #[test]
 fn environment_projects_configured_runtime_versions_and_framework_defaults() -> Result<()> {
     let dir = tempdir()?;
@@ -55,6 +67,10 @@ fn environment_projects_configured_runtime_versions_and_framework_defaults() -> 
     Ok(())
 }
 
+// Verifies that native builds consume the embedded framework's APT package list and reject unsafe package
+// names before producing a build environment. Validated inputs preserve framework dependencies while keeping
+// malformed package arguments out of build scripts. The serialized package-list assertion and invalid-package
+// error check both the successful projection and the validation failure.
 #[test]
 fn environment_uses_and_validates_the_embedded_framework_build_inputs() -> Result<()> {
     let dir = tempdir()?;
@@ -73,6 +89,10 @@ fn environment_uses_and_validates_the_embedded_framework_build_inputs() -> Resul
     Ok(())
 }
 
+// Verifies that build environment validation rejects a floating Node version such as `22` and requires an
+// exact `X.Y.Z` release. Exact versions keep native builds reproducible instead of silently changing
+// toolchains. The error assertion ensures invalid input fails closed with actionable guidance rather than
+// reaching the runtime installer.
 #[test]
 fn environment_rejects_runtime_versions_that_are_not_exact_patch_releases() -> Result<()> {
     let dir = tempdir()?;
@@ -84,6 +104,10 @@ fn environment_rejects_runtime_versions_that_are_not_exact_patch_releases() -> R
     Ok(())
 }
 
+// Verifies that selecting built-in Django without an explicit Python override supplies Django's declared
+// Python default to native builds. This keeps framework runtime choices consistent between initialization
+// and build execution. The `PYTHON_VERSION=3.14.0` assertion catches a missing default lookup or resolution
+// from the wrong framework.
 #[test]
 fn environment_supplies_the_django_python_default_from_its_framework() -> Result<()> {
     let dir = tempdir()?;
@@ -98,6 +122,10 @@ fn environment_supplies_the_django_python_default_from_its_framework() -> Result
     Ok(())
 }
 
+// Verifies that an explicitly configured project Python version replaces Django's built-in default when the
+// embedded framework carries the same setting. Saved project choices must survive later builds rather than
+// being silently reset. Matching runtime and framework values must yield `PYTHON_VERSION=3.13.1`, directly
+// checking the authoritative value in the generated environment.
 #[test]
 fn environment_uses_the_embedded_framework_setting_over_its_default() -> Result<()> {
     let dir = tempdir()?;
@@ -116,6 +144,10 @@ fn environment_uses_the_embedded_framework_setting_over_its_default() -> Result<
     Ok(())
 }
 
+// Verifies that selecting Next.js does not emit Python or Ruby variables when neither the project nor its
+// framework declares those runtimes. Omitting unused toolchains avoids unnecessary installation and keeps
+// builds limited to declared dependencies. Checking the complete generated environment for both absent keys
+// protects against unconditional version emission.
 #[test]
 fn environment_omits_runtime_versions_no_framework_declares() -> Result<()> {
     let dir = tempdir()?;
@@ -128,6 +160,10 @@ fn environment_omits_runtime_versions_no_framework_declares() -> Result<()> {
     Ok(())
 }
 
+// Verifies that backup schedules, retention, and passphrases stay out of both derived and merged native build
+// environments. Backup credentials must never cross into builder processes when other configuration is
+// projected. Scanning every key for `BONES_BACKUP` and every value for the secret in both paths protects
+// against denylist regressions and credential leakage.
 #[test]
 fn environment_projection_excludes_the_entire_backup_section() -> Result<()> {
     let dir = tempdir()?;

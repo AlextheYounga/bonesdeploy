@@ -8,6 +8,11 @@ use bonesdeploy_core::framework::{self, FrameworkValue};
 use bonesdeploy_core::paths;
 use tempfile::tempdir;
 
+// Verifies that persistence separates committed RON from machine-local `.env`: sensitive host, domain, email,
+// and backup passphrase values are absent from RON but restored by `config::load` alongside saved settings.
+// This prevents secret commits without losing local deployment values or project policy. Raw-file exclusion
+// checks plus loaded field, build, backup, and default-Node comparisons detect both secret leakage and dropped
+// or altered configuration.
 #[test]
 fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     let dir = tempdir()?;
@@ -53,6 +58,11 @@ fn ron_and_dotenv_round_trip_their_owned_configuration() -> Result<()> {
     Ok(())
 }
 
+// Verifies that rewriting local `.env` preserves application comments and unprefixed `HOST`, `PORT`, and
+// `EMAIL` entries while removing obsolete managed-block markers and writing `BONES_HOST`. Application
+// configuration must remain untouched when operator settings change, and unprefixed names must not be mistaken
+// for BonesDeploy keys. The text, marker, managed-value, and parsed application-map assertions establish both
+// preservation and correct key ownership.
 #[test]
 fn dotenv_preserves_application_text_and_config_like_names() -> Result<()> {
     let dir = tempdir()?;
@@ -77,6 +87,10 @@ fn dotenv_preserves_application_text_and_config_like_names() -> Result<()> {
     Ok(())
 }
 
+// Verifies that loading RON rejects an unknown application field instead of ignoring a likely configuration
+// typo. Silent acceptance could leave a deployment running with unintended defaults and make the mistake hard
+// to diagnose. Replacing `project_name` with `typo` must produce the unexpected-field diagnostic through
+// `config::load`, which the assertion checks specifically.
 #[test]
 fn ron_rejects_unknown_fields() -> Result<()> {
     let dir = tempdir()?;
@@ -90,6 +104,10 @@ fn ron_rejects_unknown_fields() -> Result<()> {
     Ok(())
 }
 
+// Verifies that `config::load` requires the sibling `.env` even when the project RON file is valid. This
+// two-file contract ensures local sensitive values are loaded explicitly rather than silently defaulted or left
+// stale. With only RON present, requiring loading to fail protects against treating the local environment as
+// optional.
 #[test]
 fn load_requires_the_sibling_environment_file() -> Result<()> {
     let dir = tempdir()?;

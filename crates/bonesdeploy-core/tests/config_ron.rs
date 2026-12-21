@@ -8,6 +8,10 @@ use bonesdeploy_core::framework::{Framework, FrameworkValue};
 use bonesdeploy_core::paths;
 use tempfile::tempdir;
 
+// Verifies that writing and reloading `config.ron` preserves the custom framework, runtime backend and
+// timing, Node version, and public build environment. Projects rely on this round trip to retain deployment
+// behavior without a second configuration source. Comparing loaded values and requiring the framework id and
+// node setting to survive catches serialization or load-time loss.
 #[test]
 fn config_ron_round_trips_framework_and_deployment_configuration() -> Result<()> {
     let dir = tempdir()?;
@@ -40,6 +44,10 @@ fn config_ron_round_trips_framework_and_deployment_configuration() -> Result<()>
     Ok(())
 }
 
+// Verifies that loading malformed RON fails with an error identifying the exact project configuration path.
+// Operators need that context to locate and repair the file instead of debugging an anonymous parser failure.
+// The fully formatted error assertion protects both rejection of invalid input and path context through
+// `config::load`.
 #[test]
 fn malformed_ron_reports_the_configuration_path_and_parse_error() -> Result<()> {
     let dir = tempdir()?;
@@ -52,6 +60,10 @@ fn malformed_ron_reports_the_configuration_path_and_parse_error() -> Result<()> 
     Ok(())
 }
 
+// Verifies that an otherwise minimal deployment document cannot omit its framework definition and silently
+// acquire implicit framework behavior. Explicit framework selection keeps runtime and build inputs reviewable
+// and reproducible. Requiring `config::load` to reject the document with a `framework` diagnostic detects
+// accidental optionalization and unclear validation.
 #[test]
 fn config_requires_an_explicit_framework_definition() -> Result<()> {
     let dir = tempdir()?;
@@ -63,6 +75,10 @@ fn config_requires_an_explicit_framework_definition() -> Result<()> {
     Ok(())
 }
 
+// Verifies that `config::load` rejects legacy JSON, build-env, and standalone framework files and points each
+// to its replacement in the current layout. Migration guidance prevents stale files from being ignored or
+// applied ambiguously after projects move to `config.ron`. For every legacy input, requiring both the old
+// filename and replacement location in the error protects detection and actionable diagnostics.
 #[test]
 fn previous_configuration_files_are_rejected_with_replacement_guidance() -> Result<()> {
     for (previous_file, replacement) in [
