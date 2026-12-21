@@ -20,6 +20,9 @@ fn record(phase: DeploymentPhase) -> DeploymentRecord {
     DeploymentRecord::new(CANDIDATE.into(), "revision".into(), phase, ProcessIdentity::new(0, 0, "interrupted".into()))
 }
 
+// Verifies that every uncommitted deployment phase, and a staged release without an active record, blocks control-plane
+// synchronization. The error, unchanged configuration, and preserved deployment or staging assertions protect in-flight
+// releases from configuration mutation and state loss.
 #[test]
 fn active_or_staged_deployment_blocks_site_mutation_without_changing_state() -> Result<()> {
     let uncommitted_phases = [
@@ -69,6 +72,9 @@ fn active_or_staged_deployment_blocks_site_mutation_without_changing_state() -> 
     Ok(())
 }
 
+// Verifies that Verified, Completed, and CleanupPending residue does not block the next control-plane synchronization.
+// The updated retention setting together with unchanged deployment records protects subsequent mutations without
+// discarding recovery and cleanup state.
 #[test]
 fn committed_deployment_residue_does_not_block_the_next_site_mutation_and_preserves_state() -> Result<()> {
     for phase in [DeploymentPhase::Verified, DeploymentPhase::Completed, DeploymentPhase::CleanupPending] {

@@ -13,12 +13,14 @@ use bonesremote::release::prune::prune_old_releases;
 const IMAGE_ID_A: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const IMAGE_ID_B: &str = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
+// Release pruning must reclaim only images unique to the deleted release while preserving images referenced by retained releases and legacy tags whose ownership cannot be established. In the retained scenario, pruning must remove only the old release directory and issue removal for its unshared web image and absent worker tag, followed by inspection of that already-missing tag; the shared job image and ambiguous legacy tag must produce no Docker calls. These assertions protect active releases and other sites from accidental image deletion while allowing safe cleanup to finish.
 #[test]
 fn pruning_releases_removes_unreferenced_images_and_preserves_shared_and_legacy_tags() -> Result<()> {
     let absent_worker = image_tag("worker", IMAGE_ID_B)?;
     run_cleanup_scenario("retained", &absent_worker, &absent_worker)
 }
 
+// If Docker cannot remove an image that still exists, pruning must stop before deleting its release directory so the deployment retains a recoverable artifact and an accurate image inventory. The failure scenario requires an error naming the release-specific web image, verifies both old and retained release directories remain, and checks the `rm`/`inspect` sequence that established the image still exists. This prevents failed cleanup from being reported as successful pruning or causing data loss.
 #[test]
 fn failed_image_removal_preserves_the_release_being_pruned() -> Result<()> {
     let web = image_tag("web", IMAGE_ID_A)?;
@@ -59,6 +61,7 @@ fn run_cleanup_scenario(scenario: &str, rm_fail_tag: &str, inspect_missing_tag: 
     Ok(())
 }
 
+// This subprocess entry point runs the real `prune_old_releases` scenarios against a recording Docker executable, allowing the parent tests to observe daemon calls without a running daemon. It dispatches the retained and failure fixtures through their production pruning paths and propagates assertion failures via a nonzero exit; with no cleanup environment it returns successfully as a no-op. The parent's status check therefore makes the filesystem and Docker-log assertions evidence of actual cleanup behavior.
 #[test]
 fn run_cleanup_with_recording_docker() -> Result<()> {
     let Some(root) = env::var_os("BONES_CLEANUP_ROOT") else { return Ok(()) };

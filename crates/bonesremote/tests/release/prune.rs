@@ -45,6 +45,9 @@ fn set_current_release(root: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
+// Verifies that pruning three releases with a keep limit of two removes only the oldest inactive release and reports
+// it. The returned lineage and filesystem assertions protect recent rollback targets and the active release from
+// over-aggressive cleanup.
 #[test]
 fn prune_old_releases_removes_oldest_inactive_releases_up_to_keep_limit() -> Result<()> {
     let root = temp_dir("bonesremote_post_deploy_prune")?;
@@ -66,6 +69,9 @@ fn prune_old_releases_removes_oldest_inactive_releases_up_to_keep_limit() -> Res
     Ok(())
 }
 
+// Verifies that pruning is a no-op when the release count already satisfies the keep limit, including when the active
+// release is oldest. The empty result and surviving directories protect valid rollback history from unnecessary
+// deletion.
 #[test]
 fn prune_old_releases_keeps_active_release_when_within_keep_limit() -> Result<()> {
     let root = temp_dir("bonesremote_post_deploy_prune_active")?;
@@ -85,6 +91,9 @@ fn prune_old_releases_keeps_active_release_when_within_keep_limit() -> Result<()
     Ok(())
 }
 
+// Verifies that pruning continues past an active oldest release to remove the oldest inactive release instead of
+// stopping or deleting the active target. The exact pruned list and remaining directories protect both termination
+// and active-site availability at the keep limit.
 #[test]
 fn prune_old_releases_terminates_when_active_is_the_oldest_release() -> Result<()> {
     let root = temp_dir("bonesremote_post_deploy_prune_active_oldest")?;
@@ -107,6 +116,10 @@ fn prune_old_releases_terminates_when_active_is_the_oldest_release() -> Result<(
     Ok(())
 }
 
+// Builds a rollback lineage whose durable origin differs from the sorted predecessor, then prunes that origin through
+// the locked production mutation path. The retained origin metadata, refusal naming the missing release, absence of
+// fallback or restart, and unchanged current symlink establish that rollback cannot silently switch releases after
+// cleanup.
 #[test]
 fn pruning_retains_a_releases_origin_so_rollback_refuses_the_pruned_target() -> Result<()> {
     let (_guard, root) = temp_root("prune_origin")?;

@@ -22,6 +22,9 @@ fn project_root(root: &Path) -> String {
     root.join("project").to_string_lossy().into_owned()
 }
 
+// Verifies rollback lineage across A to B to C, a rollback to B, and a subsequent D deployment so the next rollback
+// restores B rather than rejected C. The target and current-release assertions protect recovery from following
+// timestamp order instead of the release actually replaced.
 #[test]
 fn rollback_after_rollback_restores_the_release_that_was_actually_replaced() -> Result<()> {
     let (_guard, root) = temp_root("c_b_d")?;
@@ -48,6 +51,9 @@ fn rollback_after_rollback_restores_the_release_that_was_actually_replaced() -> 
     Ok(())
 }
 
+// Verifies that a failed restart of rollback target A triggers compensation back to original release B and returns
+// the verification error. The restart sequence, current symlink, and cleared active-deployment record protect the
+// running site from an unverified target or stale deployment state.
 #[test]
 fn rollback_restores_and_verifies_the_original_release_when_target_restart_fails() -> Result<()> {
     let (_guard, root) = temp_root("restart_failure")?;
@@ -78,6 +84,8 @@ fn rollback_restores_and_verifies_the_original_release_when_target_restart_fails
     Ok(())
 }
 
+// Verifies that legacy site state with no recorded deployment origin falls back to the sorted predecessor B. The
+// successful target switch protects rollback availability for installations created before durable origin tracking.
 #[test]
 fn older_state_without_recorded_origin_rolls_back_to_the_sorted_predecessor() -> Result<()> {
     let (_guard, root) = temp_root("older_state")?;
@@ -94,6 +102,9 @@ fn older_state_without_recorded_origin_rolls_back_to_the_sorted_predecessor() ->
     Ok(())
 }
 
+// Verifies that recovery preserves a compatible older committed record and that its recorded previous release B remains
+// the rollback target instead of sorted predecessor C. The recovered phase, origin, and final current release protect
+// rollback correctness across state-schema upgrades without quarantining usable state.
 #[test]
 fn older_state_committed_record_supplies_the_rollback_target_after_recovery() -> Result<()> {
     let (_guard, root) = temp_root("older_committed")?;
@@ -122,6 +133,9 @@ fn older_state_committed_record_supplies_the_rollback_target_after_recovery() ->
     Ok(())
 }
 
+// Verifies that an interrupted activation record blocks rollback before any restart or symlink change. The retained
+// phase, previous release, and durable origin assertions protect both the running release and the information needed
+// to recover the interrupted deployment safely.
 #[test]
 fn interrupted_record_blocks_rollback_and_preserves_its_restoration_target() -> Result<()> {
     let (_guard, root) = temp_root("interrupted_record")?;

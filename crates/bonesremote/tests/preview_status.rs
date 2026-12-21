@@ -5,6 +5,9 @@ use std::process::Command;
 use anyhow::{Result, ensure};
 use serde_json::Value;
 
+// Runs the real `bonesremote status` command with active Cloudflared service logs to verify that only valid
+// trycloudflare URLs are reported and the latest valid preview wins. The JSON assertions across noisy, invalid, and
+// empty logs protect users from stale or malformed preview links while preserving active status with no URL.
 #[test]
 fn status_reports_the_latest_valid_preview_url_from_cloudflared_logs() -> Result<()> {
     let root = tempfile::tempdir()?;

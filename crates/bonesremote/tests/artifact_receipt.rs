@@ -68,6 +68,7 @@ fn special_archive(entry_type: tar::EntryType, path: &str, link: Option<&str>) -
     Ok(gzip.finish()?)
 }
 
+// Verifies that a correctly framed artifact is authenticated against its manifest and extracted through the production receipt path without losing file contents or executable permissions. This protects deployments from silently receiving corrupted or incorrectly materialized executables; the assertions on the received bytes and mode establish both integrity and faithful extraction.
 #[test]
 fn receipt_materializes_regular_files_with_declared_digest() -> Result<()> {
     let context = tempdir()?;
@@ -78,6 +79,7 @@ fn receipt_materializes_regular_files_with_declared_digest() -> Result<()> {
     Ok(())
 }
 
+// Ensures receipt rejects a payload whose bytes no longer match the manifest digest and rejects extra bytes after the declared frame. These checks prevent tampered or ambiguously framed uploads from being extracted; both malformed inputs must return errors through `receive_frame`.
 #[test]
 fn receipt_rejects_digest_mismatch_and_trailing_transport_data() -> Result<()> {
     let payload = archive(&[("file", b"contents")])?;
@@ -95,6 +97,7 @@ fn receipt_rejects_digest_mismatch_and_trailing_transport_data() -> Result<()> {
     Ok(())
 }
 
+// Verifies malformed manifest headers and payloads shortened from their declared length are rejected before extraction. This protects the receiver from accepting incomplete uploads as valid artifacts; the error assertions cover both transport framing and payload truncation.
 #[test]
 fn receipt_rejects_truncated_frames_and_payloads() -> Result<()> {
     assert!(receive_frame(&mut Cursor::new(vec![0, 0, 0]), SITE, tempdir()?.path()).is_err());
@@ -105,6 +108,7 @@ fn receipt_rejects_truncated_frames_and_payloads() -> Result<()> {
     Ok(())
 }
 
+// Ensures an artifact manifest addressed to another site cannot be received into the requested site's context, even when its digest and payload are otherwise valid. This prevents cross-site artifact substitution; the production receipt path must return an error for the mismatched site identity.
 #[test]
 fn receipt_rejects_wrong_site() -> Result<()> {
     let payload = archive(&[("file", b"contents")])?;
@@ -114,6 +118,7 @@ fn receipt_rejects_wrong_site() -> Result<()> {
     Ok(())
 }
 
+// Verifies archive extraction refuses parent or absolute paths and duplicate entries rather than allowing writes outside the deployment context or ambiguous overwrites. These filesystem-safety guarantees protect the host and deterministic artifact contents; each malicious archive must fail through `receive_frame`.
 #[test]
 fn receipt_rejects_parent_paths_and_duplicate_paths() -> Result<()> {
     for path in ["../escape", "/escape"] {
@@ -134,6 +139,7 @@ fn receipt_rejects_parent_paths_and_duplicate_paths() -> Result<()> {
     Ok(())
 }
 
+// Ensures receipt rejects file/directory path conflicts, symlinks escaping the extraction root, and unsupported hard-link or FIFO entries. These checks prevent archive entries from corrupting the destination layout or accessing special files outside the regular-file artifact model; every unsafe archive is required to fail.
 #[test]
 fn receipt_rejects_conflicts_unsafe_links_and_special_entries() -> Result<()> {
     let mut conflict = Cursor::new(framed(&archive(&[("file", b"one"), ("file/child", b"two")])?)?);
@@ -147,6 +153,7 @@ fn receipt_rejects_conflicts_unsafe_links_and_special_entries() -> Result<()> {
     Ok(())
 }
 
+// Verifies safe directory metadata survives receipt while symlink targets exceeding the artifact path limit are rejected. This protects both faithful permissions for private deployment directories and bounded, path-safe link handling; the mode assertion and error assertion cover those respective guarantees.
 #[test]
 fn receipt_preserves_directory_modes_and_limits_symlink_targets() -> Result<()> {
     let mut gzip = GzEncoder::new(Vec::new(), Compression::default());

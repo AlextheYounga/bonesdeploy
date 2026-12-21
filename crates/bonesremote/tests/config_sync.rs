@@ -9,6 +9,7 @@ fn config_ron(releases_keep: usize) -> Result<String> {
     config::to_ron(&bones)
 }
 
+// Configuration synchronization must not overwrite a site's active snapshot while a deployment lock is held, because a concurrent sync could change the configuration under a running release. The test holds the lock, verifies the replacement is rejected and the original `releases_keep` value remains loadable, then releases the lock and confirms the same replacement succeeds. This protects snapshot integrity during deployment and the ability to sync once the site is idle.
 #[test]
 fn sync_cannot_replace_a_snapshot_while_the_site_is_locked() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -27,6 +28,7 @@ fn sync_cannot_replace_a_snapshot_while_the_site_is_locked() -> Result<()> {
     Ok(())
 }
 
+// A site with an active deployment record in the `Activated` phase represents an interrupted activation whose snapshot must remain available for recovery. Calling `control_plane::sync` with a new retention setting must fail and leave the original value unchanged; the assertion on `load` proves the rejected write did not partially replace state. This guards against recovery and rollback being undermined by configuration synchronization after an interrupted release.
 #[test]
 fn sync_preserves_the_snapshot_of_an_interrupted_activation() -> Result<()> {
     let root = tempfile::tempdir()?;

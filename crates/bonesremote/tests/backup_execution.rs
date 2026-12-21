@@ -13,6 +13,7 @@ use bonesremote::release::state::{DeploymentLock, override_sites_root};
 use bonesremote::shared::backup::BackupJob;
 use time::macros::datetime;
 
+// Exercises the backup command in an isolated subprocess with a recording Borg stand-in, covering passphrase validation, shared-archive creation, and age-based pruning. This protects operators from backups that invoke Borg incorrectly, leak the passphrase into arguments, or retain archives by the wrong policy; the child test's recorded calls and filesystem assertions provide the evidence.
 #[test]
 fn backup_creates_shared_archive_and_prunes_with_age_based_retention() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -47,6 +48,7 @@ fn backup_creates_shared_archive_and_prunes_with_age_based_retention() -> Result
     Ok(())
 }
 
+// Verifies `BackupJob` and the locked backup command reject missing or empty passphrases before invoking Borg, including an unprovisioned site, with actionable provisioning errors. With a valid key, it exercises the real job against a recording Borg and requires a timestamped create of the shared directory followed by prune using `--keep-within 30d` rather than daily retention. The recorded arguments also establish that the secret is passed through Borg's environment rather than exposed on the command line, protecting both backup usability and credential confidentiality.
 #[test]
 fn run_backup_with_recording_borg() -> Result<()> {
     let Some(root) = env::var_os("BONES_BACKUP_TEST_ROOT") else { return Ok(()) };

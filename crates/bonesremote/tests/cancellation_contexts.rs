@@ -6,6 +6,7 @@ use bonesdeploy_core::{config::Bones, paths};
 use bonesremote::release::state::{self, DeploymentLock, DeploymentPhase, DeploymentRecord, ProcessIdentity};
 use bonesremote::release::{SiteMutation, cancellation};
 
+// Verifies cancellation cleanup deletes only the stale build context owned by the interrupted demo deployment while preserving an unrelated build context. It also requires symlinked contexts to be left untouched and their external targets intact, preventing cleanup from becoming an arbitrary filesystem deletion path; the existence and content assertions establish those boundaries.
 #[test]
 fn cancellation_removes_only_owned_stale_contexts_and_ignores_symlinks() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -33,6 +34,7 @@ fn cancellation_removes_only_owned_stale_contexts_and_ignores_symlinks() -> Resu
     Ok(())
 }
 
+// Ensures cancellation refuses recorded build contexts outside the project, reached through symlinks, or noncanonical paths instead of recursively deleting them. This protects external data and avoids acting on ambiguous deployment state; each scenario must report an invalid build context, preserve the outside sentinel, and leave the active deployment record available for diagnosis or retry.
 #[test]
 fn cancellation_rejects_outside_symlinked_and_noncanonical_recorded_contexts() -> Result<()> {
     for scenario in ["outside", "symlink", "noncanonical"] {

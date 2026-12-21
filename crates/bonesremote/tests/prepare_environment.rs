@@ -7,10 +7,11 @@ use std::process::Command;
 use anyhow::{Result, ensure};
 use bonesremote::release::lifecycle::prepare::PrepareScript;
 
-// `prepare::run` is the production entry point, but it requires effective uid 0
-// and writes logs under fixed `/root/.config/bonesremote` paths. Exercise the
-// public PrepareScript boundary with a real runuser stand-in to verify the
-// runtime context and privilege/umask contract without root-only state.
+// `prepare::run` is the production entry point, but it requires effective uid 0 and writes logs under fixed
+// `/root/.config/bonesremote` paths. This test exercises the public `PrepareScript` boundary with a real `runuser`
+// stand-in to verify that the child preparation path receives generic site context without framework version
+// projection. The nested execution and recorded arguments protect privilege dropping, runtime environment, and umask
+// behavior without root-only state; the child's log and file-mode assertions establish those guarantees.
 #[test]
 fn prepare_script_receives_generic_site_context_without_framework_version_projection() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -36,6 +37,9 @@ fn prepare_script_receives_generic_site_context_without_framework_version_projec
     Ok(())
 }
 
+// When the outer test invokes this nested fixture, it runs production `PrepareScript` so the parent can inspect its
+// environment, working directory, umask, and `runuser` invocation. The exact log, created-file mode, and `-u atlas --`
+// arguments establish execution as the site user with generic context and no projected Ruby or Python versions.
 #[test]
 fn run_prepare_with_recording_runuser() -> Result<()> {
     let Some(root) = env::var_os("BONES_PREPARE_TEST_ROOT") else { return Ok(()) };

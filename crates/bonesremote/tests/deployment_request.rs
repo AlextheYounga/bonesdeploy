@@ -25,6 +25,7 @@ fn frame(manifest: &ArtifactManifest) -> Result<Cursor<Vec<u8>>> {
     Ok(Cursor::new(bytes))
 }
 
+// Deployment requests must acquire the site lock before consuming configuration or artifact bytes so a concurrent deployment cannot be invalidated partway through receipt. While the lock is held, `request::receive` must report an already-running deployment and leave the input cursor at zero; after unlocking, the same malformed input must still be unread because invalid configuration is rejected first. This protects lock ordering and ensures failures do not partially consume an artifact stream.
 #[test]
 fn deployment_acquires_the_lock_before_reading_the_configuration_or_artifact() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -49,6 +50,7 @@ fn deployment_acquires_the_lock_before_reading_the_configuration_or_artifact() -
     Ok(())
 }
 
+// Application environment installation shares the deployment mutation path but must not allow artifact-supplied dotenv data to overwrite operator-only `BONES_*` secrets. After a valid native request produces a mutation, `shared::install_environment` must reject `BONES_BORG_PASSPHRASE` and name the forbidden key in its error. This protects backup credentials and other operator settings from artifact-controlled environment injection.
 #[test]
 fn shared_environment_installation_rejects_operator_only_bones_keys() -> Result<()> {
     let root = tempfile::tempdir()?;
@@ -67,6 +69,7 @@ fn shared_environment_installation_rejects_operator_only_bones_keys() -> Result<
     Ok(())
 }
 
+// Artifact receipt must bind the uploaded manifest to both the destination site and its configured runtime before returning a deployment guard. The backend matrix accepts only native/native and Compose/Docker pairings and confirms accepted requests retain the site lock, while a manifest for `other` is rejected with a site-mismatch error. These observations prevent cross-site deployment and runtime-specific payload execution, and ensure successful validation cannot leave the site unlocked.
 #[test]
 fn deployment_accepts_only_artifacts_matching_the_configured_backend_and_site() -> Result<()> {
     let root = tempfile::tempdir()?;

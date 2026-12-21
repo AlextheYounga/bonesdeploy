@@ -14,6 +14,7 @@ use tar::{Builder, Header};
 
 const CONFIG: &[u8] = br#"{"architecture":"amd64","os":"linux"}"#;
 
+// Compose image import must load only the exact tags and content identities validated from the artifact, not whatever else a Docker archive claims to contain. The scenarios accept either verified ID, reject a post-load daemon ID mismatch, and reject extra classic/OCI tags or differing OCI content before `docker load`; the command log establishes which checks ran. This protects deployments from substituted or unrelated images and ensures verification failures cannot be bypassed by archive metadata.
 #[test]
 fn compose_archive_loads_only_verified_tags_and_checks_the_loaded_content() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -56,6 +57,7 @@ fn compose_archive_loads_only_verified_tags_and_checks_the_loaded_content() -> R
     Ok(())
 }
 
+// containerd can assign a new OCI image ID when importing a classic-only Docker archive, so comparing only the inspected ID would reject a valid deployment. When inspection returns that synthesized ID, `load_artifact_images` must export the loaded image and successfully revalidate its original config identity, as shown by the `load`, `inspect`, and `save` command sequence. This preserves classic archive compatibility without weakening content verification.
 #[test]
 fn classic_only_archive_can_be_verified_when_the_daemon_assigns_an_oci_id() -> Result<()> {
     let directory = tempfile::tempdir()?;
@@ -77,6 +79,7 @@ fn classic_only_archive_can_be_verified_when_the_daemon_assigns_an_oci_id() -> R
     Ok(())
 }
 
+// This test is the isolated subprocess entry point used by the archive scenarios to exercise the real `load_artifact_images` path against a recording Docker executable. With fixture environment variables set, it returns import success directly or asserts that the failure contains the scenario's expected verification error; without them it is a no-op so normal test runs do not require Docker. The parent tests use its exit status and command log to distinguish accepted imports from pre- and post-load rejections.
 #[test]
 fn run_compose_image_import() -> Result<()> {
     let Some(fixture) = env::var_os("BONES_ARCHIVE_FIXTURE") else { return Ok(()) };

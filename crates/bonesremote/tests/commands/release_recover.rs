@@ -19,6 +19,7 @@ fn temp_root(test_name: &str) -> Result<(ScopedSitesRoot, PathBuf)> {
     Ok((override_sites_root(path.clone()), path))
 }
 
+// Verifies recovery quarantines an unreadable deployment-state store instead of deleting it or continuing with corrupt state. This preserves evidence for diagnosis while returning the site to a recoverable state; the assertions require a quarantine entry and removal of the malformed active-state file after `recover_site` runs.
 #[test]
 fn recover_quarantines_malformed_store_state() -> Result<()> {
     let (_guard, root) = temp_root("malformed")?;
@@ -36,6 +37,7 @@ fn recover_quarantines_malformed_store_state() -> Result<()> {
     Ok(())
 }
 
+// Ensures recovery leaves a valid activated deployment record untouched and does not create quarantine artifacts. This avoids disrupting healthy sites during routine recovery; comparing the persisted release and phase and checking for no recovery directory establish the no-op guarantee.
 #[test]
 fn recover_is_noop_when_state_is_valid() -> Result<()> {
     let (_guard, root) = temp_root("valid")?;
@@ -59,6 +61,7 @@ fn recover_is_noop_when_state_is_valid() -> Result<()> {
     Ok(())
 }
 
+// Verifies recovery migrates legacy active and staged-release files into the current state store, mapping `building` to `Created` and `preparing` to `Prepared` rather than quarantining them. This preserves in-progress deployment information across the state-format upgrade; assertions on the migrated phases, staged release, removed legacy files, and absent quarantine establish the conversion.
 #[test]
 fn recover_migrates_previous_active_and_staged_state_instead_of_quarantining() -> Result<()> {
     for (legacy_phase, expected_phase) in
@@ -93,6 +96,7 @@ fn recover_migrates_previous_active_and_staged_state_instead_of_quarantining() -
     Ok(())
 }
 
+// Ensures recovery refuses to touch site state while a deployment lock is held, even when that state is malformed. This prevents recovery from racing an active deployment or destroying its diagnostic state; the error, retained malformed file, and absent quarantine directory verify both refusal and non-mutation.
 #[test]
 fn recover_refuses_while_a_deployment_holds_the_lock_without_moving_malformed_state() -> Result<()> {
     let (_guard, root) = temp_root("locked")?;
